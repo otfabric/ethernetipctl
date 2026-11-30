@@ -1,5 +1,25 @@
 # ethernetipctl Releases
 
+## v0.10.3
+
+**Date:** 2026-11-30
+**Previous release:** v0.10.2
+
+## Summary
+
+Built on go-ethernetip v0.12.0 (was v0.10.0). No flag, JSON output or exit code changes; ethernetipctl's code is unchanged.
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.10.0 → v0.12.0** (v0.11.0 and v0.12.0). For the tool this means:
+  - **Client commands**: v0.11.0 adds originator-side allow-lists for encapsulation commands and Forward_Open connections (`WithAllowedCommands`, `WithAllowedConnections`), a typed refusal (`RefusedError`) and security events (`WithSecurityEvents`); v0.12.0 adds a handshake-failure event and `Client.TLS()` for EtherNet/IP over TLS. ethernetipctl sets none of these options and does not dial over TLS, so the commands send and report what they did before.
+  - **adapter**: v0.12.0 no longer opens a plain UDP socket on the TLS port 2221 when a server uses `WithTLS`. The adapter does not use TLS: it listens on TCP 44818 (or `--listen`/`--port`) with ListIdentity and ListServices over UDP on the same port, as before, and its `listening` event reports the same addresses.
+- The Release workflow already uses the shared `go-binary-release.yml@v3.9.0`.
+
+---
+
 ## v0.10.2
 
 **Date:** 2026-11-30
