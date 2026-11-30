@@ -1,5 +1,26 @@
 # ethernetipctl Releases
 
+## v0.10.2
+
+**Date:** 2026-11-30
+**Previous release:** v0.10.1
+
+## Summary
+
+Built on go-ethernetip v0.10.0 (was v0.9.0). No flag, JSON output or exit code changes; ethernetipctl's code is unchanged.
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.9.0 → v0.10.0** (engineering policy 1.7). It adds a decision point (`server.WithAuthorizer`), typed security events and a client allow-list; ethernetipctl sets none of them, so `adapter` serves and the client commands send what they did before. For the tool this means:
+  - **adapter**: application code that ends its goroutine no longer leaves a session registered, its TCP connection or Class 3 connections open, or the I/O endpoint without a receiver (go-ethernetip Fixes). The context of a request is canceled when the request's TCP connection ends: a tag write that the adapter's tag access check (`CheckWrite`) takes after the originator has gone is answered with 0x10 (device state conflict) and not applied; before, it was applied. A Class 1 datagram allocates once instead of twice.
+  - **io**: the scanner reports the disconnected state after its Forward_Close, not before; `io` prints its summary before it closes the connection, so its output does not change.
+  - **Client commands**: when the session is lost, the requests in progress fail before the state changes; a hook of the session's reader that ends its goroutine no longer leaves requests to time out.
+- The Release workflow uses the shared `go-binary-release.yml@v3.9.0`, which refuses draft release notes.
+
+---
+
 ## v0.10.1
 
 **Date:** 2026-11-20
