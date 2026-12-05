@@ -25,7 +25,7 @@ import (
 func TestSamplerQueueIsBounded(t *testing.T) {
 	s := &sampler{notify: make(chan struct{}, 1)}
 	for i := range maxQueuedSamples + 10 {
-		s.input([]byte{byte(i)}, true)
+		s.input([]byte{byte(i)}, true, 0)
 	}
 	q := s.take()
 	if len(q) != maxQueuedSamples || q[0].Seq != 11 || q[len(q)-1].Seq != uint64(maxQueuedSamples+10) || s.droppedSamples() != 10 {
@@ -34,7 +34,7 @@ func TestSamplerQueueIsBounded(t *testing.T) {
 
 	big := bytes.Repeat([]byte{0xAB}, maxScannerSize) // 130000 octets of hex each
 	for range 40 {
-		s.input(big, true)
+		s.input(big, true, 0)
 	}
 	if q := s.take(); len(q) != maxQueuedData/(2*maxScannerSize) || s.droppedSamples() != 10+40-uint64(len(q)) {
 		t.Errorf("%d samples of %d octets queued, %d dropped", len(q), len(big), s.droppedSamples())
@@ -45,7 +45,7 @@ func TestSamplerQueueIsBounded(t *testing.T) {
 	t.Cleanup(func() { maxQueuedData = old })
 	maxQueuedData = 10
 	for range 3 {
-		s.input([]byte{1, 2, 3, 4, 5, 6, 7, 8}, true)
+		s.input([]byte{1, 2, 3, 4, 5, 6, 7, 8}, true, 0)
 	}
 	if q := s.take(); len(q) != 1 || q[0].Data != "0102030405060708" {
 		t.Errorf("queue %+v", q)

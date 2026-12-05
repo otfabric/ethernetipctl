@@ -1,5 +1,25 @@
 # ethernetipctl Releases
 
+## v0.11.1
+
+**Date:** 2026-12-05
+**Previous release:** v0.11.0
+
+## Summary
+
+Built on go-ethernetip v0.17.0 (was v0.16.0). No flag, JSON output or exit code changes.
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.16.0 → v0.17.0**. For the tool this means:
+  - **io**: the scanner's input callback now also gets the number of inputs superseded since its previous call. `io` does not use that number, and its JSON output is unchanged. Closing the scanner sends the Forward_Close on a goroutine of the connection, within the scanner's close bound; the command prints its summary before it closes, so its output does not change.
+  - **adapter**: the server reports the security events of connections that ended from a queue of its own. The adapter sets no security-event handler, so its events and their order are unchanged.
+  - **diagnose**: with its own dialer, the client allows one abandoned connection attempt at a time. `diagnose` makes one attempt per run, so nothing changes.
+
+---
+
 ## v0.11.0
 
 **Date:** 2026-12-05
