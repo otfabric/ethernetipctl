@@ -101,7 +101,7 @@ Besides the bounds of each field (an assembly of at most 65000 octets; a tag of 
 
 ## Events
 
-The adapter writes one record per event to stdout (`--format text`, `json` for JSON Lines, or `table`): `listening` (with the TCP, UDP and I/O addresses), `connected` and `disconnected` (TCP sessions), `request` (every explicit request and its status, with `--requests`), `connection-opened` and `connection-closed` (CIP connections, with their IDs, triad and path), `assembly-write`, `tag-write`, `tag-refused`, `reset`, `stopping`. Up to 1024 events wait for stdout; while stdout does not keep up the adapter goes on serving, the events beyond those are left out, and a `dropped` event gives their number once there is room again (or at the end). See [json-output.md](json-output.md#streams).
+The adapter writes one record per event to stdout (`--format text`, `json` for JSON Lines, or `table`): `listening` (with the TCP, UDP and I/O addresses), `connected` and `disconnected` (TCP sessions), `request` (every explicit request and its status, with `--requests`), `connection-opened` and `connection-closed` (CIP connections, with their IDs, triad and path), `assembly-write`, `tag-write`, `tag-refused`, `reset`, `stopping`. Up to 1024 events wait for stdout; while stdout does not keep up the adapter goes on serving, the events beyond those are left out, and a `dropped` event gives their number once there is room again (or at the end). The `disconnected` event of a TCP session, and the `connection-closed` events of the Class 3 connections it ends, come from the server's report goroutine after the session ended: they can follow the `connected` of the same client's next session. See [json-output.md](json-output.md#streams).
 
 ## Listening
 
