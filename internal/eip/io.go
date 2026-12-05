@@ -97,7 +97,7 @@ type sampler struct {
 	notify  chan struct{}
 }
 
-func (s *sampler) input(data []byte, run bool) {
+func (s *sampler) input(data []byte, run bool, _ uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.changes && s.seen && run == s.lastRun && bytes.Equal(data, s.last) {
@@ -251,7 +251,7 @@ func (e Env) ioSummary(w io.Writer, ioc *scanner.IO, smp *sampler, written uint6
 // output data and the run/idle state are part of it, not set after Open:
 // the connection produces as soon as it is open, and its first datagrams
 // would otherwise carry zeros in run, whatever --output-data and --idle say.
-func scannerConfig(cfg config.IOConfig, out, configData []byte, onInput func([]byte, bool)) scanner.IOConfig {
+func scannerConfig(cfg config.IOConfig, out, configData []byte, onInput func([]byte, bool, uint64)) scanner.IOConfig {
 	sc := scanner.IOConfig{
 		ConfigInstance: cfg.Config, ConfigData: configData,
 		OutputInstance: cfg.Output, InputInstance: cfg.Input,
