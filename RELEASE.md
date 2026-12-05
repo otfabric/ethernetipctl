@@ -1,5 +1,25 @@
 # ethernetipctl Releases
 
+## v0.10.6
+
+**Date:** 2026-12-05
+**Previous release:** v0.10.5
+
+## Summary
+
+Built on go-ethernetip v0.16.0 (was v0.15.3). No flag, JSON output or exit code changes; ethernetipctl's code is unchanged.
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.15.3 → v0.16.0**. For the tool this means:
+  - **adapter**: the server writes its log entries (stderr) on a logging goroutine of its own, after the call that made them: at most 256 wait, and those beyond are left out and counted by the library. Stopping the adapter writes the entries made before it, within the server's close bound (5 s), and no longer waits past that bound for a metrics hook, the logger or a connection.
+  - **Client commands**: the client runs the TCP dial (`diagnose` times it with its own dialer, which returns the standard TCP connection) on a goroutine of its own, bounded by the command's timeout; what the commands send and print is unchanged.
+  - **io**: closing the scanner and its connection is bounded by the scanner's close bound, also for a context without a deadline; the command reads the connection's state itself and prints its summary before it closes, so its output does not change.
+
+---
+
 ## v0.10.5
 
 **Date:** 2026-12-05
