@@ -1,5 +1,27 @@
 # ethernetipctl Releases
 
+## v0.10.5
+
+**Date:** 2026-12-05
+**Previous release:** v0.10.4
+
+## Summary
+
+Built on go-ethernetip v0.15.3 (was v0.15.2). No flag, JSON output or exit code changes; ethernetipctl's code is unchanged. The order of the `adapter` command's events can differ (below).
+
+## Changes
+
+### Security
+
+- **GHSA-rh65-vrjm-jv6w** (go-ethernetip, fixed in v0.15.3): the end of a TCP connection was reported on that connection's goroutine after it gave its place back, so a client that reconnects again and again behind a slow logger or metrics hook could grow the server's goroutines without bound. The `adapter` command serves TCP connections with go-ethernetip's server and sets its logger and metrics, so every ethernetipctl release built on an affected go-ethernetip (>= 0.4.0, <= 0.15.2), v0.5.0 to v0.10.4, is affected. v0.10.5 is built on v0.15.3.
+
+### Dependencies
+
+- **go-ethernetip v0.15.2 → v0.15.3**. For the tool this means:
+  - **adapter**: the `disconnected` event of a TCP session, and the `connection-closed` events of the Class 3 connections it ends, come from the server's report goroutine after the session ended, one at a time: they can follow the `connected` of the same client's next session. The events themselves and their fields are unchanged; the adapter's tests check which events occur, not their order. While the adapter stops, they come as before.
+
+---
+
 ## v0.10.4
 
 **Date:** 2026-12-05
