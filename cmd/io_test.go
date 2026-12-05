@@ -17,10 +17,36 @@ import (
 )
 
 // ioArgs are the flags of an I/O connection to the fixture, with a free I/O port.
+// The connection times out after 10ms x 4 << 7 = 5.12s, not after the 40ms of
+// --timeout-multiplier 0: the test process paused for more than 40ms (a loaded
+// machine, the race detector) would time it out, and end the io command with
+// exit 5. TestIOTimeout sets --timeout-multiplier 0 for the timeout it tests.
 func ioArgs(output, outputSize string, extra ...string) []string {
 	args := []string{"io", "ADDR", "--config", "151", "--output", output, "--input", "100", "--output-size", outputSize,
-		"--input-size", "32", "--rpi", "10ms", "--io-address", "127.0.0.1:0"}
+		"--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0"}
 	return append(args, extra...)
+}
+
+// awaitOutput waits up to ten seconds for cond while the io command runs. The
+// command can end first, for example when its connection timed out: then
+// awaitOutput returns its result and false at once, so that the test says why
+// instead of waiting out the deadline for output that cannot come.
+func awaitOutput[T any](t testing.TB, what string, cond func() bool, done <-chan T) (T, bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		select {
+		case r := <-done:
+			return r, false
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	var running T
+	return running, true
 }
 
 func TestIOInputOnly(t *testing.T) {
@@ -73,7 +99,9 @@ func TestIOOutputEchoed(t *testing.T) {
 	var stdout, stderr syncBuffer
 	done := make(chan int, 1)
 	go func() { done <- Run(ctx, args, &stdout, &stderr) }()
-	eventually(t, "the echoed output", func() bool { return strings.Contains(stdout.String(), data) })
+	if code, ok := awaitOutput(t, "the echoed output", func() bool { return strings.Contains(stdout.String(), data) }, done); !ok {
+		t.Fatalf("io ended before the echoed output: exit %d\n%s", code, stderr.String())
+	}
 	cancel()
 	if code := <-done; code != 0 {
 		t.Fatalf("io: exit %d\n%s", code, stderr.String())
@@ -100,26 +128,33 @@ func TestIOTimeout(t *testing.T) {
 	ctx := t.Context()
 	done := make(chan result, 1)
 	var stdout, stderr syncBuffer
-	args := ioArgs("152", "0", "--timeout", "5s")
+	args := ioArgs("152", "0", "--timeout", "5s", "--timeout-multiplier", "0")
 	args[1] = f.addr
 	go func() {
 		code := Run(ctx, args, &stdout, &stderr)
 		done <- result{stdout.String(), stderr.String(), code}
 	}()
-	eventually(t, "the first sample", func() bool { return strings.Contains(stdout.String(), "#1") })
-	// The adapter goes away: its input stops, and the connection times out.
-	_ = f.srv.Close()
-	r := <-done
+	// The adapter goes away: its input stops, and the connection times out. A
+	// pause of the test process can time it out before the first sample: the
+	// same timeout.
+	r, running := awaitOutput(t, "the first sample", func() bool { return strings.Contains(stdout.String(), "#1") }, done)
+	if running {
+		_ = f.srv.Close()
+		r = <-done
+	}
 	r.want(t, 5).errHas(t, "error: timeout")
 
 	// An interrupted stream ends normally.
 	g := startFixture(t)
 	ctx2, cancel2 := context.WithCancel(context.Background())
+	args = ioArgs("152", "0", "--timeout", "5s")
 	args[1] = g.addr
 	var out2, err2 syncBuffer
 	done2 := make(chan int, 1)
 	go func() { done2 <- Run(ctx2, args, &out2, &err2) }()
-	eventually(t, "the first sample", func() bool { return strings.Contains(out2.String(), "#1") })
+	if code, ok := awaitOutput(t, "the first sample", func() bool { return strings.Contains(out2.String(), "#1") }, done2); !ok {
+		t.Fatalf("io ended before the first sample: exit %d\n%s", code, err2.String())
+	}
 	cancel2()
 	if code := <-done2; code != 0 {
 		t.Errorf("interrupted io: exit %d\n%s", code, err2.String())
