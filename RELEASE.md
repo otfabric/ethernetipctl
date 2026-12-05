@@ -11,6 +11,10 @@ Built on go-ethernetip v0.15.2 (was v0.12.0). No flag, JSON output or exit code 
 
 ## Changes
 
+### Security
+
+- **GHSA-5vp2-3jrv-mf7x** (go-ethernetip, fixed in v0.15.2): a datagram of an I/O connection that has ended could be written into an output assembly that another originator owns by then. The `adapter` command serves I/O connections with go-ethernetip's server, so every ethernetipctl release built on an affected go-ethernetip (>= 0.1.0, <= 0.15.1), v0.10.3 and earlier included, is affected. v0.10.4 is built on v0.15.2.
+
 ### Dependencies
 
 - **go-ethernetip v0.12.0 → v0.15.2** (v0.13.0, v0.14.0, v0.15.0, v0.15.1 and v0.15.2). For the tool this means:
