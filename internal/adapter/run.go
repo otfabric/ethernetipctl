@@ -182,6 +182,14 @@ func droppedEvent(n uint64) types.AdapterEvent {
 		Detail: strconv.FormatUint(n, 10) + " event(s) not written: the output did not keep up"}
 }
 
+// logDroppedEvent reports the n entries of the server's log (the --debug trace on stderr)
+// that go-ethernetip left out: it writes them on a goroutine of its own, at most 256
+// waiting, and drops those beyond.
+func logDroppedEvent(n uint64) types.AdapterEvent {
+	return types.AdapterEvent{Timestamp: timestamp(), Event: "log-dropped",
+		Detail: strconv.FormatUint(n, 10) + " server log entr(ies) not written: the log did not keep up"}
+}
+
 func timestamp() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00") }
 
 // metrics turns the server's callbacks into events.
@@ -303,8 +311,10 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 // Run serves the adapter until ctx ends or --duration elapses. log receives every event
 // from one goroutine of its own, through a queue of 1024 events: while log does not keep
 // up the server goes on serving, events beyond the queue are dropped, and a "dropped"
-// event counts them. At the end Run waits at most a second for log to take the events
-// still queued; log may be called after Run returned when it took longer.
+// event counts them. When the server left out entries of logger (it writes them on a
+// goroutine of its own, at most 256 waiting), a "log-dropped" event after "stopping"
+// counts them. At the end Run waits at most a second for log to take the events still
+// queued; log may be called after Run returned when it took longer.
 func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, logger ethernetip.Logger, log func(types.AdapterEvent)) error {
 	m, err := Resolve(cfg)
 	if err != nil {
@@ -347,6 +357,9 @@ func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, 
 	}
 	e.emit(types.AdapterEvent{Event: "stopping"})
 	_ = srv.Close()
+	if n := srv.DroppedLogEntries(); n > 0 && logger != ethernetip.NopLogger() {
+		e.emit(logDroppedEvent(n))
+	}
 	if err := <-done; err != nil && !errors.Is(err, ethernetip.ErrClosed) {
 		return errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("the server stopped: %v", err), err)
 	}

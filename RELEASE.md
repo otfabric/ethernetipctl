@@ -1,5 +1,37 @@
 # ethernetipctl Releases
 
+## v0.11.0
+
+**Date:** 2026-12-05
+**Previous release:** v0.10.5
+
+## Summary
+
+Built on go-ethernetip v0.16.0 (was v0.15.3). A minor release: with `--debug`, the adapter's trace on stderr can now leave out entries (below), and a new `log-dropped` event reports how many. No flag or exit code changes.
+
+## Changes
+
+### Breaking
+
+- **adapter** (`--debug`): go-ethernetip's trace on stderr is written by a goroutine of the server's, after the call that made the entry, with at most 256 entries waiting. Entries beyond those are left out, not delayed; before, every entry was written, on the goroutine that made it. Who notices: someone who reads or parses the adapter's stderr with `--debug` while more than 256 entries come at once, such as a burst of requests or malformed packets. The number left out is printed as a `log-dropped` event on stdout after `stopping`. Without `--debug` the adapter writes no trace, and nothing changes.
+
+### Additions
+
+- **adapter**: the `log-dropped` event (after `stopping`; `detail`: `"40 server log entr(ies) not written: the log did not keep up"`), in docs/json-output.md and docs/adapter-config.md.
+
+### Dependencies
+
+- **go-ethernetip v0.15.3 → v0.16.0**. For the tool this means:
+  - **adapter**: stopping the adapter writes the trace entries made before it, within the server's close bound (5 s), and no longer waits past that bound for a metrics hook, the logger or a connection.
+  - **Client commands**: the client runs the TCP dial on a goroutine of its own, bounded by the command's timeout. `diagnose` times it with its own dialer, which returns the standard TCP connection. What the commands send and print is unchanged.
+  - **io**: closing the scanner and its connection is bounded by the scanner's close bound, also for a context without a deadline. The command reads the connection's state itself and prints its summary before it closes, so its output does not change.
+
+### Tests
+
+- **adapter**: `TestLogDroppedEvent`, `TestNoLogDroppedEventWithoutLogger`.
+
+---
+
 ## v0.10.5
 
 **Date:** 2026-12-05
