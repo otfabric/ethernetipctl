@@ -1,5 +1,26 @@
 # ethernetipctl Releases
 
+## v0.10.4
+
+**Date:** 2026-12-05
+**Previous release:** v0.10.3
+
+## Summary
+
+Built on go-ethernetip v0.15.2 (was v0.12.0). No flag, JSON output or exit code changes; ethernetipctl's code is unchanged apart from a test helper.
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.12.0 → v0.15.2** (v0.13.0, v0.14.0, v0.15.0, v0.15.1 and v0.15.2). For the tool this means:
+  - **Client commands**: the session's reader runs none of the tool's code, its logger included. Packets the reader drops (of another session, malformed SendUnitData) are logged once per reason with a `count`, not once per packet. Closing the client is bounded (5 s by default), so a command ends even when its logger blocks.
+  - **io**: the scanner and its I/O endpoint run none of the tool's code on their cyclic goroutines; the inputs, the outputs and the connection states the command prints are handed over off those goroutines. The command's flags and output are unchanged.
+  - **adapter**: the server's metrics hooks, which emit the adapter's events, no longer run on the server's timers and I/O goroutines; the event of a connection that ends by timeout comes from the server's report goroutine, shortly after the timeout. One UDP sender gets at most 4 of the server's 32 concurrent discovery decisions. v0.15.1 and v0.15.2 are patch releases of the client and the server.
+- **Tests**: the `OnData` helper of `cmd/io_test.go` takes the number of datagrams it missed (go-ethernetip v0.15.0, `implicit.Config.OnData`).
+
+---
+
 ## v0.10.3
 
 **Date:** 2026-11-30
