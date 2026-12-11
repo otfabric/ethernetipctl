@@ -46,10 +46,28 @@ func FuzzDecodeAnyType(f *testing.F) {
 	f.Add(uint16(0xFFFF), []byte{1, 2, 3})
 	f.Fuzz(func(t *testing.T, typ uint16, data []byte) {
 		dt := cip.DataType(typ)
-		if _, err := Decode(dt, data); err == nil && dt.Size() == 0 && !dt.IsString() {
-			t.Fatalf("type 0x%04X has no size and still decoded % x", typ, data)
+		_, err := Decode(dt, data)
+		if err == nil && (!Decodable(dt) || dt.Size() == 0 && !dt.IsString()) {
+			t.Fatalf("type 0x%04X (%s) decoded % x", typ, dt, data)
 		}
 	})
+}
+
+// A type outside ValueTypes used to be decoded as 8-octet values: with fewer octets the
+// read failed, the reader did not advance, and Decode appended values without end
+// (ITIME, 0xD8, with 4 octets: the nightly fuzz run of 2026-12-11).
+func TestDecodeUnsupportedTypeIsRefused(t *testing.T) {
+	for _, dt := range []cip.DataType{cip.TypeITIME, 0xCF, 0xD7} { // ITIME, DATE_AND_TIME, LTIME
+		if v, err := Decode(dt, []byte{0, 0, 0, 0, 0, 0, 0, 0}); err == nil {
+			t.Errorf("%s decoded as %v", dt, v)
+		}
+	}
+	for _, name := range ValueTypes {
+		dt, err := ParseType(name)
+		if err != nil || !Decodable(dt) {
+			t.Errorf("%s: %v, decodable %v", name, err, Decodable(dt))
+		}
+	}
 }
 
 // A type without a size used to divide by zero.
