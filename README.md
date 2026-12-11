@@ -445,6 +445,8 @@ A flag on the command line wins over its variable. A command that changes the de
 
 ## Project structure
 
+How a command flows from flags to exit code, and which goroutines run: [ARCHITECTURE.md](ARCHITECTURE.md). What the tool does not do, and its bounds: [LIMITATIONS.md](LIMITATIONS.md).
+
 ```
 main.go                Entry point, build metadata
 cmd/                   Root command, version, completion, Run (the testable entry point)
