@@ -199,7 +199,7 @@ type EDSCodegenConfig struct {
 // AdapterConfig drives `adapter`.
 type AdapterConfig struct {
 	Config      string        `env:"ETHERNETIPCTL_ADAPTER_CONFIG" desc:"Adapter model file (YAML or JSON); without it the flags describe the adapter" flag:"config"`
-	Listen      string        `env:"ETHERNETIPCTL_LISTEN" desc:"TCP address to listen on, host[:port] (port: --port); ListIdentity is also answered on UDP at the same port" flag:"listen"`
+	Listen      string        `env:"ETHERNETIPCTL_LISTEN" desc:"TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port" flag:"listen"`
 	IOAddress   string        `env:"ETHERNETIPCTL_IO_ADDRESS" desc:"UDP address of implicit (I/O) messaging (default: port 2222 on the listen host)" flag:"io-address"`
 	ProductName string        `desc:"Product name of the identity" flag:"product-name"`
 	VendorID    uint16        `desc:"Vendor ID of the identity" flag:"vendor-id"`

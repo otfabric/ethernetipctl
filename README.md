@@ -386,7 +386,7 @@ The adapter answers sessions, ListIdentity (TCP and UDP), explicit messages (unc
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
-- **The adapter listens on every interface by default.** Use `--listen` to bind it to one address.
+- **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust.
 
 See [SECURITY.md](SECURITY.md) for the details.
 
