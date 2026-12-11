@@ -16,6 +16,7 @@ This repository follows **otfabric/engineering policy 1.9**, profile **cli** (`.
 | JSON output contract | docs/json-output.md |
 | Commands and usage | README.md |
 | How to contribute | CONTRIBUTING.md |
+| How to test, CI tiers, failures on main | TESTING.md |
 | Protocol behaviour | go-ethernetip |
 | Release history | RELEASE.md (`## vX.Y.Z` … `---`) |
 

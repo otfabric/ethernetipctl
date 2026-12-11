@@ -1,9 +1,13 @@
-# Called by pr.yml on every pull request that is not documentation only;
-# dispatch it to run it on a branch without a pull request.
+# Called by pr.yml on every pull request that is not documentation only, and
+# run on every push to main, so that a failure on main is seen there and not
+# in the next pull request (TESTING.md, "Failures on main"); dispatch it to
+# run it on a branch without a pull request.
 name: CI
 run-name: "CI (${{ github.event_name }}) on ${{ github.ref_name }} by @${{ github.actor }}"
 
 on:
+  push:
+    branches: [main]
   workflow_call:
   workflow_dispatch:
 
