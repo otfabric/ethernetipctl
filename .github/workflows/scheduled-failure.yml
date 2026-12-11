@@ -1,0 +1,44 @@
+name: Failure on main
+run-name: "Report ${{ github.event.workflow_run.name }} #${{ github.event.workflow_run.run_number }}"
+
+# A failure on main is a finding (TESTING.md, "Failures on main"): a nightly
+# run, or a run of CI or Docs on a push to main, that does not succeed opens
+# an issue, or comments on the one still open, so it cannot pass unnoticed.
+# A separate workflow, because CI and Docs are also called by pr.yml, which
+# grants no issues: write.
+
+on:
+  workflow_run:
+    workflows: ["Nightly", "CI", "Docs"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Report a failure on main
+    if: >-
+      ${{ (github.event.workflow_run.event == 'schedule' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
+      && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "${{ github.event.workflow_run.name }} failed on main"
+          RUN: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          body="Run $RUN on ${SHA::7} ended $CONCLUSION. A failure on main is a finding: close this issue only when its cause is known and fixed (TESTING.md, Failures on main)."
+          n=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label bug --body "$body"
+          fi
