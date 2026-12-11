@@ -133,6 +133,15 @@ Every command of this README, run for real with its output, is in
 | Adapter simulator | A simulated adapter from flags or a YAML/JSON model: identity, assemblies, echo, Logix tags; every connection, write and request streamed as an event. |
 | Script-friendly | `--format text\|json\|table`, a single JSON error object on failure (with the CIP status), stable exit codes, `ETHERNETIPCTL_*` environment variables. |
 
+### What is verified
+
+Claims about the tool stand at one of these levels, as in go-ethernetip's [INTEROPERABILITY.md](https://github.com/otfabric/go-ethernetip/blob/main/INTEROPERABILITY.md):
+
+- **Implemented and tested.** Every feature in the table above is tested end to end through the command tree, and the binary through `make e2e`. The peers are go-ethernetip's own server, adapter and Logix tag server on loopback, which share the tool's library: this shows that the tool uses the library correctly, not that it works with other implementations.
+- **Interop verified.** The protocol work is go-ethernetip's, and so is its evidence. Its INTEROPERABILITY.md records which features passed against independent implementations (OpENer, cpppo, pycomm3, libplctag and others, in [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)). The tool has no interop suite of its own.
+- **Real devices.** No run against a real device or controller is recorded for the tool, Logix controllers included.
+- **Certified.** Nothing is. Neither the tool nor go-ethernetip is conformance tested by ODVA.
+
 ---
 
 ## EtherNet/IP in two minutes
@@ -336,7 +345,7 @@ Motors[1] = Motor[1] (handle 0xBEEF) at 127.0.0.1:44818 in 0.1 ms
   Name                 STRING   ""
 ```
 
-These are Rockwell Automation Logix services (ControlLogix, CompactLogix and compatible controllers), not CIP: other devices refuse them.
+These are Rockwell Automation services, which Logix controllers (ControlLogix, CompactLogix) define, not CIP: other devices refuse them. The tool is tested against go-ethernetip's Logix tag server, not against a controller (see [What is verified](#what-is-verified)).
 
 ### EDS files
 
