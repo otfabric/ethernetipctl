@@ -1,5 +1,26 @@
 # ethernetipctl Releases
 
+## v0.11.3
+
+**Date:** 2026-12-11
+**Previous release:** v0.11.2
+
+## Summary
+
+Built on go-ethernetip v0.19.0 (was v0.18.2). No flag or JSON output changes; exit codes stay as they were, with one edge case (below).
+
+## Changes
+
+### Dependencies
+
+- **go-ethernetip v0.18.2 → v0.19.0**. For the tool this means:
+  - **Every command that connects**: the library now classifies a dial that runs out of time as a timeout (`ErrTimeout`) as well as a failed connect. The tool keeps such a failure where it was: a target that cannot be reached (the dial timed out or was refused) is `transport` / `transport_connect_failed`, exit 4; a target that accepts the connection and does not answer RegisterSession is `timeout` / `request_timeout`, exit 5. The message of an unreachable target now reads `connect failed: ethernetip: timeout: dial tcp …`.
+  - **Interrupting a connect whose transport does not return**: the library abandons a dial that outlives its context by 100 ms, and its error now wraps the context's error. Interrupting the tool in that case exits 130 (`interrupted`) instead of 5.
+  - Closing a client, session, scanner, server or I/O connection now waits for a close in progress on another goroutine. The tool closes each once, so nothing changes.
+  - The other additions (`DiscoverOptions.Listener`, `scanner.WithMetrics`, `Reconnect.MaxAttempts`/`MaxElapsed`, `implicit.ListenConn`, `logix.New`, `client.EventMalformed`, `IODropConnMetrics`) are not used by the tool.
+
+---
+
 ## v0.11.2
 
 **Date:** 2026-12-11
