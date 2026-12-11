@@ -5,6 +5,7 @@ package leakcheck
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -64,5 +65,43 @@ func TestCheck(t *testing.T) {
 	}
 	if got := id("goroutine 12 [running]:\nmain.f()"); got != "goroutine 12" {
 		t.Errorf("id %q", got)
+	}
+}
+
+// TestIDWithoutState: a stack whose first line has no " [state]" is its own id,
+// so an unexpected runtime format still names the goroutine rather than
+// dropping it.
+func TestIDWithoutState(t *testing.T) {
+	for _, s := range []string{"goroutine 12", "", "[running]: no id"} {
+		if got := id(s); got != s {
+			t.Errorf("id(%q) = %q, want it unchanged", s, got)
+		}
+	}
+}
+
+// TestStacksGrowsItsBuffer: with more goroutines than fit in the first 64 KiB
+// buffer, stacks retries with a larger one and still returns every goroutine.
+func TestStacksGrowsItsBuffer(t *testing.T) {
+	const n = 1000 // a parked goroutine's stack is well over 64 octets
+	stop := make(chan struct{})
+	var started, ended sync.WaitGroup
+	started.Add(n)
+	ended.Add(n)
+	for range n {
+		go func() {
+			defer ended.Done()
+			started.Done()
+			<-stop
+		}()
+	}
+	started.Wait()
+	defer func() { close(stop); ended.Wait() }()
+
+	all := stacks()
+	if len(all) < n {
+		t.Fatalf("stacks returned %d goroutines, want at least %d", len(all), n)
+	}
+	if size := len(strings.Join(all, "\n\n")); size <= 1<<16 {
+		t.Fatalf("the stacks take %d octets, not more than the first buffer: the test does not exercise the growth", size)
 	}
 }
