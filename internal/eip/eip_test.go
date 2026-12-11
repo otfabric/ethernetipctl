@@ -58,6 +58,14 @@ func TestWrapError(t *testing.T) {
 		{ethernetip.ErrInvalidOption, "invalid_input", errs.CodeInvalidInput},
 		{logix.ErrType, "invalid_input", errs.CodeInvalidInput},
 		{&net.OpError{Op: "read", Err: timeoutErr{}}, "transport", errs.CodeConnectionLost},
+		// A dial that timed out (go-ethernetip v0.19.0 adds ErrTimeout) or was
+		// refused: the target was not reached, exit 4 as before.
+		{fmt.Errorf("%w: %w: %w", ethernetip.ErrConnectFailed, ethernetip.ErrTimeout, &net.OpError{Op: "dial", Err: timeoutErr{}}), "transport", errs.CodeTransportConnectFailed},
+		{fmt.Errorf("%w: %w", ethernetip.ErrConnectFailed, &net.OpError{Op: "dial", Err: errors.New("connection refused")}), "transport", errs.CodeTransportConnectFailed},
+		// Reached, and no answer to RegisterSession: a timeout.
+		{fmt.Errorf("%w: %w", ethernetip.ErrConnectFailed, ethernetip.ErrTimeout), "timeout", errs.CodeRequestTimeout},
+		// A dial error outside a connection attempt is not this case.
+		{fmt.Errorf("%w: %w", ethernetip.ErrTimeout, &net.OpError{Op: "dial", Err: timeoutErr{}}), "timeout", errs.CodeRequestTimeout},
 		{errors.New("strange"), "internal", errs.CodeInternalUnexpected},
 	} {
 		e, ok := errs.As(WrapError(c.err))

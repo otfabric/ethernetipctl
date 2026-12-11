@@ -64,6 +64,11 @@ func WrapError(err error) error {
 		return errs.New(errs.KindProtocol, errs.CodeSessionRefused, fmt.Sprintf("the target refused the session: %s", trimPrefix(encapErr.Error())), err)
 	case errors.Is(err, context.Canceled):
 		return errs.New(errs.KindInterrupted, errs.CodeContextCanceled, "interrupted", err)
+	case dialFailed(err):
+		// The target was not reached: a transport error (exit 4), also when
+		// the dial timed out, which go-ethernetip v0.19.0 marks ErrTimeout
+		// too. A target that was reached and did not answer is a timeout.
+		return errs.New(errs.KindTransport, errs.CodeTransportConnectFailed, fmt.Sprintf("connection error: %s", trimPrefix(err.Error())), err)
 	case errors.Is(err, ethernetip.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		return errs.New(errs.KindTimeout, errs.CodeRequestTimeout, fmt.Sprintf("timeout: no answer from the target: %s", trimPrefix(err.Error())), err)
 	case errors.Is(err, ethernetip.ErrConnectFailed):
@@ -85,6 +90,13 @@ func WrapError(err error) error {
 		return errs.New(errs.KindTransport, errs.CodeConnectionLost, fmt.Sprintf("connection error: %v", err), err)
 	}
 	return errs.Internal(err)
+}
+
+// dialFailed reports whether err is a connection attempt that failed in its
+// dial: the TCP connection to the target was not made.
+func dialFailed(err error) bool {
+	op, ok := errors.AsType[*net.OpError](err)
+	return ok && op.Op == "dial" && errors.Is(err, ethernetip.ErrConnectFailed)
 }
 
 // trimPrefix drops the "ethernetip: " prefix the library's errors start with.
