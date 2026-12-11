@@ -7,15 +7,16 @@
 
 ## Summary
 
-Built on go-ethernetip v0.18.1 (was v0.17.0). No flag, JSON output or exit code changes.
+Built on go-ethernetip v0.18.2 (was v0.17.0). No flag, JSON output or exit code changes.
 
 ## Changes
 
 ### Dependencies
 
-- **go-ethernetip v0.17.0 → v0.18.1**. For the tool this means:
+- **go-ethernetip v0.17.0 → v0.18.2**. For the tool this means:
   - **io** and **adapter**: an I/O endpoint can now serve a socket of the application's (`implicit.Conn`), and `implicit.NewEndpoint` takes one. The tool opens its endpoints on a UDP address as before and does not call `NewEndpoint`, so nothing changes.
   - **diagnose**: with its own dialer, the client stops the timer that bounds the reader of a lost session when it shuts down, so the timer no longer fires after the command closes the client. `diagnose` output does not change.
+  - v0.18.2 changes only go-ethernetip's interop suite (ethernetip-interop v0.9.3), not the library.
 
 ---
 
