@@ -105,4 +105,4 @@ The adapter writes one record per event to stdout (`--format text`, `json` for J
 
 ## Listening
 
-`--listen host[:port]` (default every interface, port `--port` or 44818; port 0 picks a free one, which the `listening` event names) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.
+`--listen host[:port]` (default `127.0.0.1`, loopback only: give an interface address, or `0.0.0.0` for every interface, to serve the network; port `--port` or 44818; port 0 picks a free one, which the `listening` event names) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.

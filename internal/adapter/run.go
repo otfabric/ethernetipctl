@@ -74,11 +74,16 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 	return m, nil
 }
 
+// DefaultListenHost is the host the adapter listens on without --listen: loopback only.
+// The adapter accepts every client, write, I/O connection and Reset, so serving a
+// network is a choice the command line makes (--listen 0.0.0.0, or one interface).
+const DefaultListenHost = "127.0.0.1"
+
 // ListenAddress returns the TCP address to listen on: --listen with the port of --port
-// when it names none. Port 0 picks a free port.
+// when it names none, on DefaultListenHost without --listen. Port 0 picks a free port.
 func ListenAddress(listen string, port uint16) (string, error) {
 	if listen == "" {
-		listen = "0.0.0.0"
+		listen = DefaultListenHost
 	}
 	host, p, err := net.SplitHostPort(listen)
 	if err == nil && p == "0" {

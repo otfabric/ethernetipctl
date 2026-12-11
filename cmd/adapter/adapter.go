@@ -44,14 +44,18 @@ stdout as it happens: a line of text, a JSON object per line, or a table row. Up
 events wait for stdout; while stdout does not keep up the adapter goes on serving, the
 events beyond those are left out, and a "dropped" event counts them. With --debug, a
 "log-dropped" event after "stopping" counts the trace entries go-ethernetip left out.
-It runs until interrupted (Ctrl-C) or for --duration. It listens on every interface by
-default: use --listen to restrict it. "connections" against the adapter shows its connection counters.`,
+It runs until interrupted (Ctrl-C) or for --duration. It listens on 127.0.0.1 (loopback)
+by default: to serve a scanner or a PLC on the network, give --listen an interface
+address, or 0.0.0.0 for every interface. It accepts every client. "connections" against the adapter shows its connection counters.`,
 		Example: `
-  # The default adapter on port 44818, I/O on UDP 2222, outputs echoed to inputs
+  # The default adapter on 127.0.0.1:44818, I/O on UDP 2222, outputs echoed to inputs
   ethernetipctl adapter --echo
 
-  # On localhost only, a free I/O port, with Logix tags, events as JSON Lines
-  ethernetipctl adapter --listen 127.0.0.1:44818 --io-address 127.0.0.1:0 --logix --format json
+  # On every interface, for a scanner or a PLC on the network
+  ethernetipctl adapter --listen 0.0.0.0 --echo
+
+  # A free I/O port, with Logix tags, events as JSON Lines
+  ethernetipctl adapter --io-address 127.0.0.1:0 --logix --format json
 
   # From a model
   ethernetipctl adapter --config adapter.yaml --duration 60s

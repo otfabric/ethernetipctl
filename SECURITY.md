@@ -56,7 +56,7 @@ Requests are never repeated: after a timeout (exit 5) a write may or may not hav
 
 ### Running the Adapter
 
-- `adapter` listens on **all network interfaces** by default and accepts **any client**. Use `--listen 127.0.0.1` (or one interface address) for local tests, or a host firewall
+- `adapter` listens on **127.0.0.1** (loopback) by default, and accepts **any client** that reaches it. `--listen 0.0.0.0` serves every interface, an interface address one network: do that only on a network you trust, or behind a host firewall. Before v0.12.0 the default was every interface
 - The adapter accepts every write, I/O connection and Reset it is sent; Reset does nothing but log an event
 - A model file is read with the permissions of the user running the adapter. A model holds at most 4096 assemblies, 4096 tags and 4096 templates, and 64 MiB of assembly and tag data together; a larger one is refused (exit 3) before anything is built
 - Up to 1024 events wait for stdout. While stdout does not keep up, the adapter goes on serving, the events beyond those are left out, and a `dropped` event counts them
