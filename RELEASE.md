@@ -1,5 +1,39 @@
 # ethernetipctl Releases
 
+## v0.12.0
+
+**Date:** 2026-12-11
+**Previous release:** v0.11.3
+
+## Summary
+
+The adapter simulator listens on 127.0.0.1 by default, and reports the server goroutines it abandons at close. The rest is the work of a repository audit against otfabric/engineering policy 1.11: claim levels in the README, contract and ownership tests, goroutine-leak checks, CI on `main` and a nightly tier, and TESTING.md, LIMITATIONS.md and ARCHITECTURE.md. No other command, flag, JSON field or exit code changes.
+
+## Changes
+
+### Breaking
+
+- **`adapter` listens on `127.0.0.1` by default** (was `0.0.0.0`, every interface). The adapter accepts every client, write, I/O connection and Reset, so serving a network is now a choice: `--listen 0.0.0.0`, or an interface address (`ETHERNETIPCTL_LISTEN`). The I/O endpoint and ListIdentity over UDP follow the listen host, as before. A setup in which a scanner or a PLC on another host talks to the adapter needs `--listen` from this version on.
+
+### Adapter
+
+- **`abandoned` event.** When the adapter stops, the server waits at most 5 s for its goroutines still in the tool's code (the `--debug` trace, the callbacks that become events). An `abandoned` event after `stopping` now gives the number it stopped waiting for; before, that count was not reported. See [docs/json-output.md](docs/json-output.md#streams).
+
+### Documentation
+
+- README: **What is verified**, the claim levels of the features: implemented and tested against go-ethernetip's own servers on loopback; interop evidence is go-ethernetip's; no real device is recorded for the tool; nothing is certified.
+- New [TESTING.md](TESTING.md) (commands, tiers, failures on `main`), [LIMITATIONS.md](LIMITATIONS.md) (what is not supported, and the bounds) and [ARCHITECTURE.md](ARCHITECTURE.md) (a command from flags to exit code, the goroutines).
+
+### Tests and CI
+
+- A test keeps [docs/exitcodes.md](docs/exitcodes.md) complete: every error code, and every kind with its exit code.
+- Tests show that the data of the scanner's `OnInput` and the server's `OnWrite` is copied, not kept.
+- `internal/leakcheck`: the tests of `cmd`, `internal/adapter` and `internal/eip` fail when a goroutine of go-ethernetip or of the tool outlives them.
+- CI also runs on every push to `main`. A nightly workflow runs every fuzz target for 10 minutes, the tests with `GOARCH=386` (a 32-bit `int`, as on the linux/arm/v7 release), and the race tests repeated on 1, 2 and 4 CPUs. A failing nightly run, or CI or Docs failing on `main`, opens an issue.
+- Policy pin 1.11 (otfabric-policy v1.11.2); shared workflows otfabric/.github v3.10.0.
+
+---
+
 ## v0.11.3
 
 **Date:** 2026-12-11

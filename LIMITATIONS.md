@@ -1,0 +1,35 @@
+# Limitations
+
+What ethernetipctl does not do, or does only in part, and the bounds it applies. Protocol limits that come from go-ethernetip are listed in its [LIMITATIONS.md](https://github.com/otfabric/go-ethernetip/blob/main/docs/LIMITATIONS.md); what the tool was verified against is in the README's [What is verified](README.md#what-is-verified).
+
+## Not supported
+
+- **CIP Security.** EtherNet/IP over TLS (port 2221) is supported by go-ethernetip, not yet by the tool: every command speaks plain EtherNet/IP on TCP 44818 and UDP 2222.
+- **Scanning.** `discover` sends one ListIdentity datagram to one address; prefixes, ranges, lists and wildcards are refused by every command ([SECURITY.md](SECURITY.md)).
+- **Retries.** No request is ever repeated. After a timeout (exit 5) a write may or may not have been executed: read back before writing again.
+- **Exit codes 7 and 9.** Reserved with their organisation meaning (partial, permission); no command returns them ([docs/exitcodes.md](docs/exitcodes.md)).
+
+## Originator
+
+- **I/O output data starts as zeros.** go-ethernetip's scanner starts the exchange before the application can set its first output, so an exclusive-owner connection sends zeros until `--output-data` is applied, in run mode unless `--idle` ([SECURITY.md](SECURITY.md#commands-that-change-a-device)).
+- **The I/O port is announced, not imposed.** A local I/O port other than UDP 2222 is announced to the device in the Forward_Open, which not every device honours.
+- **Multicast.** Groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems.
+- **Logix tags** are Rockwell services, which other devices refuse; the tool is tested against go-ethernetip's Logix tag server, not against a controller.
+
+## Adapter simulator
+
+- **It accepts everything.** Every client that reaches it, every write, I/O connection and Reset. Reset does nothing but log an event. Without `--listen` it listens on 127.0.0.1 only (from v0.12.0).
+- **Explicit messages** are answered unconnected, routed to slot 0, and over Class 3 connections; no other route is served.
+- **Events can be left out.** Up to 1024 events wait for stdout; beyond that they are dropped and a `dropped` event counts them. With `--debug`, up to 256 trace entries wait for stderr, and a `log-dropped` event counts those left out. At the end, an `abandoned` event counts the server goroutines still in the tool's code after 5 s.
+
+## Bounds
+
+| What | Bound | Where |
+|---|---|---|
+| Adapter model file | 16 MiB | `adapter.MaxModelSize` |
+| EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
+| I/O data of one connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |
+| `io` input samples waiting for stdout | 1024 samples or 4 MiB of hex, the latest always kept; dropped samples are counted | `internal/eip/io.go` |
+| Adapter events waiting for stdout | 1024; dropped events are counted | `internal/adapter/run.go` |
+| Adapter output at the end | 1 s to drain the queued events | `internal/adapter/run.go` |
+| Adapter close | 5 s for the server's goroutines in the tool's code; those left are counted (`abandoned`) | go-ethernetip `server.DefaultCloseTimeout` |

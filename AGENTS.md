@@ -17,6 +17,8 @@ This repository follows **otfabric/engineering policy 1.11**, profile **cli** (`
 | Commands and usage | README.md |
 | How to contribute | CONTRIBUTING.md |
 | How to test, CI tiers, failures on main | TESTING.md |
+| What is not supported, and the bounds | LIMITATIONS.md |
+| How a command flows, which goroutines run | ARCHITECTURE.md |
 | Protocol behaviour | go-ethernetip |
 | Release history | RELEASE.md (`## vX.Y.Z` … `---`) |
 
