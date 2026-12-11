@@ -70,6 +70,39 @@ func TestDecodeUnsupportedTypeIsRefused(t *testing.T) {
 	}
 }
 
+// Every fixed-size type of ValueTypes decodes k values from k*size octets: decodeOne reads
+// exactly one value's size, which is what Decode's bounded loop relies on.
+func TestDecodeReadsWholeValues(t *testing.T) {
+	for _, name := range ValueTypes {
+		dt, err := ParseType(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := dt.Size()
+		if dt.IsString() {
+			continue
+		}
+		if size == 0 {
+			t.Fatalf("%s has no fixed size: Decode would divide by zero", name)
+		}
+		for _, k := range []int{1, 3} {
+			v, err := Decode(dt, make([]byte, k*size))
+			if err != nil {
+				t.Fatalf("%s, %d value(s): %v", name, k, err)
+			}
+			if vs, ok := v.([]any); k > 1 && (!ok || len(vs) != k) {
+				t.Errorf("%s: %d octets decoded as %v, want %d values", name, k*size, v, k)
+			}
+		}
+		// The reader's position after one value is its size.
+		r := cip.NewReader(make([]byte, size+1))
+		decodeOne(dt, r)
+		if r.Err() != nil || r.Offset() != size {
+			t.Errorf("%s: decodeOne read %d octets (%v), want %d", name, r.Offset(), r.Err(), size)
+		}
+	}
+}
+
 // A type without a size used to divide by zero.
 func TestDecodeTypeWithoutSize(t *testing.T) {
 	if v, err := Decode(cip.DataType(0xFF), []byte{1, 2}); err == nil {

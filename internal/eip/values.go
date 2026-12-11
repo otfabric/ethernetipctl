@@ -83,20 +83,16 @@ func Decode(t cip.DataType, data []byte) (any, error) {
 		}
 		return s, nil
 	}
-	size := t.Size()
-	if size == 0 {
-		return nil, invalid(errs.CodeInvalidValue, "%s has no fixed size: cannot decode it", t)
-	}
+	size := t.Size() // not 0: every type Decodable admits besides strings has a size
 	if len(data) == 0 || len(data)%size != 0 {
 		return nil, invalid(errs.CodeInvalidValue, "%d octets of data are not a whole number of %s values (%d octets each)", len(data), t, size)
 	}
+	// decodeOne reads exactly size octets of every type Decodable admits
+	// (TestDecodeReadsWholeValues), so n reads take the data and no more.
 	n := len(data) / size
 	vals := make([]any, 0, n)
 	for range n {
 		vals = append(vals, decodeOne(t, r))
-	}
-	if err := r.Err(); err != nil || r.Len() != 0 {
-		return nil, invalid(errs.CodeInvalidValue, "the data is not %d %s value(s): %v", n, t, err)
 	}
 	if len(vals) == 1 {
 		return vals[0], nil
