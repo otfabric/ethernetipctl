@@ -74,11 +74,16 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 	return m, nil
 }
 
+// DefaultListenHost is the host the adapter listens on without --listen: loopback only.
+// The adapter accepts every client, write, I/O connection and Reset, so serving a
+// network is a choice the command line makes (--listen 0.0.0.0, or one interface).
+const DefaultListenHost = "127.0.0.1"
+
 // ListenAddress returns the TCP address to listen on: --listen with the port of --port
-// when it names none. Port 0 picks a free port.
+// when it names none, on DefaultListenHost without --listen. Port 0 picks a free port.
 func ListenAddress(listen string, port uint16) (string, error) {
 	if listen == "" {
-		listen = "0.0.0.0"
+		listen = DefaultListenHost
 	}
 	host, p, err := net.SplitHostPort(listen)
 	if err == nil && p == "0" {
@@ -180,6 +185,20 @@ func (e *emitter) close(wait time.Duration) {
 func droppedEvent(n uint64) types.AdapterEvent {
 	return types.AdapterEvent{Timestamp: timestamp(), Event: "dropped",
 		Detail: strconv.FormatUint(n, 10) + " event(s) not written: the output did not keep up"}
+}
+
+// onAssemblyWrite returns the OnWrite callback of output or configuration assembly
+// in: it copies the data into the echo assembly, if any, and emits an
+// "assembly-write" event. The data is the server's, valid only during the call
+// (SAFE-R02): SetData copies it, and the event keeps its hex text, never the slice.
+func onAssemblyWrite(e *emitter, in uint32, echo *server.Assembly) func(data []byte, run bool) {
+	return func(data []byte, run bool) {
+		if echo != nil {
+			_ = echo.SetData(data)
+		}
+		r := run
+		e.emit(types.AdapterEvent{Event: "assembly-write", Instance: in, Size: len(data), Data: hex.EncodeToString(data), Run: &r})
+	}
 }
 
 // closeTimeout bounds the server's Close: how long it waits for its goroutines that are
@@ -300,14 +319,7 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 		if a.Kind != "output" && a.Kind != "config" {
 			continue
 		}
-		in, x, echo := a.Instance, asm[a.Instance], targets[a.Instance]
-		x.OnWrite(func(data []byte, run bool) {
-			if echo != nil {
-				_ = echo.SetData(data)
-			}
-			r := run
-			e.emit(types.AdapterEvent{Event: "assembly-write", Instance: in, Size: len(data), Data: hex.EncodeToString(data), Run: &r})
-		})
+		asm[a.Instance].OnWrite(onAssemblyWrite(e, a.Instance, targets[a.Instance]))
 	}
 	if m.Logix != nil {
 		ts, err := m.Logix.buildTagServer()

@@ -1,0 +1,101 @@
+name: Nightly
+run-name: "Nightly by @${{ github.actor }}"
+
+# The extended tier (TESTING.md): every fuzz target for 10 minutes (a job
+# each), the tests on a 32-bit int, and the race tests repeated. A scheduled
+# run that does not succeed opens an issue (scheduled-failure.yml).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Targets are discovered, never listed: one job per target, so the run
+  # takes FUZZTIME however many targets there are.
+  discover:
+    name: List fuzz targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - id: list
+        run: |
+          set -euo pipefail
+          targets=$(for pkg in $(go list ./...); do
+            for name in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true); do
+              jq -cn --arg pkg "$pkg" --arg target "$name" '{pkg: $pkg, target: $target}'
+            done
+          done | jq -cs .)
+          if [ "$targets" = "[]" ]; then
+            echo "::error::no fuzz targets found"
+            exit 1
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: Fuzz 10m (${{ matrix.target }})
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Fuzz ${{ matrix.pkg }} ${{ matrix.target }}
+        env:
+          PKG: ${{ matrix.pkg }}
+          TARGET: ${{ matrix.target }}
+        run: go test -run='^$' -fuzz="^${TARGET}\$" -fuzztime=10m "$PKG"
+      - name: Upload the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures-${{ matrix.target }}
+          path: "**/testdata/fuzz/"
+          if-no-files-found: warn
+
+  # linux/arm/v7 is a release target, where int has 32 bits; ci.yml only
+  # typechecks it (make cross). GOARCH=386 runs the tests natively on
+  # linux/amd64, without -race, which 386 does not support.
+  test-386:
+    name: Test (GOARCH=386)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./...
+        env:
+          GOARCH: "386"
+
+  # A rare failure can be a race: the race tests five times, on 1, 2 and 4
+  # CPUs, with the prerequisite switches set.
+  race-repeat:
+    name: Race tests repeated
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ETHERNETIPCTL_REQUIRE_UDP: "1"
+      ETHERNETIPCTL_REQUIRE_FIFO: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -race -count=5 -cpu=1,2,4 ./...

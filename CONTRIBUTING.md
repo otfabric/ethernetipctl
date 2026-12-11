@@ -75,6 +75,8 @@ Examples:
 
 ### Testing
 
+Where the tests run (pull request, `main`, nightly) and what a failure on `main` means: [TESTING.md](TESTING.md).
+
 - Add tests for new functionality in the appropriate `_test.go` file
 - Anything that talks to a device runs against a real go-ethernetip server on a free loopback port: `startFixture` in [`cmd/helper_test.go`](cmd/helper_test.go) serves OpENer's sample assemblies, an output echoed to the input, a Logix tag database, and counts sessions and requests (which proves that a change without `--yes` sends nothing). Command tests run the real command tree through `cmd.Run` and assert on stdout, stderr and the exit code
 - The JSON output of representative commands is pinned by golden files in `cmd/testdata/golden`; after an intended change, regenerate them with `go test ./cmd -run TestGoldenJSON -update` and review the diff

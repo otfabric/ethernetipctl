@@ -28,7 +28,7 @@ Usage: `ethernetipctl adapter [flags]`
 | `--duration duration` |  | Stop after this long (0 = until interrupted) |
 | `--echo` |  | Copy the data written to each output assembly to the input assembly of the same size with the lowest instance |
 | `--io-address string` |  | UDP address of implicit (I/O) messaging (default: port 2222 on the listen host) [env: ETHERNETIPCTL_IO_ADDRESS] |
-| `--listen string` |  | TCP address to listen on, host[:port] (port: --port); ListIdentity is also answered on UDP at the same port [env: ETHERNETIPCTL_LISTEN] |
+| `--listen string` |  | TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port [env: ETHERNETIPCTL_LISTEN] |
 | `--logix` |  | Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific) |
 | `--product-code uint16` |  | Product code of the identity |
 | `--product-name string` |  | Product name of the identity |
