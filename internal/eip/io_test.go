@@ -227,3 +227,23 @@ func TestCheckIOKeyAndPathSize(t *testing.T) {
 		t.Fatalf("with a key: %v", err)
 	}
 }
+
+// The data of OnInput is the scanner's, valid only during the call (SAFE-R02). The
+// scanner reuses it once the callback returns: neither the queued sample nor the value
+// --changes compares with may change with it.
+func TestSamplerDoesNotKeepTheBorrowedData(t *testing.T) {
+	s := &sampler{changes: true, notify: make(chan struct{}, 1)}
+	buf := []byte{1, 2, 3, 4}
+	s.input(buf, true, 0)
+	copy(buf, []byte{0xEE, 0xEE, 0xEE, 0xEE}) // the scanner reuses its buffer
+
+	// The same data again is no change: the sampler compares with its own copy.
+	s.input([]byte{1, 2, 3, 4}, true, 0)
+	// Data equal to what the reused buffer now holds is a change.
+	s.input([]byte{0xEE, 0xEE, 0xEE, 0xEE}, true, 0)
+
+	q := s.take()
+	if len(q) != 2 || q[0].Data != "01020304" || q[1].Data != "eeeeeeee" {
+		t.Fatalf("samples %+v", q)
+	}
+}

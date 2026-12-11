@@ -97,6 +97,9 @@ type sampler struct {
 	notify  chan struct{}
 }
 
+// input is the scanner's OnInput callback. data is the scanner's, valid only during
+// the call (SAFE-R02): the sampler keeps its own copy (last, for --changes) and the
+// hex text of the sample, never the slice.
 func (s *sampler) input(data []byte, run bool, _ uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -187,6 +187,20 @@ func droppedEvent(n uint64) types.AdapterEvent {
 		Detail: strconv.FormatUint(n, 10) + " event(s) not written: the output did not keep up"}
 }
 
+// onAssemblyWrite returns the OnWrite callback of output or configuration assembly
+// in: it copies the data into the echo assembly, if any, and emits an
+// "assembly-write" event. The data is the server's, valid only during the call
+// (SAFE-R02): SetData copies it, and the event keeps its hex text, never the slice.
+func onAssemblyWrite(e *emitter, in uint32, echo *server.Assembly) func(data []byte, run bool) {
+	return func(data []byte, run bool) {
+		if echo != nil {
+			_ = echo.SetData(data)
+		}
+		r := run
+		e.emit(types.AdapterEvent{Event: "assembly-write", Instance: in, Size: len(data), Data: hex.EncodeToString(data), Run: &r})
+	}
+}
+
 // logDroppedEvent reports the n entries of the server's log (the --debug trace on stderr)
 // that go-ethernetip left out: it writes them on a goroutine of its own, at most 256
 // waiting, and drops those beyond.
@@ -290,14 +304,7 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 		if a.Kind != "output" && a.Kind != "config" {
 			continue
 		}
-		in, x, echo := a.Instance, asm[a.Instance], targets[a.Instance]
-		x.OnWrite(func(data []byte, run bool) {
-			if echo != nil {
-				_ = echo.SetData(data)
-			}
-			r := run
-			e.emit(types.AdapterEvent{Event: "assembly-write", Instance: in, Size: len(data), Data: hex.EncodeToString(data), Run: &r})
-		})
+		asm[a.Instance].OnWrite(onAssemblyWrite(e, a.Instance, targets[a.Instance]))
 	}
 	if m.Logix != nil {
 		ts, err := m.Logix.buildTagServer()
