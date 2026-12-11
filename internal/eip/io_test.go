@@ -17,6 +17,7 @@ import (
 	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/leakcheck"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -84,6 +85,7 @@ func startIOServer(t *testing.T) (string, *server.Assembly) {
 // While the output takes no samples the queue stays within its bound, and an interrupt
 // ends the stream with the samples already waiting and the count of those dropped.
 func TestIOWithAStalledOutput(t *testing.T) {
+	leakcheck.Check(t)
 	addr, in := startIOServer(t)
 	// The input changes every millisecond: every packet the target sends is a new sample.
 	stopInput := make(chan struct{})

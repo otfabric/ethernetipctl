@@ -13,6 +13,7 @@ import (
 	"github.com/otfabric/go-ethernetip/encap"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/leakcheck"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -38,6 +39,7 @@ func (l *gateLogger) Errorf(string, ...any) { l.entry() }
 // TestLogDroppedEvent: when the server leaves out entries of the logger (more than 256
 // wait while it blocks), a "log-dropped" event after "stopping" gives their number.
 func TestLogDroppedEvent(t *testing.T) {
+	leakcheck.Check(t)
 	logger := &gateLogger{entered: make(chan struct{}), release: make(chan struct{})}
 	released := sync.OnceFunc(func() { close(logger.release) })
 	t.Cleanup(released)
@@ -125,6 +127,7 @@ func TestLogDroppedEvent(t *testing.T) {
 // TestNoLogDroppedEventWithoutLogger: the adapter without --debug has no log, and reports
 // no log-dropped event.
 func TestNoLogDroppedEventWithoutLogger(t *testing.T) {
+	leakcheck.Check(t)
 	var mu sync.Mutex
 	var names []string
 	cfg := &config.AdapterConfig{Listen: "127.0.0.1:0", IOAddress: "127.0.0.1:0", Duration: 100 * time.Millisecond}

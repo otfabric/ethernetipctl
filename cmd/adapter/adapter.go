@@ -43,7 +43,8 @@ assembly-write, tag-write, reset, with --requests every request, stopping) is wr
 stdout as it happens: a line of text, a JSON object per line, or a table row. Up to 1024
 events wait for stdout; while stdout does not keep up the adapter goes on serving, the
 events beyond those are left out, and a "dropped" event counts them. With --debug, a
-"log-dropped" event after "stopping" counts the trace entries go-ethernetip left out.
+"log-dropped" event after "stopping" counts the trace entries go-ethernetip left out, and
+an "abandoned" event the server goroutines still writing it after 5 s.
 It runs until interrupted (Ctrl-C) or for --duration. It listens on every interface by
 default: use --listen to restrict it. "connections" against the adapter shows its connection counters.`,
 		Example: `

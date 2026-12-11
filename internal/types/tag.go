@@ -263,8 +263,10 @@ type AdapterEvent struct {
 	// "connection-opened", "connection-closed", "assembly-write", "tag-write",
 	// "tag-refused" (a read or write the tag's access refuses: Service and Status), "reset",
 	// "stopping", "dropped" (events left out while stdout did not keep up; Detail
-	// gives their number), or "log-dropped" (after "stopping": entries of the --debug
-	// trace that go-ethernetip left out; Detail gives their number).
+	// gives their number), "abandoned" (after "stopping": goroutines of the server still
+	// in the tool's code when it closed; Detail gives their number), or "log-dropped"
+	// (after "stopping": entries of the --debug trace that go-ethernetip left out;
+	// Detail gives their number).
 	Event    string      `json:"event"`
 	Remote   string      `json:"remote,omitempty"`
 	Address  string      `json:"address,omitempty"`

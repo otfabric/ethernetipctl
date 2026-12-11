@@ -182,6 +182,20 @@ func droppedEvent(n uint64) types.AdapterEvent {
 		Detail: strconv.FormatUint(n, 10) + " event(s) not written: the output did not keep up"}
 }
 
+// closeTimeout bounds the server's Close: how long it waits for its goroutines that are
+// inside code of the tool's (callbacks, the --debug log) before it stops waiting and
+// counts them. A variable for the tests.
+var closeTimeout = server.DefaultCloseTimeout
+
+// abandonedEvent reports the n goroutines of the server that Close stopped waiting for
+// because they had not returned from the tool's code within closeTimeout (a --debug log
+// that stderr does not take, for example). They end when that code returns, or with
+// the process.
+func abandonedEvent(n uint64) types.AdapterEvent {
+	return types.AdapterEvent{Timestamp: timestamp(), Event: "abandoned",
+		Detail: strconv.FormatUint(n, 10) + " server goroutine(s) still in the tool's code when the server closed"}
+}
+
 // logDroppedEvent reports the n entries of the server's log (the --debug trace on stderr)
 // that go-ethernetip left out: it writes them on a goroutine of its own, at most 256
 // waiting, and drops those beyond.
@@ -253,6 +267,7 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 		server.WithIdentity(id),
 		server.WithLogger(logger),
 		server.WithMetrics(&metrics{e: e, requests: cfg.Requests}),
+		server.WithCloseTimeout(closeTimeout),
 		server.WithResetHandler(func(t uint8) cip.GeneralStatus {
 			e.emit(types.AdapterEvent{Event: "reset", Detail: "type " + strconv.Itoa(int(t))})
 			return cip.StatusSuccess
@@ -357,6 +372,9 @@ func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, 
 	}
 	e.emit(types.AdapterEvent{Event: "stopping"})
 	_ = srv.Close()
+	if n := srv.Abandoned(); n > 0 {
+		e.emit(abandonedEvent(n))
+	}
 	if n := srv.DroppedLogEntries(); n > 0 && logger != ethernetip.NopLogger() {
 		e.emit(logDroppedEvent(n))
 	}

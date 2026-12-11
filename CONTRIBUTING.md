@@ -82,6 +82,7 @@ Examples:
 - `make e2e` builds the binary and runs the suite in [`e2e/`](e2e) (build tag `e2e`) against it: `main`, exit codes and signals. CI runs it with the other jobs of `ci.yml`
 - Assert behaviour (output, exit code, the device's data), not just that the code ran
 - Tests must not write files into the repository: use `t.TempDir()`
+- No goroutine of go-ethernetip or of the tool may outlive a test: [`internal/leakcheck`](internal/leakcheck) checks every test package that starts one (`TestMain` in `cmd`, `internal/adapter`, `internal/eip`), and `leakcheck.Check(t)` names the test that leaked. A test that blocks a callback on purpose releases it before it ends
 - Do not assume timing a device does not promise: wait for a condition with a deadline (`eventually`) instead of sleeping
 - Keep tests fast and race-clean; CI runs them with `-race`
 - Whole-module statement coverage must stay at or above 90% (`make coverage`)
