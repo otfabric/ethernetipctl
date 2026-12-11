@@ -26,6 +26,7 @@ The adapter simulator listens on 127.0.0.1 by default, and reports the server go
 
 ### Tests and CI
 
+- **Fixed: `eip.Decode` looped without end on a type outside `--type`'s list.** The first nightly fuzz run found it (ITIME with 4 octets: the read of an 8-octet value failed, the reader did not advance, and values were appended until memory ran out). The command line could not reach it, since `--type` admits only the listed types; `Decode` now refuses the others and reads exactly the number of values the data holds.
 - A test keeps [docs/exitcodes.md](docs/exitcodes.md) complete: every error code, and every kind with its exit code.
 - Tests show that the data of the scanner's `OnInput` and the server's `OnWrite` is copied, not kept.
 - `internal/leakcheck`: the tests of `cmd`, `internal/adapter` and `internal/eip` fail when a goroutine of go-ethernetip or of the tool outlives them.

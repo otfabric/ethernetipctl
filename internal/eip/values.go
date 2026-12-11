@@ -50,9 +50,23 @@ func ParseHex(s string) ([]byte, error) {
 // Hex renders data as lower-case hex without separators.
 func Hex(b []byte) string { return hex.EncodeToString(b) }
 
+// Decodable reports whether Decode and Encode handle t: the types of ValueTypes.
+func Decodable(t cip.DataType) bool {
+	for _, v := range ValueTypes {
+		if u, ok := cip.ParseDataType(v); ok && u == t {
+			return true
+		}
+	}
+	return false
+}
+
 // Decode decodes data as values of type t: one value when data holds exactly one, an array
-// when it holds several of a fixed-size type. A string type decodes one string.
+// when it holds several of a fixed-size type. A string type decodes one string. A type
+// outside ValueTypes is refused.
 func Decode(t cip.DataType, data []byte) (any, error) {
+	if !Decodable(t) {
+		return nil, invalid(errs.CodeInvalidValue, "cannot decode %s (expected one of %s)", t, strings.Join(ValueTypes, ", "))
+	}
 	r := cip.NewReader(data)
 	if t.IsString() {
 		var s string
@@ -76,9 +90,13 @@ func Decode(t cip.DataType, data []byte) (any, error) {
 	if len(data) == 0 || len(data)%size != 0 {
 		return nil, invalid(errs.CodeInvalidValue, "%d octets of data are not a whole number of %s values (%d octets each)", len(data), t, size)
 	}
-	vals := make([]any, 0, len(data)/size)
-	for r.Len() > 0 {
+	n := len(data) / size
+	vals := make([]any, 0, n)
+	for range n {
 		vals = append(vals, decodeOne(t, r))
+	}
+	if err := r.Err(); err != nil || r.Len() != 0 {
+		return nil, invalid(errs.CodeInvalidValue, "the data is not %d %s value(s): %v", n, t, err)
 	}
 	if len(vals) == 1 {
 		return vals[0], nil
@@ -109,7 +127,7 @@ func decodeOne(t cip.DataType, r *cip.Reader) any {
 		return floatValue(float64(r.Float32()), 32)
 	case cip.TypeLREAL:
 		return floatValue(r.Float64(), 64)
-	default: // ULINT, LWORD
+	default: // ULINT, LWORD: Decode admits no other type
 		return r.Uint64()
 	}
 }
