@@ -1,5 +1,29 @@
 # ethernetipctl Releases
 
+## v0.13.0
+
+**Date:** 2026-12-24
+**Previous release:** v0.12.0
+
+## Summary
+
+Built on go-ethernetip v0.21.0 (was v0.19.0). The adapter simulator gives one client host a share of its sessions and connections. No flag, JSON output or exit code changes. The adapter of earlier versions is affected by [GHSA-8w95-whhm-hxgq](https://github.com/otfabric/go-ethernetip/security/advisories/GHSA-8w95-whhm-hxgq), which this version fixes.
+
+## Changes
+
+### Breaking
+
+- **`adapter`: one client host, an IPv4 address or an IPv6 /64, holds at most 8 of the 64 sessions, 18 of the 144 TCP connections and 16 of the 128 CIP connections.** Beyond that, RegisterSession is refused with insufficient memory (0x0002), a TCP connection is closed at accept, and Forward_Open is refused with 0x01/0x0113 (out of connections). Before, only the totals applied. A test that opens more from one host, or through one NAT gateway, needs several adapters. See [LIMITATIONS.md](LIMITATIONS.md#adapter-simulator).
+
+### Dependencies
+
+- **go-ethernetip v0.19.0 → v0.21.0**. For the tool this means:
+  - **adapter**: the shares above (v0.21.0), and a Class 3 Forward_Open too small for a message is refused with the largest size accepted in the additional status, no longer the smallest (v0.20.0).
+  - **Class 3 connections**: a request larger than the connection's size is refused before it is sent, and Logix requests over a Class 3 connection smaller than 520 octets are kept within its size (v0.20.0).
+  - Forward_Open size negotiation (`NegotiateSize`, v0.20.0) is opt-in and not used by the tool. v0.20.1 to v0.20.4 change no behaviour.
+
+---
+
 ## v0.12.0
 
 **Date:** 2026-12-11

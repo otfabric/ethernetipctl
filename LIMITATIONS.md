@@ -19,6 +19,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 ## Adapter simulator
 
 - **It accepts everything.** Every client that reaches it, every write, I/O connection and Reset. Reset does nothing but log an event. Without `--listen` it listens on 127.0.0.1 only (from v0.12.0).
+- **One client host has a share of it.** One IPv4 address, or one IPv6 /64, holds at most 8 of the 64 sessions, 18 of the 144 TCP connections and 16 of the 128 CIP connections (go-ethernetip's defaults, from v0.13.0); beyond that a session or a connection is refused. The tool has no flag for the shares.
 - **Explicit messages** are answered unconnected, routed to slot 0, and over Class 3 connections; no other route is served.
 - **Events can be left out.** Up to 1024 events wait for stdout; beyond that they are dropped and a `dropped` event counts them. With `--debug`, up to 256 trace entries wait for stderr, and a `log-dropped` event counts those left out. At the end, an `abandoned` event counts the server goroutines still in the tool's code after 5 s.
 
@@ -31,5 +32,6 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 | I/O data of one connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |
 | `io` input samples waiting for stdout | 1024 samples or 4 MiB of hex, the latest always kept; dropped samples are counted | `internal/eip/io.go` |
 | Adapter events waiting for stdout | 1024; dropped events are counted | `internal/adapter/run.go` |
+| Adapter sessions, TCP connections and CIP connections of one client host | 8, 18 and 16 | go-ethernetip `server.WithMaxSessionsPerSource`, `server.WithMaxConnectionsPerOriginator` |
 | Adapter output at the end | 1 s to drain the queued events | `internal/adapter/run.go` |
 | Adapter close | 5 s for the server's goroutines in the tool's code; those left are counted (`abandoned`) | go-ethernetip `server.DefaultCloseTimeout` |
