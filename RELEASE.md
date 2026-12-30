@@ -2,13 +2,12 @@
 
 ## v0.15.0
 
-**Status:** draft
 **Date:** 2026-12-30
 **Previous release:** v0.14.0
 
 ## Summary
 
-Rockwell Logix projects: inspect, validate and compare L5X files, compare one with a controller, and generate Go code from it. Needs go-ethernetip v0.23.0. Additions only: no command, JSON field or exit code of v0.14.0 changes its meaning.
+Rockwell Logix projects: inspect, validate and compare L5X files, compare one with a controller, and generate Go code from it. Built on go-ethernetip v0.23.0 (was v0.22.0). No command, JSON field or exit code of v0.14.0 changes its meaning; `--force` treats links differently (see Changed).
 
 ## Changes
 
@@ -33,7 +32,7 @@ Rockwell Logix projects: inspect, validate and compare L5X files, compare one wi
 
 ### Dependencies
 
-- **go-ethernetip v0.22.0 → v0.23.0**, for the packages `l5x` and `logixproject`.
+- **go-ethernetip v0.22.0 → v0.23.0**, for the packages `l5x` and `logixproject`. Closing a connection no longer fails with a protocol error on a reply that a recorded Logix controller sends.
 
 ---
 

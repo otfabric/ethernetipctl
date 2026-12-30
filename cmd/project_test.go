@@ -88,6 +88,12 @@ func TestProjectInspect(t *testing.T) {
 	if x := object(t, m, "excluded", "Stop"); x["code"] != "safety" {
 		t.Errorf("excluded: %v", x)
 	}
+	odd := changed(t, lineL5X, `Name="LineSpeed" TagType="Base" DataType="DINT" Constant="false"`, `Name="LineSpeed" TagType="Base" DataType="DINT"`)
+	run(t, "project", "inspect", odd).want(t, 0).has(t, "constant unknown")
+	m = run(t, "project", "inspect", changed(t, lineL5X, `SoftwareRevision="35.00"`, `SoftwareRevision="99.00"`), "--format", "json").want(t, 0).json(t)
+	if m["notes"] != 1.0 || m["unresolved"] != 2.0 {
+		t.Errorf("notes %v, unresolved %v", m["notes"], m["unresolved"])
+	}
 	run(t, "project", "inspect").want(t, 2)
 	run(t, "project").want(t, 0).has(t, "inspect", "validate", "compare")
 	run(t, "project", "diff", lineL5X, lineL5X).want(t, 2)
@@ -287,6 +293,40 @@ var readServices = []cip.Service{
 	0x55, // Get Instance Attribute List
 	0x0A, // Multiple Service Packet
 	0x52, // Unconnected_Send, the envelope of a request with --route
+}
+
+// whenListed calls f once, after the fixture has sent a tag list.
+type whenListed struct {
+	*counters
+	once sync.Once
+	f    func()
+}
+
+func (w *whenListed) OnHandled(_ net.Addr, x cip.Service, _ cip.GeneralStatus, _ time.Duration) {
+	if x == 0x55 { // Get Instance Attribute List
+		w.once.Do(w.f)
+	}
+}
+
+// A controller that changes during the comparison is an error, whatever is accepted: there
+// is no report, and a second run gives one.
+func TestProjectCompareControllerChanged(t *testing.T) {
+	w := &whenListed{counters: &counters{}}
+	f := startFixture(t, server.WithMetrics(w))
+	w.f = func() {
+		if err := f.tags.AddTag("Added", cip.TypeDINT); err != nil {
+			t.Error(err)
+		}
+	}
+	args := []string{"project", "compare", adapterL5X, "--controller", "ADDR", "--accept", strings.Join(eip.ProjectReasonCodes(), ","), "--format", "json"}
+	r := f.run(t, args...).want(t, 6)
+	if kind, code := r.errorCode(t); kind != "protocol" || code != "controller_changed" {
+		t.Errorf("%s, %s", kind, code)
+	}
+	if m := r.json(t); m["outcome"] != nil || m["declarations"] != nil {
+		t.Errorf("a report of a controller that changed: %v", m)
+	}
+	f.run(t, args...).want(t, 0)
 }
 
 func TestProjectCompareController(t *testing.T) {
