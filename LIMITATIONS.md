@@ -7,7 +7,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **CIP Security.** EtherNet/IP over TLS (port 2221) is supported by go-ethernetip, not yet by the tool: every command speaks plain EtherNet/IP on TCP 44818 and UDP 2222.
 - **Scanning.** `discover` sends one ListIdentity datagram to one address; prefixes, ranges, lists and wildcards are refused by every command ([SECURITY.md](SECURITY.md)).
 - **Retries.** No request is ever repeated. After a timeout (exit 5) a write may or may not have been executed: read back before writing again.
-- **Exit codes 7 and 9.** Reserved with their organisation meaning (partial, permission); no command returns them ([docs/exitcodes.md](docs/exitcodes.md)).
+- **Exit code 9.** Reserved with its organisation meaning (permission); no command returns it ([docs/exitcodes.md](docs/exitcodes.md)).
 
 ## Originator
 
@@ -16,6 +16,14 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **Multicast.** Groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems.
 - **Logix tags** are Rockwell services, which other devices refuse; the tool is tested against go-ethernetip's Logix tag server, not against a controller.
 - **Several tags are not a transaction.** `tag read-many` and `tag write-many` give each tag its own outcome; the controller's program may run between two of them. They take one element of a tag (read) and no single bits. A tag's external access is not looked up before a write: the controller refuses it.
+
+## Logix projects
+
+- **L5X only.** ACD files are not read. Values, logic, modules and Add-On Instructions are not shown: of the last two, only the names. Nothing is written to a project or a controller.
+- **Predefined types are not described** in an L5X file (`TIMER`, `COUNTER`, module-defined types), nor are the targets of an alias to a module. A project that uses them is unresolved, and a comparison of it indeterminate, also with itself. `--accept` takes them out of the exit code.
+- **A controller does not tell everything.** Constants, usage, produced and consumed tags, the target of an alias, the access of a member, and tags without external access are indeterminate with `--controller`. A fingerprint does not identify the project a controller runs.
+- **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix tag server.
+- **`adapter --logix` gives every tag as Read/Write** in its tag list, so a project with another access is incompatible with it.
 
 ## Adapter simulator
 
@@ -30,6 +38,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 |---|---|---|
 | Adapter model file | 16 MiB | `adapter.MaxModelSize` |
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
+| L5X file | 128 MiB, and limits on the declarations, values and nesting in it | go-ethernetip `l5x.DefaultLimits` |
 | I/O data of one connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |
 | `io` input samples waiting for stdout | 1024 samples or 4 MiB of hex, the latest always kept; dropped samples are counted | `internal/eip/io.go` |
 | Adapter events waiting for stdout | 1024; dropped events are counted | `internal/adapter/run.go` |

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Written by hand for the tests and examples of ethernetipctl. Studio 5000 Logix Designer did not export this file. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="OTFabric" TargetType="Controller" ContainsContext="false">
+<Controller Use="Target" Name="OTFabric">
+<DataTypes>
+<DataType Name="Motor" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Speed" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="Count" DataType="DINT" Dimension="4" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="ZZZZZZZZZZMotor0" DataType="SINT" Dimension="0" Hidden="true" ExternalAccess="Read/Write"/>
+<Member Name="Running" DataType="BIT" Dimension="0" Hidden="false" Target="ZZZZZZZZZZMotor0" BitNumber="0" ExternalAccess="Read/Write"/>
+<Member Name="Name" DataType="STRING" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Tags>
+<Tag Name="Count" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Speed" TagType="Base" DataType="REAL" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Flags" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Values" TagType="Base" DataType="INT" Dimensions="10" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Name" TagType="Base" DataType="STRING" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Motors" TagType="Base" DataType="Motor" Dimensions="2" Constant="false" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs>
+<Program Name="Main">
+<Tags>
+<Tag Name="Local" TagType="Base" DataType="SINT" Constant="false" ExternalAccess="Read/Write"/>
+</Tags>
+</Program>
+</Programs>
+</Controller>
+</RSLogix5000Content>

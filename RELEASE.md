@@ -1,5 +1,38 @@
 # ethernetipctl Releases
 
+## v0.15.0
+
+**Status:** draft
+**Date:** 2026-12-30
+**Previous release:** v0.14.0
+
+## Summary
+
+Rockwell Logix projects: inspect, validate and compare L5X files, compare one with a controller, and generate Go code from it. Needs go-ethernetip v0.23.0. Additions only: no command, JSON field or exit code of v0.14.0 changes its meaning.
+
+## Changes
+
+### Added
+
+- **`project inspect <file.L5X>`** shows the data types, the tags of the controller and of programs, aliases with their storage, usage, external access, constants, what is excluded, and the fingerprint of the declarations.
+- **`project validate <file.L5X>`** tells three things apart: a file that is not valid (exit 3, with the line in the JSON error), a declaration that the file leaves open (exit 1), and what is excluded on purpose, such as safety parts (listed, exit 0).
+- **`project compare <required.L5X> (<actual.L5X> | --controller <host>)`** reports for each data type, program and tag whether the other side has it: `compatible`, `incompatible`, `indeterminate` or `excluded`, with a stable code for each reason. The exit code is 0 only for compatible. A controller is only read.
+- **`--accept <code>`** of `project validate` and `project compare` names what the caller answers for. It changes the exit code and not the report, and never covers a certain difference.
+- **`generate go --project <file.L5X>`** writes Go types and checked tag bindings, for all tags or those of `--tag`. A binding can write only what the project declares as Read/Write and not constant, and what the controller permits at run time. `--output` does not replace a file without `--force`, and never the project itself.
+- **Exit code `1`** (findings), until now only of `diagnose`, is also returned by `project compare` and `project validate`. See [docs/exitcodes.md](docs/exitcodes.md).
+- **JSON errors** about an L5X file have `where` and `line`.
+- **Error codes** `invalid_l5x`, `unsupported_l5x`, `l5x_limit_exceeded`, `tag_not_declared`, `tag_not_described` and `controller_changed`.
+
+### Fixed
+
+- **Documentation**: the README and LIMITATIONS.md did not say that `tag read-many` and `tag write-many` return exit code 7.
+
+### Dependencies
+
+- **go-ethernetip v0.22.0 → v0.23.0**, for the packages `l5x` and `logixproject`.
+
+---
+
 ## v0.14.0
 
 **Date:** 2026-12-30

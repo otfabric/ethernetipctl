@@ -6,7 +6,7 @@
 [![Code Coverage](https://codecov.io/gh/otfabric/ethernetipctl/graph/badge.svg)](https://codecov.io/gh/otfabric/ethernetipctl)
 [![Latest Release](https://img.shields.io/github/v/release/otfabric/ethernetipctl?label=release)](https://github.com/otfabric/ethernetipctl/releases)
 
-**ethernetipctl is a command-line toolkit for EtherNet/IP, the industrial Ethernet protocol of ODVA, and the Common Industrial Protocol (CIP) it carries.** As an originator it finds devices with one ListIdentity request, identifies them, reads and writes any attribute with explicit messages (unconnected, routed through a backplane, or over Class 3 connections), lists the objects a device implements, opens and closes connections, exchanges I/O data with an adapter, and diagnoses a device step by step. It reads and writes the tags of Rockwell Logix controllers, inspects, validates and generates Electronic Data Sheets (EDS) and turns them into Go code. As an adapter it simulates a device from a small model, so that a scanner or a PLC has something to talk to.
+**ethernetipctl is a command-line toolkit for EtherNet/IP, the industrial Ethernet protocol of ODVA, and the Common Industrial Protocol (CIP) it carries.** As an originator it finds devices with one ListIdentity request, identifies them, reads and writes any attribute with explicit messages (unconnected, routed through a backplane, or over Class 3 connections), lists the objects a device implements, opens and closes connections, exchanges I/O data with an adapter, and diagnoses a device step by step. It reads and writes the tags of Rockwell Logix controllers, inspects, validates and generates Electronic Data Sheets (EDS) and turns them into Go code, and inspects and compares Logix projects (L5X files) and generates Go code from them. As an adapter it simulates a device from a small model, so that a scanner or a PLC has something to talk to.
 
 It is built for commissioning, troubleshooting a device or a network path, checking what a device says about itself, and hardware-free test setups. Output can be plain text, a table or JSON with stable exit codes, so it works in scripts and CI. It is written in Go on top of [go-ethernetip](https://github.com/otfabric/go-ethernetip).
 
@@ -30,7 +30,7 @@ From source (Go 1.26+): `go install github.com/otfabric/ethernetipctl@latest`
 
 ### Shell completion
 
-Commands, flags, the values of `--format` and `--type`, and the EDS and model files of the flags and arguments that take one complete.
+Commands, flags, the values of `--format` and `--type`, and the EDS, L5X and model files of the flags and arguments that take one complete.
 
 ```bash
 # bash (needs the bash-completion package)
@@ -130,6 +130,7 @@ Every command of this README, run for real with its output, is in
 | Diagnose | Structured checks with outcome and timing: TCP connect, RegisterSession, ListIdentity, ListServices, Identity, TCP/IP Interface, Ethernet Link, Connection Manager counters. |
 | Logix tags | Rockwell Logix (vendor specific): read, write (also single bits), several tags in one command with one outcome each, list (controller and program scope), structure templates, and structures decoded with their templates. |
 | EDS | Inspect, validate (exit code for CI), generate from a device or from flags, and generate Go code (identity, parameters, assembly structs, scanner configurations). |
+| Logix projects | Rockwell L5X exports (vendor specific): inspect types, tags, aliases, access and exclusions; validate what a file leaves open; compare a project with another one or with a controller, without writing; generate Go types and checked tag bindings. |
 | Adapter simulator | A simulated adapter from flags or a YAML/JSON model: identity, assemblies, echo, Logix tags; every connection, write and request streamed as an event. |
 | Script-friendly | `--format text\|json\|table`, a single JSON error object on failure (with the CIP status), stable exit codes, `ETHERNETIPCTL_*` environment variables. |
 
@@ -139,6 +140,7 @@ Claims about the tool stand at one of these levels, as in go-ethernetip's [INTER
 
 - **Implemented and tested.** Every feature in the table above is tested end to end through the command tree, and the binary through `make e2e`. The peers are go-ethernetip's own server, adapter and Logix tag server on loopback, which share the tool's library: this shows that the tool uses the library correctly, not that it works with other implementations.
 - **Interop verified.** The protocol work is go-ethernetip's, and so is its evidence. Its INTEROPERABILITY.md records which features passed against independent implementations (OpENer, cpppo, pycomm3, libplctag and others, in [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)). The tool has no interop suite of its own.
+- **L5X files.** The reader is go-ethernetip's, tested with a small number of public exports of Studio 5000 34 to 36 and with files written by hand. No comparison with a physical controller is recorded.
 - **Real devices.** No run against a real device or controller is recorded for the tool, Logix controllers included.
 - **Certified.** Nothing is. Neither the tool nor go-ethernetip is conformance tested by ODVA.
 
@@ -196,6 +198,9 @@ Results go to stdout; progress, connection state, summaries and the debug trace 
 | `diagnose <host>` | Structured checks with timing | no |
 | `tag read\|read-many\|write\|write-many\|list\|types\|decode …` | Rockwell Logix tags (vendor specific) | write: **yes** |
 | `eds inspect\|validate\|generate\|codegen …` | Electronic Data Sheets | no |
+| `project inspect\|validate <file.L5X>` | Logix project: declarations, and what it leaves open or out | no |
+| `project compare <required.L5X> (<actual.L5X> \| --controller <host>)` | Compare a project with another one, or with a controller | no |
+| `generate go --project <file.L5X> [--tag T ...]` | Go types and checked tag bindings of a Logix project | no |
 | `adapter [--config model.yaml]` (alias `server`) | Simulated adapter | — |
 | `version [--json]`, `completion bash\|zsh\|fish\|powershell` | The version on one line (or JSON); shell completion | |
 
@@ -363,6 +368,31 @@ ethernetipctl eds generate --from-device 192.168.1.10 --assembly 100:32:Input --
 
 `eds generate` takes the identity from the device (or `--vendor-id`, `--product-name`, …) and the assemblies and connections from flags: CIP has no way to list a device's assemblies.
 
+### Logix projects (L5X)
+
+```console
+# What does the project declare? Types, tags, aliases, access, exclusions, fingerprint
+ethernetipctl project inspect line1.L5X
+
+# What does it leave open? Exit 0 resolved, 1 unresolved, 3 not a valid file
+ethernetipctl project validate line1.L5X --accept type-not-described
+
+# Does another export declare the same? Exit 0 only when compatible
+ethernetipctl project compare released.L5X line1.L5X
+
+# Does the controller have what the project declares? It is only read
+ethernetipctl project compare released.L5X --controller 192.168.1.10 --route 1/0 \
+    --accept constant,member-access --format json
+
+# Go code for two tags and the types they need
+ethernetipctl generate go --project line1.L5X --tag LineSpeed --tag Program:Main.Step \
+    --package line1 --output line1/tags.go
+```
+
+L5X is the XML that Studio 5000 Logix Designer exports; ACD files are not read. A comparison is **compatible**, **incompatible** (a difference is certain), **indeterminate** (it cannot be verified) or **excluded** (safety parts). Everything but compatible exits `1`. A controller does not tell which tags are constants, what an alias stands for or the access of a member, so a comparison with one is indeterminate unless `--accept` names what you answer for; that is an assumption, which the report shows as such.
+
+The generated code can write a tag only when the project declares Read/Write for all of it and says that it is no constant, and the controller agrees at run time. An alias is only read. See `ethernetipctl generate go --help` for the rules and go-ethernetip's [L5X guide](https://github.com/otfabric/go-ethernetip/blob/main/docs/L5X.md) for the background.
+
 ---
 
 ## Simulate an adapter
@@ -414,12 +444,13 @@ Every command writes `--format json`: one indented document, or JSON Lines for t
 | Exit code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Findings: `diagnose` with a failed or skipped check |
+| 1 | Findings, after the report: `diagnose` with a failed or skipped check, `project compare` that is not compatible, `project validate` with an unresolved declaration |
 | 2 | Usage: unknown command or flag, missing argument, a change without `--yes` (`confirmation_required`) |
-| 3 | Invalid input (nothing sent), `eds validate` of a file with errors |
+| 3 | Invalid input (nothing sent), `eds validate` of a file with errors, a file that is no valid L5X |
 | 4 | Transport: connection refused or lost, cannot listen |
 | 5 | Timeout: no answer, or an I/O connection timed out |
 | 6 | Refused by the target (CIP status) or protocol error |
+| 7 | Partial: `tag read-many` or `tag write-many` with a tag that failed |
 | 8 | Unsupported by the peer |
 | 10 | Output or internal error |
 | 130 | Interrupted before a result |
@@ -459,6 +490,8 @@ cmd/device/            Commands on one device: discover, identify, status, servi
                        connections, io, assembly, diagnose
 cmd/tag/               Rockwell Logix tag commands
 cmd/eds/               EDS commands
+cmd/project/           Logix projects: inspect, validate, compare
+cmd/generate/          Go code from a Logix project
 cmd/adapter/           The simulated adapter
 internal/eip/          What the commands do with go-ethernetip, and error classification
 internal/adapter/      The adapter model and server
@@ -469,7 +502,7 @@ internal/runner/       Command wiring, formatted and streaming runs, fatal rende
 internal/errs/         Typed errors, stable codes, exit-code mapping
 internal/cli/          Shared Cobra helpers
 docs/                  Exit codes, JSON output contract, adapter model reference
-testdata/              EDS files and the example adapter model
+testdata/              EDS and L5X files and the example adapter model
 ```
 
 ## Development

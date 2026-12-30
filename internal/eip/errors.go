@@ -77,6 +77,8 @@ func WrapError(err error) error {
 		return errs.New(errs.KindTransport, errs.CodeConnectionLost, fmt.Sprintf("connection error: %s", trimPrefix(err.Error())), err)
 	case errors.Is(err, ethernetip.ErrSession):
 		return errs.New(errs.KindProtocol, errs.CodeSessionRefused, fmt.Sprintf("session error: %s", trimPrefix(err.Error())), err)
+	case errors.Is(err, logix.ErrChanged):
+		return errs.New(errs.KindProtocol, errs.CodeControllerChanged, fmt.Sprintf("the controller changed, run it again: %s", trimPrefix(err.Error())), err)
 	case errors.Is(err, ethernetip.ErrProtocol), errors.Is(err, cip.ErrMalformed), errors.Is(err, cip.ErrTruncated):
 		return errs.New(errs.KindProtocol, errs.CodeProtocolViolation, fmt.Sprintf("protocol error: %s", trimPrefix(err.Error())), err)
 	case errors.Is(err, ethernetip.ErrBusy):

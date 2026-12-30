@@ -111,6 +111,10 @@ func RegisterFlagSet(fs *pflag.FlagSet, cfg any) {
 			if !fv.IsNil() {
 				cur = fv.Interface().([]string)
 			}
+			if field.Tag.Get("split") == "no" {
+				fs.StringArrayVar(fv.Addr().Interface().(*[]string), flagName, cur, desc)
+				continue
+			}
 			fs.StringSliceVar(fv.Addr().Interface().(*[]string), flagName, cur, desc)
 		default:
 			panic(fmt.Sprintf("config.RegisterFlags: field %s (%s) has flag %q but unsupported reflect.Kind %s — add a case or remove the flag tag",

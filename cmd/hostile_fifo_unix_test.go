@@ -77,6 +77,23 @@ func TestEndlessEDSInputIsBounded(t *testing.T) {
 	}
 }
 
+// Elements that never end stop the reader at the limits of l5x on what they contain, long
+// before the one on the size of a file (128 MiB, as an L5X file can be large).
+func TestEndlessProjectIsBounded(t *testing.T) {
+	const head = `<RSLogix5000Content SchemaRevision="1.0" TargetType="Controller"><Controller Name="C"><Tags>`
+	for name, line := range map[string]string{"nested": "<a>", "tags": `<Tag Name="A"/>`} {
+		p, wait := feedFIFO(t, name+".L5X", []byte(head), []byte(line))
+		r := run(t, "project", "validate", p, "--format", "json")
+		n := wait()
+		if r.code != 3 {
+			t.Errorf("%s: exit %d, want 3", name, r.code)
+		}
+		if n >= feedLimit {
+			t.Errorf("%s: read all %d MiB the FIFO offered", name, n>>20)
+		}
+	}
+}
+
 // A model that never ends: a reader without a limit (os.ReadFile) would take it until
 // memory runs out. The feeder stops at 64 MiB; a bounded reader stops at its limit.
 func TestEndlessAdapterModelIsBounded(t *testing.T) {

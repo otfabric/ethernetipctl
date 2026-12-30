@@ -5,9 +5,9 @@
 | Code | Meaning |
 |------|---------|
 | 0 | Success (`ExitOK`) |
-| 1 | Findings (`ExitFindings`): `diagnose` wrote its report, and at least one check failed or was skipped |
+| 1 | Findings (`ExitFindings`): the report was written and it is not clean: `diagnose` with a failed or skipped check, `project compare` whose outcome is not compatible (incompatible, indeterminate or excluded), `project validate` of a valid file that leaves a declaration open |
 | 2 | Usage (`KindUsage`): unknown command or flag, a missing or extra argument, a value a flag cannot hold, a command that changes a device without `--yes` |
-| 3 | Invalid input (`KindInvalidInput`): a target, path, value, flag combination, environment variable, adapter model or EDS file that does not make sense. Nothing was sent. Also `eds validate` of a file with errors (after the report) |
+| 3 | Invalid input (`KindInvalidInput`): a target, path, value, flag combination, environment variable, adapter model, EDS file or L5X file that does not make sense. Nothing was sent. Also `eds validate` of a file with errors (after the report) |
 | 4 | Transport (`KindTransport`): the TCP connection cannot be made (refused, unreachable), is lost, or the adapter or the I/O endpoint cannot listen |
 | 5 | Timeout (`KindTimeout`): the target did not answer RegisterSession or a request in `--timeout`, or an I/O connection's input stopped arriving |
 | 6 | Refused or protocol error (`KindRefused`, `KindProtocol`): the target answered with a CIP general status other than success (the JSON error carries `cip_status` and `extended_status`), refused a Forward_Open, or violated the protocol |
@@ -21,11 +21,11 @@
 | `kind` | `code` values |
 |--------|---------------|
 | `usage` | `invalid_input`, or `confirmation_required` (a change without `--yes`) |
-| `invalid_input` | `invalid_input`, `invalid_format`, `invalid_address`, `invalid_path`, `invalid_value`, `invalid_flag_combination`, `invalid_config`, `invalid_eds`, `input_file_open_failed`, `output_file_create_failed` (an `--output` file exists without `--force`) |
+| `invalid_input` | `invalid_input`, `invalid_format`, `invalid_address`, `invalid_path`, `invalid_value`, `invalid_flag_combination`, `invalid_config`, `invalid_eds`, `invalid_l5x` (no L5X file, or one that contradicts itself), `unsupported_l5x` (a schema revision that is not read), `l5x_limit_exceeded`, `tag_not_declared` (a `--tag` that the project does not have), `tag_not_described` (a `--tag` that the project excludes, or a part of what the file does not describe), `input_file_open_failed`, `output_file_create_failed` (an `--output` file exists without `--force`) |
 | `transport` | `transport_connect_failed`, `connection_lost`, `listen_failed` |
 | `timeout` | `request_timeout` |
 | `refused` | by CIP general status: `connection_failure` (0x01, a Forward_Open or Forward_Close refused by the Connection Manager; `extended_status` holds its extended status such as 0x0107 connection not found or 0x0106 ownership conflict), `resource_unavailable` (0x02), `path_segment_error` (0x04), `path_destination_unknown` (0x05, also an unknown Logix tag), `service_not_supported` (0x08), `invalid_attribute_value` (0x09), `state_conflict` (0x0C, 0x10), `attribute_not_settable` (0x0E), `privilege_violation` (0x0F), `not_enough_data` (0x13), `attribute_not_supported` (0x14), `too_much_data` (0x15), `cip_error` (any other status) |
-| `protocol` | `protocol_violation`, `request_busy`, `session_refused` (encapsulation status: invalid session handle, unsupported protocol version) |
+| `protocol` | `protocol_violation`, `request_busy`, `controller_changed` (the tags of a Logix controller changed while they were read: there is no result, run the command again), `session_refused` (encapsulation status: invalid session handle, unsupported protocol version) |
 | `output` | `json_encode_failed`, `table_render_failed`, `output_write_failed`, `output_file_write_failed`, `output_file_create_failed` |
 | `unsupported` | `unsupported` (an encapsulation command or service the target does not support) |
 | `internal` | `internal_unexpected` |
@@ -33,7 +33,9 @@
 
 **Commands that change a device:** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` need `--yes`. Without it they validate the invocation, open no connection, send nothing and exit `2` with code `confirmation_required`. A refusal by the target exits `6`, a missing answer `5`; after a timeout a write may or may not have been executed. Requests are never repeated.
 
-**Findings exit:** only `diagnose` uses `1`, and only after its report was written. A device that refuses to talk at all still gets a report (the failed `tcp-connect` or `register-session` check and the skipped rest), so `diagnose` never exits `4` or `5`.
+**Findings exit:** `1` always comes after a report. `diagnose`: a check failed or was skipped. A device that refuses to talk at all still gets a report (the failed `tcp-connect` or `register-session` check and the skipped rest), so `diagnose` never exits `4` or `5`.
+
+`project compare` exits `0` only when the comparison is **compatible**. Incompatible, indeterminate (something that counts cannot be verified) and excluded (nothing was compared) all exit `1`; `outcome` in the report tells them apart. `project validate` tells three things apart: a file that is **not valid** is an error (exit `3`, no report), a valid one that leaves a declaration **unresolved** exits `1`, and what is **excluded** on purpose is listed and changes nothing. In both, `--accept <code>` leaves what the caller answers for out of the exit code; the report keeps it, and a certain difference is never left out.
 
 **Partial result:** `tag read-many` and `tag write-many` write one outcome for each tag and exit `7` when one of them failed, also when all of them did. In JSON, `failed` counts them, and each has its `outcome` and `error`. When the exchange ended before the last tag (a timeout, a lost connection), `exchange_error` says why. They exit with that error's own code (`4`, `5`, `6`), without a result, only when it left nothing to report: no tag was answered (`read-many`), or nothing was sent (`write-many`). A write whose outcome is `unknown` may or may not have been carried out; it is not sent again.
 

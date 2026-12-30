@@ -1,0 +1,326 @@
+{
+  "complete": true,
+  "contains_context": "no",
+  "controller": {
+    "description": "",
+    "name": "Line1",
+    "processor": "1756-L85E",
+    "revision": "35.11"
+  },
+  "excluded": [
+    {
+      "code": "safety",
+      "line": 36,
+      "message": "a safety tag",
+      "name": "Stop"
+    },
+    {
+      "code": "safety",
+      "line": 46,
+      "message": "a safety program",
+      "name": "Program:Guard"
+    }
+  ],
+  "file": "../testdata/line.L5X",
+  "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
+  "instructions": [],
+  "modules": [
+    {
+      "encoded": false,
+      "name": "Local"
+    }
+  ],
+  "notes": 0,
+  "programs": [
+    {
+      "context": false,
+      "description": "",
+      "name": "Main"
+    }
+  ],
+  "schema_revision": "1.0",
+  "sha256": "53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea",
+  "size": 3079,
+  "skipped": [
+    {
+      "count": 1,
+      "element": "Module"
+    }
+  ],
+  "software_revision": "35.00",
+  "tags": [
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "LineSpeed",
+      "program": "",
+      "type": "DINT",
+      "usage": "",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-write",
+      "constant": "yes",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "MaxSpeed",
+      "program": "",
+      "type": "DINT",
+      "usage": "",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-only",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-only",
+      "kind": "base",
+      "name": "Produced",
+      "program": "",
+      "type": "DINT",
+      "usage": "",
+      "whole_access": "read-only"
+    },
+    {
+      "access": "none",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "none",
+      "kind": "base",
+      "name": "Secret",
+      "program": "",
+      "type": "DINT",
+      "usage": "",
+      "whole_access": "none"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Range",
+      "program": "",
+      "type": "Limits",
+      "usage": "",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Pump1",
+      "program": "",
+      "type": "Pump",
+      "usage": "",
+      "whole_access": "read-only"
+    },
+    {
+      "access": "read-write",
+      "alias_for": "Pump1.Speed",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "alias",
+      "name": "PumpSpeed",
+      "program": "",
+      "target": {
+        "dims": [],
+        "name": "Pump1.Speed",
+        "type": "DINT"
+      },
+      "type": "",
+      "usage": "",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-write",
+      "alias_for": "Pump1.Faulted",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-only",
+      "kind": "alias",
+      "name": "PumpFaulted",
+      "program": "",
+      "target": {
+        "dims": [],
+        "name": "Pump1.Faulted",
+        "type": "BOOL"
+      },
+      "type": "",
+      "usage": "",
+      "whole_access": "read-only"
+    },
+    {
+      "access": "read-write",
+      "alias_for": "Local:1:I.Data.0",
+      "constant": "unknown",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "unknown",
+      "kind": "alias",
+      "name": "Input",
+      "program": "",
+      "type": "",
+      "usage": "",
+      "whole_access": "unknown"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Delay",
+      "program": "",
+      "type": "TIMER",
+      "usage": "",
+      "whole_access": "unknown"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Program:Main.LineSpeed",
+      "program": "Main",
+      "type": "INT",
+      "usage": "",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Program:Main.Request",
+      "program": "Main",
+      "type": "DINT",
+      "usage": "Input",
+      "whole_access": "read-write"
+    },
+    {
+      "access": "read-write",
+      "constant": "no",
+      "context": false,
+      "description": "",
+      "dims": [],
+      "effective_access": "read-write",
+      "kind": "base",
+      "name": "Program:Main.Step",
+      "program": "Main",
+      "type": "DINT",
+      "usage": "",
+      "whole_access": "read-write"
+    }
+  ],
+  "target_name": "Line1",
+  "target_type": "Controller",
+  "types": [
+    {
+      "class": "User",
+      "context": false,
+      "description": "",
+      "family": "NoFamily",
+      "members": [
+        {
+          "access": "read-write",
+          "dimension": 0,
+          "hidden": false,
+          "name": "Low",
+          "type": "REAL"
+        },
+        {
+          "access": "read-write",
+          "dimension": 0,
+          "hidden": false,
+          "name": "High",
+          "type": "REAL"
+        }
+      ],
+      "name": "Limits",
+      "recognized": true
+    },
+    {
+      "class": "User",
+      "context": false,
+      "description": "",
+      "family": "NoFamily",
+      "members": [
+        {
+          "access": "read-write",
+          "dimension": 0,
+          "hidden": false,
+          "name": "Speed",
+          "type": "DINT"
+        },
+        {
+          "access": "read-write",
+          "dimension": 0,
+          "hidden": true,
+          "name": "ZZZZZZZZZZPump1",
+          "type": "SINT"
+        },
+        {
+          "access": "read-write",
+          "bit": 0,
+          "dimension": 0,
+          "hidden": false,
+          "host": "ZZZZZZZZZZPump1",
+          "name": "Running",
+          "type": "BIT"
+        },
+        {
+          "access": "read-only",
+          "bit": 1,
+          "dimension": 0,
+          "hidden": false,
+          "host": "ZZZZZZZZZZPump1",
+          "name": "Faulted",
+          "type": "BIT"
+        },
+        {
+          "access": "read-write",
+          "dimension": 0,
+          "hidden": false,
+          "name": "Limit",
+          "type": "Limits"
+        }
+      ],
+      "name": "Pump",
+      "recognized": true
+    }
+  ],
+  "unresolved": 2
+}

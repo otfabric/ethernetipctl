@@ -202,6 +202,28 @@ type EDSCodegenConfig struct {
 	Force   bool   `desc:"Overwrite an existing --output file" flag:"force"`
 }
 
+// ProjectValidateConfig drives `project validate`.
+type ProjectValidateConfig struct {
+	Accept []string `desc:"Code of an unresolved declaration that the caller answers for, repeatable or comma-separated: the exit code leaves it out, the report keeps it" flag:"accept"`
+}
+
+// ProjectCompareConfig drives `project compare`.
+type ProjectCompareConfig struct {
+	MessagingConfig
+	Controller string   `desc:"Compare with this controller, host[:port], in place of a second file; it is only read" flag:"controller"`
+	Accept     []string `desc:"Code of a reason that the caller answers for, repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it" flag:"accept"`
+}
+
+// GenerateGoConfig drives `generate go`.
+type GenerateGoConfig struct {
+	Project string `desc:"L5X file to generate from (required)" flag:"project"`
+	// Tags is not split at commas: an element of an array has them in its name.
+	Tags    []string `desc:"Tag to generate, or a part of one, repeatable: LineSpeed, Program:Main.Step, Pump.Speed (default all)" flag:"tag" split:"no"`
+	Package string   `desc:"Package name of the generated Go file" flag:"package"`
+	Output  string   `desc:"File to write (- = stdout)" flag:"output"`
+	Force   bool     `desc:"Overwrite an existing --output file" flag:"force"`
+}
+
 // AdapterConfig drives `adapter`.
 type AdapterConfig struct {
 	Config      string        `env:"ETHERNETIPCTL_ADAPTER_CONFIG" desc:"Adapter model file (YAML or JSON); without it the flags describe the adapter" flag:"config"`

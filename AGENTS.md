@@ -2,7 +2,7 @@
 
 ## What this is
 
-Command-line toolkit for EtherNet/IP and CIP built on [go-ethernetip](https://github.com/otfabric/go-ethernetip): discover, identify, attributes, I/O connections, Logix tags, EDS files and an adapter simulator. Pure Go, one binary. Profile: **cli**.
+Command-line toolkit for EtherNet/IP and CIP built on [go-ethernetip](https://github.com/otfabric/go-ethernetip): discover, identify, attributes, I/O connections, Logix tags and projects (L5X), EDS files and an adapter simulator. Pure Go, one binary. Profile: **cli**.
 
 ## Organisation standards
 

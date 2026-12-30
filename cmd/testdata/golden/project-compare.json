@@ -1,0 +1,319 @@
+{
+  "actual": {
+    "complete": true,
+    "file": "../testdata/adapter.L5X",
+    "fingerprint": "l5x1:5375ea41fc8a09ff685970700fc9469a699caf92114688a18aa7fc803a983e61",
+    "sha256": "63d5be4a38ff8ce2b9a02395382d8cac82917dddf9438650490549dffa5ab37b"
+  },
+  "additional": [
+    {
+      "kind": "tag",
+      "name": "Count"
+    },
+    {
+      "kind": "tag",
+      "name": "Flags"
+    },
+    {
+      "kind": "type",
+      "name": "Motor"
+    },
+    {
+      "kind": "tag",
+      "name": "Motors"
+    },
+    {
+      "kind": "tag",
+      "name": "Name"
+    },
+    {
+      "kind": "tag",
+      "name": "Program:Main.Local"
+    },
+    {
+      "kind": "tag",
+      "name": "Speed"
+    },
+    {
+      "kind": "tag",
+      "name": "Values"
+    }
+  ],
+  "declarations": [
+    {
+      "kind": "type",
+      "name": "Limits",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "Pump",
+      "needs": [
+        {
+          "kind": "type",
+          "name": "Limits"
+        }
+      ],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "TIMER",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "type-not-described",
+          "message": "the project does not describe the type",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Stop",
+      "needs": [],
+      "outcome": "excluded",
+      "reasons": [
+        {
+          "code": "excluded",
+          "message": "a safety tag",
+          "outcome": "excluded"
+        }
+      ]
+    },
+    {
+      "kind": "program",
+      "name": "Program:Guard",
+      "needs": [],
+      "outcome": "excluded",
+      "reasons": [
+        {
+          "code": "excluded",
+          "message": "a safety program",
+          "outcome": "excluded"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "LineSpeed",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "MaxSpeed",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Produced",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Secret",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Range",
+      "needs": [
+        {
+          "kind": "type",
+          "name": "Limits"
+        }
+      ],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Pump1",
+      "needs": [
+        {
+          "kind": "type",
+          "name": "Pump"
+        }
+      ],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "PumpSpeed",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "PumpFaulted",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Input",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Delay",
+      "needs": [
+        {
+          "kind": "type",
+          "name": "TIMER"
+        }
+      ],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "program",
+      "name": "Program:Main",
+      "needs": [],
+      "outcome": "compatible",
+      "reasons": []
+    },
+    {
+      "kind": "tag",
+      "name": "Program:Main.LineSpeed",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Program:Main.Request",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Program:Main.Step",
+      "needs": [],
+      "outcome": "incompatible",
+      "reasons": [
+        {
+          "code": "missing",
+          "message": "not in the other project",
+          "outcome": "incompatible"
+        }
+      ]
+    }
+  ],
+  "duration_ms": "<dynamic>",
+  "outcome": "incompatible",
+  "required": {
+    "complete": true,
+    "file": "../testdata/line.L5X",
+    "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
+    "sha256": "53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea"
+  },
+  "summary": {
+    "compatible": 1,
+    "excluded": 2,
+    "incompatible": 15,
+    "indeterminate": 1
+  }
+}

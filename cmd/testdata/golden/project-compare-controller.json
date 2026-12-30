@@ -1,0 +1,165 @@
+{
+  "accepted": {
+    "codes": [
+      "constant"
+    ],
+    "outcome": "indeterminate"
+  },
+  "additional": [
+    {
+      "kind": "tag",
+      "name": "Big"
+    },
+    {
+      "kind": "tag",
+      "name": "Bits"
+    },
+    {
+      "kind": "tag",
+      "name": "On"
+    }
+  ],
+  "controller": {
+    "connected": false,
+    "target": "ADDR"
+  },
+  "declarations": [
+    {
+      "kind": "controller",
+      "name": "",
+      "needs": [],
+      "outcome": "compatible",
+      "reasons": []
+    },
+    {
+      "kind": "type",
+      "name": "Motor",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "member-access",
+          "message": "a controller does not tell the external access of a member",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Count",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Speed",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Flags",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Values",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Name",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "tag",
+      "name": "Motors",
+      "needs": [
+        {
+          "kind": "type",
+          "name": "Motor"
+        }
+      ],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    },
+    {
+      "kind": "program",
+      "name": "Program:Main",
+      "needs": [],
+      "outcome": "compatible",
+      "reasons": []
+    },
+    {
+      "kind": "tag",
+      "name": "Program:Main.Local",
+      "needs": [],
+      "outcome": "indeterminate",
+      "reasons": [
+        {
+          "code": "constant",
+          "message": "a controller does not tell whether a tag is a constant; the project says no",
+          "outcome": "indeterminate"
+        }
+      ]
+    }
+  ],
+  "duration_ms": "<dynamic>",
+  "outcome": "indeterminate",
+  "required": {
+    "complete": true,
+    "file": "../testdata/adapter.L5X",
+    "fingerprint": "l5x1:5375ea41fc8a09ff685970700fc9469a699caf92114688a18aa7fc803a983e61",
+    "sha256": "63d5be4a38ff8ce2b9a02395382d8cac82917dddf9438650490549dffa5ab37b"
+  },
+  "summary": {
+    "compatible": 2,
+    "excluded": 0,
+    "incompatible": 0,
+    "indeterminate": 8
+  }
+}

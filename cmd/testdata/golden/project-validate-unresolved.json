@@ -1,0 +1,53 @@
+{
+  "accepted": {
+    "codes": [
+      "type-not-described"
+    ],
+    "outcome": "unresolved"
+  },
+  "complete": true,
+  "excluded": [
+    {
+      "code": "safety",
+      "line": 36,
+      "message": "a safety tag",
+      "name": "Stop"
+    },
+    {
+      "code": "safety",
+      "line": 46,
+      "message": "a safety program",
+      "name": "Program:Guard"
+    }
+  ],
+  "file": "../testdata/line.L5X",
+  "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
+  "notes": 0,
+  "outcome": "unresolved",
+  "problems": [
+    {
+      "code": "alias-unresolved",
+      "line": 34,
+      "message": "the target Local:1:I.Data.0: a tag of a module",
+      "name": "Input",
+      "severity": "info",
+      "unresolved": true
+    },
+    {
+      "code": "type-not-described",
+      "line": 35,
+      "message": "the file does not describe the data type TIMER",
+      "name": "Delay",
+      "severity": "info",
+      "unresolved": true
+    }
+  ],
+  "sha256": "53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea",
+  "skipped": [
+    {
+      "count": 1,
+      "element": "Module"
+    }
+  ],
+  "unresolved": 2
+}

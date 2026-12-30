@@ -15,6 +15,8 @@ import (
 	"github.com/otfabric/ethernetipctl/cmd/adapter"
 	"github.com/otfabric/ethernetipctl/cmd/device"
 	"github.com/otfabric/ethernetipctl/cmd/eds"
+	"github.com/otfabric/ethernetipctl/cmd/generate"
+	"github.com/otfabric/ethernetipctl/cmd/project"
 	"github.com/otfabric/ethernetipctl/cmd/tag"
 	"github.com/otfabric/ethernetipctl/internal/buildinfo"
 	clihelp "github.com/otfabric/ethernetipctl/internal/cli"
@@ -48,7 +50,8 @@ identifies them, reads and writes attributes with explicit messages (unconnected
 through a backplane, or over Class 3 connections), opens and closes connections, exchanges
 I/O data, and diagnoses a device step by step. "tag" reads and writes the tags of Rockwell
 Logix controllers (vendor specific). "eds" inspects, validates, generates and turns into Go
-code Electronic Data Sheets. "adapter" simulates a device.
+code Electronic Data Sheets. "project" inspects, validates and compares Logix projects (L5X),
+and "generate go" turns one into Go code. "adapter" simulates a device.
 
 A device is named as host[:port]: an IPv4 address or a host name, port 44818 unless
 --port or the host says otherwise. Commands that change a device (write, reset, assembly
@@ -65,6 +68,8 @@ stderr. Exit codes are stable: see docs/exitcodes.md.`,
 	root.AddCommand(
 		eds.NewCmd(g),
 		tag.NewCmd(g),
+		project.NewCmd(g),
+		generate.NewCmd(g),
 		adapter.NewCmd(g),
 		newCompletionCmd(),
 		newVersionCmd(g),

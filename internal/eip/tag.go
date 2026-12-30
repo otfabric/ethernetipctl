@@ -22,7 +22,7 @@ import (
 var TagTypes = []string{"BOOL", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT", "REAL", "LREAL", "BYTE", "WORD", "DWORD", "LWORD", "STRING"}
 
 // openLogix opens a session and a Logix client over it.
-func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfig) (*Session, *logix.Client, error) {
+func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfig, opts ...logix.ClientOption) (*Session, *logix.Client, error) {
 	t, err := e.ParseTarget(host)
 	if err != nil {
 		return nil, nil, err
@@ -32,7 +32,6 @@ func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfi
 		return nil, nil, err
 	}
 	co := client.ConnectionOptions{}
-	var opts []logix.ClientOption
 	if m.Connected {
 		// Logix tools use a large Class 3 connection: 4000 octets.
 		co = client.ConnectionOptions{Large: true, Size: 4000}
