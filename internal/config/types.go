@@ -192,26 +192,26 @@ type EDSGenerateConfig struct {
 	Connections []string `desc:"I/O connection as config:output:input:output-size:input-size[:rpi[:name]], repeatable (151:150:100:32:32:10ms:Exclusive Owner)" flag:"connection"`
 	Date        string   `desc:"Creation date of the file, YYYY-MM-DD or RFC 3339 (default: now)" flag:"date"`
 	Output      string   `desc:"File to write (- = stdout)" flag:"output"`
-	Force       bool     `desc:"Overwrite an existing --output file" flag:"force"`
+	Force       bool     `desc:"Replace an existing --output file, or a symbolic link to one; write into a device or a pipe" flag:"force"`
 }
 
 // EDSCodegenConfig drives `eds codegen`.
 type EDSCodegenConfig struct {
 	Package string `desc:"Package name of the generated Go file" flag:"package"`
 	Output  string `desc:"File to write (- = stdout)" flag:"output"`
-	Force   bool   `desc:"Overwrite an existing --output file" flag:"force"`
+	Force   bool   `desc:"Replace an existing --output file, or a symbolic link to one; write into a device or a pipe" flag:"force"`
 }
 
 // ProjectValidateConfig drives `project validate`.
 type ProjectValidateConfig struct {
-	Accept []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves it out, the report keeps it" flag:"accept"`
+	Accept []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER; a data type and a tag of that name alike), repeatable or comma-separated: the exit code leaves it out, the report keeps it" flag:"accept"`
 }
 
 // ProjectCompareConfig drives `project compare`.
 type ProjectCompareConfig struct {
 	MessagingConfig
 	Controller string   `desc:"Compare with this controller, host[:port], in place of a second file; it is only read" flag:"controller"`
-	Accept     []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it" flag:"accept"`
+	Accept     []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER; a data type and a tag of that name alike), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it" flag:"accept"`
 }
 
 // GenerateGoConfig drives `generate go`.
@@ -221,7 +221,7 @@ type GenerateGoConfig struct {
 	Tags    []string `desc:"Tag to generate, or a part of one, repeatable: LineSpeed, Program:Main.Step, Pump.Speed (default all)" flag:"tag" split:"no"`
 	Package string   `desc:"Package name of the generated Go file" flag:"package"`
 	Output  string   `desc:"File to write (- = stdout)" flag:"output"`
-	Force   bool     `desc:"Overwrite an existing --output file" flag:"force"`
+	Force   bool     `desc:"Replace an existing --output file, or a symbolic link to one; write into a device or a pipe" flag:"force"`
 }
 
 // AdapterConfig drives `adapter`.

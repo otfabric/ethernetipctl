@@ -24,11 +24,14 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **A controller does not tell everything.** Constants, usage, produced and consumed tags, the target of an alias, the access of a member, and tags without external access are indeterminate with `--controller`. A fingerprint does not identify the project a controller runs.
 - **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix tag server.
 - **`adapter --logix` gives every tag as Read/Write** in its tag list, so a project with another access is incompatible with it.
+- **`--accept <code>=<name>` does not tell kinds apart.** It is for every declaration of that name: a data type and a tag can share one, and both are covered where they have that code. Programs and their tags have names of their own (`Program:Main`, `Program:Main.Step`).
 
 ## Files written with `--output`
 
 - **Hard links are used where there are any.** Without `--force` a complete file gets its name in one step. On a file system without hard links (FAT) the file is created under its name and is visible before it is complete; it never replaces another one.
-- **`--force` replaces the name.** A symbolic link is replaced and not followed, and the directory must be writable. A device or a pipe is written to.
+- **`--force` replaces the name.** A symbolic link to a file, to a directory or to nothing is replaced and not followed: what it leads to stays as it is. The directory must be writable.
+- **A device or a pipe is written into**, also through a symbolic link, and is not replaced. This needs `--force` too, since the name exists.
+- **The L5X project itself is refused** as the `--output` of `generate go`, with `--force` as well, by whatever name, symbolic or hard link.
 
 ## Adapter simulator
 

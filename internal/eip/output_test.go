@@ -139,6 +139,37 @@ func TestWriteFileFails(t *testing.T) {
 	}
 }
 
+// With --force, a symbolic link to a directory or to nothing is replaced as one to a file
+// is, and what it leads to stays; one to a device is written through.
+func TestWriteFileLinks(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "a-dir")
+	if err := os.MkdirAll(filepath.Join(target, "kept"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	toDir, toNothing, toDevice := filepath.Join(dir, "b"), filepath.Join(dir, "c"), filepath.Join(dir, "d")
+	for link, to := range map[string]string{toDir: target, toNothing: filepath.Join(dir, "nothing"), toDevice: os.DevNull} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Skipf("no symbolic links here: %v", err)
+		}
+		if err := writeFile(link, []byte("x"), false); codeOf(err) != errs.CodeOutputFileCreateFailed {
+			t.Errorf("%s without force: %v", to, err)
+		}
+		if err := writeFile(link, []byte("x"), true); err != nil {
+			t.Errorf("%s: %v", to, err)
+		}
+		st, err := os.Lstat(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replaced := st.Mode().IsRegular(); replaced != (link != toDevice) {
+			t.Errorf("a link to %s: %v", to, st.Mode())
+		}
+	}
+	onlyFiles(t, dir, "a-dir", "b", "c", "d")
+	onlyFiles(t, target, "kept")
+}
+
 // With --force, a device is written to and not replaced.
 func TestWriteFileDevice(t *testing.T) {
 	if err := writeFile(os.DevNull, []byte("x"), true); err != nil {

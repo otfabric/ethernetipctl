@@ -5,6 +5,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -270,6 +271,41 @@ func TestProjectCompare(t *testing.T) {
 	// A route in the environment is for controllers: two files are compared without it.
 	t.Setenv("ETHERNETIPCTL_ROUTE", "1/0")
 	run(t, "project", "compare", adapterL5X, adapterL5X).want(t, 0)
+}
+
+// A name of --accept is for a data type and a tag alike, which can share one: the documents
+// say so. A program has a name of its own.
+func TestProjectAcceptSharedName(t *testing.T) {
+	const head = `<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="%s" TargetType="%s" ContainsContext="%s"><Controller Use="%s" Name="C">`
+	const foot = `</Controller></RSLogix5000Content>`
+	write := func(name, content string) string {
+		p := filepath.Join(t.TempDir(), name)
+		must(t, os.WriteFile(p, []byte(content), 0o600))
+		return p
+	}
+	required := write("required.L5X", fmt.Sprintf(head, "C", "Controller", "false", "Target")+
+		`<DataTypes><DataType Name="Same" Family="NoFamily" Class="User"><Members><Member Name="A" DataType="DINT" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/></Members></DataType></DataTypes>`+
+		`<Tags><Tag Name="Same" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write"/></Tags>`+
+		`<Programs><Program Name="Same"/></Programs>`+foot)
+	// A part of a project: what it does not have is indeterminate.
+	part := write("part.L5X", fmt.Sprintf(head, "X", "DataType", "true", "Context")+
+		`<DataTypes><DataType Use="Target" Name="X" Family="NoFamily" Class="User"><Members><Member Name="A" DataType="DINT" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/></Members></DataType></DataTypes>`+foot)
+	args := []string{"project", "compare", required, part, "--format", "json", "--accept"}
+	m := run(t, append(args, "missing=Other")...).want(t, 1).json(t)
+	names := map[string]bool{}
+	for _, x := range m["declarations"].([]any) {
+		d := x.(map[string]any)
+		if d["outcome"] != "indeterminate" || len(d["reasons"].([]any)) != 1 || d["reasons"].([]any)[0].(map[string]any)["code"] != "missing" {
+			t.Errorf("%v", d)
+		}
+		names[d["kind"].(string)+" "+d["name"].(string)] = true
+	}
+	if len(names) != 3 || !names["type Same"] || !names["tag Same"] || !names["program Program:Same"] {
+		t.Errorf("%v", names)
+	}
+	run(t, append(args, "missing=same")...).want(t, 1) // the program is left
+	run(t, append(args, "missing=Program:Same")...).want(t, 1)
+	run(t, append(args, "missing=same,missing=Program:Same")...).want(t, 0)
 }
 
 // services records the CIP services the fixture was asked for.
