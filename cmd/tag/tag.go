@@ -37,7 +37,7 @@ are controller-scoped (Count), program-scoped (Program:Main.Count), array elemen
 (Values[3], Grid[1,2]), structure members (Motor.Speed), bits of an integer (Flags.5) or the
 tags of I/O modules (Local:1:I.Data[0], one controller-scoped name with colons).`,
 	}
-	cmd.AddCommand(newReadCmd(g), newWriteCmd(g), newListCmd(g), newTypesCmd(g), newDecodeCmd(g))
+	cmd.AddCommand(newReadCmd(g), newReadManyCmd(g), newWriteCmd(g), newWriteManyCmd(g), newListCmd(g), newTypesCmd(g), newDecodeCmd(g))
 	return cmd
 }
 
@@ -63,6 +63,73 @@ large values. Atomic values and STRINGs are decoded; a structure is shown as hex
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { return eip.CheckTagRead(args[1], cfg) },
 			func(ctx context.Context) (any, error) { return e.TagRead(ctx, args[0], args[1], cfg) })
+	}
+	return cmd
+}
+
+func newReadManyCmd(g *config.Global) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "read-many <host[:port]> <tag> [<tag>...]",
+		Short: "Read several tags, with one outcome each (Rockwell Logix)",
+		Long: `Read one element of each tag, packed in as few messages as fit (Multiple Service Packet).
+Each tag has its own outcome: read, refused (the controller answered with a CIP status, as
+for a tag it does not have) or failed (no usable answer). A tag that fails does not hold
+back the others; the exit code is then 7.
+
+The values are not of one instant: the controller's program may run between two of them.
+
+` + vendorNote,
+		Example: `
+  ethernetipctl tag read-many 192.168.1.10 Count Speed Values[2] --route 1/0
+  ethernetipctl tag read-many 192.168.1.10 Count Program:Main.Step --route 1/0 --format json
+`,
+		Args: cobra.MinimumNArgs(2),
+	}
+	cfg := config.MessagingConfig{}
+	runner.RegisterCommandCfg(cmd, &cfg)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		e := device.Env(cmd, g)
+		return device.Formatted(cmd, g, func() error { return eip.CheckTagReadMany(args[1:]) },
+			func(ctx context.Context) (any, error) { return e.TagReadMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+	}
+	return cmd
+}
+
+func newWriteManyCmd(g *config.Global) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "write-many <host[:port]> <tag>=<TYPE>:<value>[,<value>...] [...] --yes",
+		Short: "Write several tags, with one outcome each (Rockwell Logix); needs --yes",
+		Long: `Write several tags in the order given, packed in as few messages as fit (Multiple Service
+Packet). The types and values are those of "tag write"; a single bit is written with
+"tag write". Each tag has its own outcome:
+
+  written    the controller confirmed it
+  refused    the controller answered with a CIP status that refuses it
+  not_sent   nothing was sent for it
+  unknown    it was sent and no answer came: it may or may not have been written
+
+The exit code is 7 when a tag is not written. This is not a transaction: a tag that is
+refused does not undo or hold back the others, and the controller's program may run between
+two of them. A write is never sent twice: after unknown, read the tag and decide.
+
+THIS CHANGES THE CONTROLLER'S DATA, which its program acts on. It needs --yes: without it
+nothing is sent and the exit code is 2. All arguments are checked before the first write.
+The controller alone decides about the external access of a tag.
+
+` + vendorNote,
+		Example: `
+  ethernetipctl tag write-many 192.168.1.10 Count=DINT:42 Speed=REAL:12.5 --route 1/0 --yes
+  ethernetipctl tag write-many 192.168.1.10 Values[0]=INT:1,2,3 "Name=STRING:line 2" --route 1/0 --yes --format json
+`,
+		Args: cobra.MinimumNArgs(2),
+	}
+	cfg := config.TagWriteManyConfig{}
+	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cli.NoteEnvRouteNotUsed(cmd)
+		e := device.Env(cmd, g)
+		return device.Formatted(cmd, g, func() error { _, _, err := eip.CheckTagWriteMany(args[1:], cfg.Yes); return err },
+			func(ctx context.Context) (any, error) { return e.TagWriteMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
 	}
 	return cmd
 }

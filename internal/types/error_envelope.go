@@ -2,6 +2,8 @@
 
 package types
 
+import "github.com/otfabric/ethernetipctl/internal/errs"
+
 // ErrorInfo is the structured error object for JSON output and embedded per-row failures.
 type ErrorInfo struct {
 	Kind    string `json:"kind"`
@@ -24,4 +26,27 @@ func ErrorMessage(e *ErrorInfo) string {
 		return ""
 	}
 	return e.Message
+}
+
+// InfoOf returns the error object of err: that of the [errs.Error] in it, or an internal
+// error with its text.
+func InfoOf(err error) *ErrorInfo {
+	e, ok := errs.As(err)
+	if !ok {
+		return &ErrorInfo{Kind: string(errs.KindInternal), Code: errs.CodeInternalUnexpected, Message: err.Error()}
+	}
+	msg := e.Message
+	if msg == "" && e.Cause != nil {
+		msg = e.Cause.Error()
+	}
+	if msg == "" {
+		msg = err.Error()
+	}
+	info := &ErrorInfo{Kind: string(e.Kind), Code: e.Code, Message: msg}
+	if e.CIP != nil {
+		st := e.CIP.General
+		info.CIPStatus = &st
+		info.ExtendedStatus = e.CIP.Extended
+	}
+	return info
 }

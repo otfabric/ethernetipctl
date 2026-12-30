@@ -15,6 +15,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **The I/O port is announced, not imposed.** A local I/O port other than UDP 2222 is announced to the device in the Forward_Open, which not every device honours.
 - **Multicast.** Groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems.
 - **Logix tags** are Rockwell services, which other devices refuse; the tool is tested against go-ethernetip's Logix tag server, not against a controller.
+- **Several tags are not a transaction.** `tag read-many` and `tag write-many` give each tag its own outcome; the controller's program may run between two of them. They take one element of a tag (read) and no single bits. A tag's external access is not looked up before a write: the controller refuses it.
 
 ## Adapter simulator
 

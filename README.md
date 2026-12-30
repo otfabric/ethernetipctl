@@ -12,7 +12,7 @@ It is built for commissioning, troubleshooting a device or a network path, check
 
 **Quick links:** [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [EtherNet/IP in two minutes](#ethernetip-in-two-minutes) · [Commands](#commands) · [Adapter simulator](#simulate-an-adapter) · [Safety](#safety) · [JSON and exit codes](#json-output-and-exit-codes)
 
-> **Responsible use:** ethernetipctl sends real CIP requests. Only use it on devices and networks you own or are authorized to test. `write`, `reset`, `assembly write`, `tag write` and `io` with output data change a device, and need `--yes` (see [Safety](#safety) and [SECURITY.md](SECURITY.md)): know what an attribute, an assembly or a tag does before you write it. ethernetipctl never scans address ranges.
+> **Responsible use:** ethernetipctl sends real CIP requests. Only use it on devices and networks you own or are authorized to test. `write`, `reset`, `assembly write`, `tag write`, `tag write-many` and `io` with output data change a device, and need `--yes` (see [Safety](#safety) and [SECURITY.md](SECURITY.md)): know what an attribute, an assembly or a tag does before you write it. ethernetipctl never scans address ranges.
 
 ## Install
 
@@ -128,7 +128,7 @@ Every command of this README, run for real with its output, is in
 | I/O | Class 1 I/O connections (exclusive owner, input only, listen only, multicast, Large_Forward_Open) with the scanner of go-ethernetip, streaming the inputs. |
 | Assemblies | Read and write assembly data with explicit messages. |
 | Diagnose | Structured checks with outcome and timing: TCP connect, RegisterSession, ListIdentity, ListServices, Identity, TCP/IP Interface, Ethernet Link, Connection Manager counters. |
-| Logix tags | Rockwell Logix (vendor specific): read, write (also single bits), list (controller and program scope), structure templates, and structures decoded with their templates. |
+| Logix tags | Rockwell Logix (vendor specific): read, write (also single bits), several tags in one command with one outcome each, list (controller and program scope), structure templates, and structures decoded with their templates. |
 | EDS | Inspect, validate (exit code for CI), generate from a device or from flags, and generate Go code (identity, parameters, assembly structs, scanner configurations). |
 | Adapter simulator | A simulated adapter from flags or a YAML/JSON model: identity, assemblies, echo, Logix tags; every connection, write and request streamed as an event. |
 | Script-friendly | `--format text\|json\|table`, a single JSON error object on failure (with the CIP status), stable exit codes, `ETHERNETIPCTL_*` environment variables. |
@@ -194,7 +194,7 @@ Results go to stdout; progress, connection state, summaries and the debug trace 
 | `io <host> --config --output --input --output-size --input-size --rpi [--duration] [--output-data HEX --yes]` | Stream the inputs of an I/O connection | **yes** with output data |
 | `assembly read <host> <instance>` / `assembly write <host> <instance> --data HEX --yes` | Assembly data (attribute 3 of class 4) | write: **yes** |
 | `diagnose <host>` | Structured checks with timing | no |
-| `tag read\|write\|list\|types\|decode …` | Rockwell Logix tags (vendor specific) | write: **yes** |
+| `tag read\|read-many\|write\|write-many\|list\|types\|decode …` | Rockwell Logix tags (vendor specific) | write: **yes** |
 | `eds inspect\|validate\|generate\|codegen …` | Electronic Data Sheets | no |
 | `adapter [--config model.yaml]` (alias `server`) | Simulated adapter | — |
 | `version [--json]`, `completion bash\|zsh\|fish\|powershell` | The version on one line (or JSON); shell completion | |
@@ -322,9 +322,13 @@ ethernetipctl tag read 192.168.1.10 Program:Main.Counts[2] --count 5 --route 1/0
 ethernetipctl tag read 192.168.1.10 'Local:1:I.Data[0]' --route 1/0   # an I/O module's tag
 ethernetipctl tag write 192.168.1.10 Setpoint --type REAL --value 12.5 --route 1/0 --yes
 ethernetipctl tag write 192.168.1.10 Flags.3 --type DINT --value 1 --route 1/0 --yes
+ethernetipctl tag read-many 192.168.1.10 Count Speed Values[2] --route 1/0
+ethernetipctl tag write-many 192.168.1.10 Count=DINT:42 Speed=REAL:12.5 --route 1/0 --yes
 ethernetipctl tag types 192.168.1.10 0x123 --route 1/0
 ethernetipctl tag decode 192.168.1.10 Motors[1] --route 1/0 --connected
 ```
+
+`tag read-many` and `tag write-many` give one outcome for each tag and exit `7` when one of them failed. They are not transactions: a refused tag does not hold back the others. A write is never sent twice; one without an answer is reported as `unknown`: read the tag and decide.
 
 Against the simulated adapter's tag database (`adapter --logix`):
 
@@ -380,9 +384,9 @@ The adapter answers sessions, ListIdentity (TCP and UDP), explicit messages (unc
 
 ## Safety
 
-- **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
+- **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
 - **No scanning.** `discover` sends one ListIdentity datagram to the one address you give (a broadcast address reaches one segment); every other command talks to one device. Prefixes, ranges, lists and wildcards are refused.
-- **A change goes where the command line says.** `write`, `reset`, `assembly write` and `tag write` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route`, they send the change to the host on the command line and say on stderr that the variable is not used.
+- **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write` and `tag write-many` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route`, they send the change to the host on the command line and say on stderr that the variable is not used.
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
@@ -431,7 +435,7 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 | `ETHERNETIPCTL_FORMAT` (`ETHERNETIPCTL_OUTPUT_FORMAT` stays accepted) | `--format` |
 | `ETHERNETIPCTL_TIMEOUT` | `--timeout` |
 | `ETHERNETIPCTL_PORT` | `--port` |
-| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`) |
+| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`) |
 | `ETHERNETIPCTL_CONNECTED` | `--connected` |
 | `ETHERNETIPCTL_TYPE` | `read --type` |
 | `ETHERNETIPCTL_DISCOVER_ADDRESS` | `discover --address` |

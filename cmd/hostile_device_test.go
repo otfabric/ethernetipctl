@@ -368,6 +368,7 @@ func TestHostileDeviceEveryCommand(t *testing.T) {
 		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--output", "152", "--input", "100"},
 		{"assembly", "read", "ADDR", "100"},
 		{"tag", "read", "ADDR", "Count"},
+		{"tag", "read-many", "ADDR", "Count", "Speed"},
 		{"tag", "decode", "ADDR", "Motors"},
 		{"tag", "list", "ADDR"},
 		{"tag", "types", "ADDR", "0x123"},
@@ -387,8 +388,12 @@ func TestHostileDeviceEveryCommand(t *testing.T) {
 			})
 		}
 	}
-	// diagnose writes its report whatever the device does.
+	// diagnose writes its report, and tag write-many its outcomes, whatever the device does.
 	for name, b := range behaviours {
+		w := startFakeDevice(t, b)
+		if got := outcomes(t, run(t, "tag", "write-many", w.addr, "Count=DINT:1", "--yes", "--timeout", "200ms", "--format", "json").want(t, 7).json(t)); got != "unknown" {
+			t.Errorf("tag write-many against %s: %s, want unknown", name, got)
+		}
 		d := startFakeDevice(t, b)
 		r := run(t, "diagnose", d.addr, "--timeout", "200ms", "--format", "json")
 		if r.code != 1 {

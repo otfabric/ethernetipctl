@@ -1,6 +1,6 @@
 {
   "connected": false,
-  "count": 10,
+  "count": 11,
   "objects": [
     {
       "class": 1,
@@ -43,6 +43,12 @@
       "hex": "0x6C",
       "name": "Template (Rockwell)",
       "vendor_specific": true
+    },
+    {
+      "class": 172,
+      "hex": "0xAC",
+      "name": "class 0xAC",
+      "vendor_specific": false
     },
     {
       "class": 244,

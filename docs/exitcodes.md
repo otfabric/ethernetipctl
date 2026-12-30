@@ -11,7 +11,7 @@
 | 4 | Transport (`KindTransport`): the TCP connection cannot be made (refused, unreachable), is lost, or the adapter or the I/O endpoint cannot listen |
 | 5 | Timeout (`KindTimeout`): the target did not answer RegisterSession or a request in `--timeout`, or an I/O connection's input stopped arriving |
 | 6 | Refused or protocol error (`KindRefused`, `KindProtocol`): the target answered with a CIP general status other than success (the JSON error carries `cip_status` and `extended_status`), refused a Forward_Open, or violated the protocol |
-| 7 | Partial (`ExitPartial`): reserved with its organisation meaning, a valid result was written and some items failed; no command returns it at present |
+| 7 | Partial (`ExitPartial`): a valid result was written and some items failed: `tag read-many` and `tag write-many` when a tag has another outcome than read or written |
 | 8 | Unsupported (`KindUnsupported`): the target does not support the command or service: code `unsupported` |
 | 10 | Output / internal (`KindOutput`, `KindInternal`): the result could not be written, or something unexpected happened |
 | 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result |
@@ -31,9 +31,11 @@
 | `internal` | `internal_unexpected` |
 | `interrupted` | `context_canceled` |
 
-**Commands that change a device:** `write`, `reset`, `assembly write`, `tag write`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` need `--yes`. Without it they validate the invocation, open no connection, send nothing and exit `2` with code `confirmation_required`. A refusal by the target exits `6`, a missing answer `5`; after a timeout a write may or may not have been executed. Requests are never repeated.
+**Commands that change a device:** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` need `--yes`. Without it they validate the invocation, open no connection, send nothing and exit `2` with code `confirmation_required`. A refusal by the target exits `6`, a missing answer `5`; after a timeout a write may or may not have been executed. Requests are never repeated.
 
 **Findings exit:** only `diagnose` uses `1`, and only after its report was written. A device that refuses to talk at all still gets a report (the failed `tcp-connect` or `register-session` check and the skipped rest), so `diagnose` never exits `4` or `5`.
+
+**Partial result:** `tag read-many` and `tag write-many` write one outcome for each tag and exit `7` when one of them failed, also when all of them did. In JSON, `failed` counts them, and each has its `outcome` and `error`. When the exchange ended before the last tag (a timeout, a lost connection), `exchange_error` says why. They exit with that error's own code (`4`, `5`, `6`), without a result, only when it left nothing to report: no tag was answered (`read-many`), or nothing was sent (`write-many`). A write whose outcome is `unknown` may or may not have been carried out; it is not sent again.
 
 **`eds validate`:** writes the report in every case; exits `0` when the file has no error (warnings are allowed) and `3` when it has one. A file that cannot be read or parsed at all is a fatal `3` (`input_file_open_failed`, `invalid_eds`) without report.
 
@@ -41,6 +43,6 @@
 
 **`--debug`:** adds go-ethernetip's protocol log and, after a fatal error, the chain of causes (`cause: …` lines) on stderr. It does not change stdout or the exit code.
 
-**Organisation table:** these codes follow the OT Fabric CLI exit-code table. ethernetipctl returns neither `7` (partial) nor `9` (permission), and has no protocol-specific codes (11–12, 14–63) and no `13` (safety): a change without `--yes` is a usage error, `2`, as the organisation table has it. Unused codes keep their organisation meaning and are not reused for anything else.
+**Organisation table:** these codes follow the OT Fabric CLI exit-code table. ethernetipctl does not return `9` (permission), and has no protocol-specific codes (11–12, 14–63) and no `13` (safety): a change without `--yes` is a usage error, `2`, as the organisation table has it. Unused codes keep their organisation meaning and are not reused for anything else.
 
 **Format variable:** `ETHERNETIPCTL_FORMAT` is the name to use; `ETHERNETIPCTL_OUTPUT_FORMAT` stays accepted. When both are set, `ETHERNETIPCTL_FORMAT` wins.

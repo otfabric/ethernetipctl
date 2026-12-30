@@ -38,6 +38,7 @@ These need `--yes`. Without it they validate the invocation, open no connection,
 - **`write`** sets an attribute. Attributes of the TCP/IP Interface object change the device's IP configuration (and can make it unreachable); attributes of application objects change what the device does
 - **`assembly write`** writes assembly data: on an output assembly, the device's outputs
 - **`reset`** restarts the device; `--type 1` also returns it to its factory defaults, its IP configuration included
+- **`tag write-many`** does the same for several tags, each with its own outcome: some may be written and others refused. It never sends a write twice, and reports one without an answer as `unknown`.
 - **`tag write`** changes a Logix controller's data, which its program acts on; a bit name (`Flags.3`) changes one bit with Read-Modify-Write
 - **`io` with output data** (`--output-size` above 0) sends output data at every RPI: zeros until `--output-data` is applied (go-ethernetip's scanner starts the exchange before the application can set its first output), in run mode unless `--idle`. On real equipment this drives outputs. Watch inputs with an input-only connection instead (`--output` the heartbeat point, `--output-size 0`), which writes nothing
 - **`forward-open` and `io` with `--config-data`** send the data in the connection path, and the device writes it to its configuration assembly (`--config`) when it accepts the connection. Without `--config-data` nothing is written to the configuration assembly

@@ -52,7 +52,7 @@ code Electronic Data Sheets. "adapter" simulates a device.
 
 A device is named as host[:port]: an IPv4 address or a host name, port 44818 unless
 --port or the host says otherwise. Commands that change a device (write, reset, assembly
-write, tag write, io with output data) need --yes and send nothing without it.
+write, tag write, tag write-many, io with output data) need --yes and send nothing without it.
 
 Results go to stdout as text, a table or JSON (--format); progress and diagnostics go to
 stderr. Exit codes are stable: see docs/exitcodes.md.`,

@@ -1,5 +1,31 @@
 # ethernetipctl Releases
 
+## v0.14.0
+
+**Date:** 2026-12-30
+**Previous release:** v0.13.0
+
+## Summary
+
+Reads and writes several Logix tags in one command, with one outcome for each. Built on go-ethernetip v0.22.0 (was v0.21.0). The existing commands, their JSON output and their exit codes do not change.
+
+## Changes
+
+### Added
+
+- **`tag read-many <host> <tag>...`** reads one element of each tag, in as few messages as fit. Each tag is `read`, `refused` or `failed`; one that fails does not hold back the others.
+- **`tag write-many <host> <tag>=<TYPE>:<value>... --yes`** writes several tags. Each is `written`, `refused`, `not_sent` or `unknown` (sent, and no answer came). It is no transaction, and no write is sent twice. All arguments are checked before the first write.
+- **Exit code `7`** (partial, until now reserved): the result was written and at least one tag failed. Only the two new commands return it. See [docs/exitcodes.md](docs/exitcodes.md).
+
+### Dependencies
+
+- **go-ethernetip v0.21.0 → v0.22.0**. For the tool this means:
+  - **`tag decode` and `tag read --decode`**: a BOOL member above bit 7 of its host, as in the control word of a predefined structure, is decoded from the right bit.
+  - **`tag write`** of a value in several messages that fails after the first one says that the outcome is unknown: a part may have been written.
+  - **`adapter --logix`** also answers class 0xAC, from which a client learns that the tags changed; `objects` lists it.
+
+---
+
 ## v0.13.0
 
 **Date:** 2026-12-24
