@@ -72,6 +72,10 @@ func TestDeviceStringsEscaped(t *testing.T) {
 		"tag decode": &TagReadResult{Tag: "T", Type: "struct", Struct: odd, Handle: &h, Count: 1,
 			Fields: []TagField{{Name: odd, Type: "STRUCT", Fields: []TagField{{Name: odd, Type: "STRING", Value: odd}}}}},
 		"tag read": &TagReadResult{Tag: "T", Type: "STRING", Count: 1, Values: []any{odd}},
+		"tag read-many": &TagReadManyResult{Count: 2, Failed: 1, ExchangeError: &ErrorInfo{Message: odd},
+			Tags: []TagReadItem{{Tag: "T", Outcome: "read", Type: "STRING", Values: []any{odd}}, {Tag: "U", Outcome: "failed", Error: &ErrorInfo{Message: odd}}}},
+		"tag write-many": &TagWriteManyResult{Count: 1, Failed: 1, ExchangeError: &ErrorInfo{Message: odd},
+			Tags: []TagWriteItem{{Tag: "T", Outcome: "unknown", Type: "STRING", Values: []any{odd}, Error: &ErrorInfo{Message: odd}}}},
 		"diagnose": &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},
 	} {
 		text, err := v.MarshalTextOutput()

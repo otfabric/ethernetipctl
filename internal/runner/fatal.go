@@ -66,33 +66,7 @@ func writeFatalJSON(stdout, stderr io.Writer, err error, debug, compact bool) er
 	return nil
 }
 
-func errorInfoFromErr(err error) types.ErrorInfo {
-	if e, ok := errs.As(err); ok {
-		msg := e.Message
-		if msg == "" && e.Cause != nil {
-			msg = e.Cause.Error()
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		info := types.ErrorInfo{
-			Kind:    string(e.Kind),
-			Code:    e.Code,
-			Message: msg,
-		}
-		if e.CIP != nil {
-			st := e.CIP.General
-			info.CIPStatus = &st
-			info.ExtendedStatus = e.CIP.Extended
-		}
-		return info
-	}
-	return types.ErrorInfo{
-		Kind:    string(errs.KindInternal),
-		Code:    errs.CodeInternalUnexpected,
-		Message: err.Error(),
-	}
-}
+func errorInfoFromErr(err error) types.ErrorInfo { return *types.InfoOf(err) }
 
 func writeCauseChain(w io.Writer, err error) {
 	for c := errors.Unwrap(err); c != nil; c = errors.Unwrap(c) {

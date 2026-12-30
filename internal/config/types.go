@@ -165,6 +165,12 @@ type TagWriteConfig struct {
 	Yes   bool   `desc:"Confirm the write: without it nothing is sent" flag:"yes"`
 }
 
+// TagWriteManyConfig drives `tag write-many`.
+type TagWriteManyConfig struct {
+	MessagingConfig
+	Yes bool `desc:"Confirm the writes: without it nothing is sent" flag:"yes"`
+}
+
 // TagListConfig drives `tag list`.
 type TagListConfig struct {
 	MessagingConfig

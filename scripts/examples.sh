@@ -94,6 +94,8 @@ run "Read it back as JSON" tag read 127.0.0.1 Count --format json
 run "Read part of an array" tag read 127.0.0.1 Values[2] --count 4
 run "Set one bit" tag write 127.0.0.1 Flags.3 --type DINT --value 1 --yes
 run "A STRING" tag read 127.0.0.1 Name
+run "Write several tags, one outcome each: one is not there" tag write-many 127.0.0.1 Count=DINT:7 Speed=REAL:2.5 Nope=DINT:1 --yes
+run "Read several tags" tag read-many 127.0.0.1 Count Speed Values[2] Name
 run "A structure's template" tag types 127.0.0.1 0x123
 run "A structure, decoded" tag decode 127.0.0.1 Motors[1]
 

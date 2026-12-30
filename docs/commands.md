@@ -309,7 +309,7 @@ Usage: `ethernetipctl tag [flags]`
 
 No flags of its own.
 
-Subcommands: `decode`, `list`, `read`, `types`, `write`
+Subcommands: `decode`, `list`, `read`, `read-many`, `types`, `write`, `write-many`
 
 ## `ethernetipctl tag decode`
 
@@ -342,6 +342,15 @@ Usage: `ethernetipctl tag read <host[:port]> <tag> [flags]`
 | `--decode` |  | Decode a structure value with its templates |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
 
+## `ethernetipctl tag read-many`
+
+Usage: `ethernetipctl tag read-many <host[:port]> <tag> [<tag>...] [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+
 ## `ethernetipctl tag types`
 
 Usage: `ethernetipctl tag types <host[:port]> <template-id> [flags]`
@@ -362,6 +371,16 @@ Usage: `ethernetipctl tag write <host[:port]> <tag> --type T --value V[,V...] --
 | `--type string` |  | Data type of the value: BOOL, SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL, BYTE, WORD, DWORD, LWORD or STRING (Logix STRING) |
 | `--value string` |  | Value to write; several comma-separated for consecutive array elements |
 | `--yes` |  | Confirm the write: without it nothing is sent |
+
+## `ethernetipctl tag write-many`
+
+Usage: `ethernetipctl tag write-many <host[:port]> <tag>=<TYPE>:<value>[,<value>...] [...] --yes [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address (only from the command line: a change does not take ETHERNETIPCTL_ROUTE) |
+| `--yes` |  | Confirm the writes: without it nothing is sent |
 
 ## `ethernetipctl version`
 
