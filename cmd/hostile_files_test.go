@@ -20,7 +20,7 @@ import (
 // replace what exists without --force, and must not truncate their own input.
 
 // fileCodes are the codes a file that cannot be used may give: exit 3.
-var fileCodes = map[string]bool{"input_file_open_failed": true, "invalid_eds": true, "invalid_config": true, "invalid_input": true}
+var fileCodes = map[string]bool{"input_file_open_failed": true, "invalid_eds": true, "invalid_l5x": true, "invalid_config": true, "invalid_input": true}
 
 // wantFileRefused runs args and wants a fatal invalid input of a file, in time.
 func wantFileRefused(t *testing.T, args ...string) result {
@@ -314,4 +314,39 @@ func TestEDSGenerateTextWithNewlineGivesAValidFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Project files that are broken, huge, binary or no file at all give one JSON error object
+// and exit 3, whatever the command.
+func TestHostileProjectFiles(t *testing.T) {
+	dir := t.TempDir()
+	valid, err := os.ReadFile(lineL5X)
+	must(t, err)
+	entity := `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;">]><RSLogix5000Content SchemaRevision="1.0">&b;</RSLogix5000Content>`
+	for name, data := range map[string][]byte{
+		"empty":     nil,
+		"binary":    junk(13, 64<<10),
+		"nul":       make([]byte, 4096),
+		"truncated": valid[:len(valid)/2],
+		"utf16":     append([]byte{0xFF, 0xFE}, bytes.ReplaceAll(valid, []byte{}, []byte{0})...),
+		"entity":    []byte(entity),
+		"deep":      bytes.Replace(valid, []byte("<Tags>"), []byte("<Tags>"+strings.Repeat("<a>", 100000)), 1),
+		"long name": bytes.Replace(valid, []byte(`Name="Delay"`), []byte(`Name="`+strings.Repeat("x", 8<<20)+`"`), 1),
+	} {
+		p := writeFile(t, dir, strings.ReplaceAll(name, " ", "-")+".L5X", data)
+		for _, args := range [][]string{
+			{"project", "inspect", p}, {"project", "validate", p}, {"project", "compare", p, lineL5X}, {"project", "compare", lineL5X, p},
+			{"generate", "go", "--project", p},
+		} {
+			r := run(t, append(args, "--format", "json")...).want(t, 3)
+			if kind, code := r.errorCode(t); kind != "invalid_input" || code != "invalid_l5x" && code != "l5x_limit_exceeded" {
+				t.Errorf("%s: %v: %s %s", name, args[:2], kind, code)
+			}
+			if len(r.stdout) > 64<<10 {
+				t.Errorf("%s: an error of %d octets", name, len(r.stdout))
+			}
+		}
+	}
+	wantFileRefused(t, "project", "inspect", dir)
+	wantFileRefused(t, "generate", "go", "--project", filepath.Join(dir, "missing.L5X"))
 }

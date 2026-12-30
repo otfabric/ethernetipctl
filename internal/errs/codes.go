@@ -15,6 +15,15 @@ const (
 	CodeConfirmationRequired = "confirmation_required"
 	// An EDS file has errors (eds validate) or cannot be parsed.
 	CodeInvalidEDS = "invalid_eds"
+	// An L5X file is not one or contradicts itself, has a schema revision that is not read,
+	// or is above a limit of the reader.
+	CodeInvalidL5X     = "invalid_l5x"
+	CodeUnsupportedL5X = "unsupported_l5x"
+	CodeL5XLimit       = "l5x_limit_exceeded"
+	// A --tag is not in the project, or is excluded or a part of what the file does not
+	// describe.
+	CodeTagNotDeclared  = "tag_not_declared"
+	CodeTagNotDescribed = "tag_not_described"
 
 	CodeTransportConnectFailed = "transport_connect_failed"
 	CodeConnectionLost         = "connection_lost"
@@ -25,6 +34,8 @@ const (
 
 	CodeProtocolViolation = "protocol_violation"
 	CodeRequestBusy       = "request_busy"
+	// The controller's tags changed while they were read: there is no result.
+	CodeControllerChanged = "controller_changed"
 	// The target refused the encapsulation command or the session (encapsulation status).
 	CodeSessionRefused = "session_refused"
 

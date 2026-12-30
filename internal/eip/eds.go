@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -343,27 +342,8 @@ func (e Env) EDSGenerate(ctx context.Context, cfg config.EDSGenerateConfig) ([]b
 // WriteOutput writes data to path ("" or "-" is stdout, which the caller handles) and
 // returns the result; an existing file is not replaced without force.
 func WriteOutput(path, kind string, data []byte, force bool) (*types.FileResult, error) {
-	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	if force {
-		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
-	}
-	f, err := os.OpenFile(path, flags, 0o600)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil, errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", path), err)
-		}
-		return nil, errs.Output(errs.CodeOutputFileCreateFailed, err)
-	}
-	// A file replaced with --force keeps its old mode otherwise. Best
-	// effort: the file is the operator's, who asked to replace it, and
-	// Windows has no such modes.
-	_ = f.Chmod(0o600)
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
-	}
-	if err := f.Close(); err != nil {
-		return nil, errs.Output(errs.CodeOutputFileWriteFailed, err)
+	if err := writeFile(path, data, force); err != nil {
+		return nil, err
 	}
 	sum := sha256.Sum256(data)
 	return &types.FileResult{Kind: kind, Output: path, Bytes: len(data), SHA256: hex.EncodeToString(sum[:])}, nil

@@ -46,6 +46,7 @@ func TestWrapError(t *testing.T) {
 		{context.Canceled, "interrupted", errs.CodeContextCanceled},
 		{context.DeadlineExceeded, "timeout", errs.CodeRequestTimeout},
 		{ethernetip.ErrTimeout, "timeout", errs.CodeRequestTimeout},
+		{fmt.Errorf("logixproject: %w", logix.ErrChanged), "protocol", errs.CodeControllerChanged},
 		{ethernetip.ErrConnectFailed, "transport", errs.CodeTransportConnectFailed},
 		{ethernetip.ErrConnectionLost, "transport", errs.CodeConnectionLost},
 		{ethernetip.ErrNotConnected, "transport", errs.CodeConnectionLost},

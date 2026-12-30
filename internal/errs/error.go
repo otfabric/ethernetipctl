@@ -15,6 +15,10 @@ type Error struct {
 	Cause   error
 	// CIP is the CIP status of a refused request, when the target sent one.
 	CIP *CIPStatus
+	// Where and Line are the place in an input file: the name it is about and its line,
+	// "" and 0 when there is none.
+	Where string
+	Line  int
 }
 
 // CIPStatus is the general status and the additional status words of a CIP response.

@@ -13,7 +13,7 @@ Usage: `ethernetipctl [command]`
 | `--port uint16` |  | Port of the target when the host names none (44818) [env: ETHERNETIPCTL_PORT] (default 44818) |
 | `--timeout duration` |  | Timeout of connecting and of each request (e.g. 500ms, 5s; 0 = 5s) [env: ETHERNETIPCTL_TIMEOUT] (default 5s) |
 
-Subcommands: `adapter`, `assembly`, `completion`, `connections`, `diagnose`, `discover`, `eds`, `forward-close`, `forward-open`, `help`, `identify`, `interfaces`, `io`, `object`, `objects`, `read`, `reset`, `services`, `session`, `status`, `tag`, `version`, `write`
+Subcommands: `adapter`, `assembly`, `completion`, `connections`, `diagnose`, `discover`, `eds`, `forward-close`, `forward-open`, `generate`, `help`, `identify`, `interfaces`, `io`, `object`, `objects`, `project`, `read`, `reset`, `services`, `session`, `status`, `tag`, `version`, `write`
 
 ## `ethernetipctl adapter`
 
@@ -187,6 +187,26 @@ Usage: `ethernetipctl forward-open <host[:port]> --output N --input N --rpi D [-
 | `--timeout-multiplier uint8` |  | The connection times out after RPI x 4 << multiplier (0-7) |
 | `--yes` |  | Confirm that the target writes --config-data to its configuration assembly: without it nothing is sent |
 
+## `ethernetipctl generate`
+
+Usage: `ethernetipctl generate [flags]`
+
+No flags of its own.
+
+Subcommands: `go`
+
+## `ethernetipctl generate go`
+
+Usage: `ethernetipctl generate go --project <file.L5X> [--tag NAME ...] [--package NAME] [--output FILE] [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--force` |  | Overwrite an existing --output file |
+| `--output string` |  | File to write (- = stdout) (default "-") |
+| `--package string` |  | Package name of the generated Go file (default "project") |
+| `--project string` |  | L5X file to generate from (required) |
+| `--tag stringArray` |  | Tag to generate, or a part of one, repeatable: LineSpeed, Program:Main.Step, Pump.Speed (default all) |
+
 ## `ethernetipctl help`
 
 Usage: `ethernetipctl help [command] [flags]`
@@ -253,6 +273,39 @@ Usage: `ethernetipctl objects <host[:port]> [flags]`
 |---|---|---|
 | `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+
+## `ethernetipctl project`
+
+Usage: `ethernetipctl project [flags]`
+
+No flags of its own.
+
+Subcommands: `compare`, `inspect`, `validate`
+
+## `ethernetipctl project compare`
+
+Usage: `ethernetipctl project compare <required.L5X> (<actual.L5X> | --controller <host[:port]>) [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it |
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--controller string` |  | Compare with this controller, host[:port], in place of a second file; it is only read |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+
+## `ethernetipctl project inspect`
+
+Usage: `ethernetipctl project inspect <file.L5X> [flags]`
+
+No flags of its own.
+
+## `ethernetipctl project validate`
+
+Usage: `ethernetipctl project validate <file.L5X> [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves it out, the report keeps it |
 
 ## `ethernetipctl read`
 

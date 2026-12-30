@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid_l5x",
+    "kind": "invalid_input",
+    "line": 3,
+    "message": "../testdata/garbage.eds: l5x: not an L5X file: line 3: text before the root element"
+  }
+}

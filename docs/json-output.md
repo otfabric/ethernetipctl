@@ -14,9 +14,9 @@ These conventions are a **stable contract** for scripting. Field names are snake
 | Decoded values | `type` (the CIP type name, `"DINT"`, `"SHORT_STRING"`) and `value`: a number, a boolean (BOOL), a string (string types), or an array when the data holds several values. A REAL is the shortest decimal it holds (`1.1`); NaN and the infinities are the strings `"NaN"`, `"+Inf"`, `"-Inf"` |
 | Durations | `duration_ms`, `rtt_ms`, `held_ms`, `ot_rpi_ms`, `to_rpi_ms`, `wait_ms` (numbers, milliseconds with fractions) |
 | Times | RFC 3339 in UTC with milliseconds (`received_at`, `timestamp`) |
-| Repeated rows | `devices`, `services`, `interfaces`, `objects`, `class_attributes`, `counters`, `checks`, `tags`, `members`, `params`, `assemblies`, `connections`, `issues`: **arrays of objects**, empty arrays rather than null |
+| Repeated rows | `devices`, `services`, `interfaces`, `objects`, `class_attributes`, `counters`, `checks`, `tags`, `members`, `params`, `assemblies`, `connections`, `issues`, `types`, `programs`, `instructions`, `modules`, `problems`, `excluded`, `skipped`, `declarations`, `reasons`, `needs`, `additional`: **arrays of objects**, empty arrays rather than null |
 | A failure inside a result | `error` (or `identity_error`, `instance_error`, `exchange_error`) object: `kind`, `code`, `message`, and for a CIP refusal `cip_status` (number) and `extended_status` (array of numbers); omitted when there is none |
-| Fatal error | one object `{"error": {"kind", "code", "message"[, "cip_status", "extended_status"]}}` on stdout, nothing else; see [exitcodes.md](exitcodes.md) |
+| Fatal error | one object `{"error": {"kind", "code", "message"[, "cip_status", "extended_status"][, "where", "line"]}}` on stdout (`where` and `line`: the declaration and the line of an L5X file, where known), nothing else; see [exitcodes.md](exitcodes.md) |
 
 ## Identity
 
@@ -56,12 +56,38 @@ Used by `identify`, `status` and `discover`.
 | `tag types` | `target`, `route`, `connected`, `id`, `name`, `handle`, `size`, `members`: `name`, `type` (`"DINT[4]"`), `offset`, `info`, `hidden` |
 | `eds inspect` | `file`, `device` (`vendor_id`, `vendor_name`, `device_type`, `type_name`, `product_code`, `revision`, `product_name`, `catalog`), `sections`, `params` (`number`, `name`, `type`, `size`, `units`, `min`, `max`, `default`, `path`, `enum_values`), `assemblies` (`number`, `name`, `instance`, `size`, `members`), `connections` (`number`, `name`, `class`, `ot_rpi`, `to_rpi`, `ot_size`, `to_size`, `path`), `errors`, `warnings` |
 | `eds validate` | `file`, `valid`, `errors`, `warnings`, `issues`: `severity` (`"error"`, `"warning"`), `line`, `section`, `message` |
+| `project inspect` | `file`, `sha256`, `fingerprint`, `complete` (the export of a whole controller), `size`, `schema_revision`, `software_revision`, `target_type`, `target_name`, `contains_context` (`"yes"`, `"no"`, `"unknown"`), `controller` (`name`, `processor`, `revision`, `description`), `types`, `programs` (`name`, `description`, `context`), `tags`, `instructions` and `modules` (`name`, `encoded`), `excluded`, `skipped`, `unresolved` and `notes` (how many `project validate` lists). See [Logix projects](#logix-projects) |
+| `project validate` | `file`, `sha256`, `fingerprint`, `complete`, `outcome` (`"resolved"`, `"unresolved"`), `accepted`, `unresolved`, `notes`, `problems`: `unresolved` (`false` for a note), `severity` (`"info"`, `"warning"`), `code`, `name`, `type` (the data type that is not described, for `type-not-described`; else omitted), `message`, `line`; `excluded`, `skipped` |
+| `project compare` | `outcome`, `accepted`, `required` and `actual` (`file`, `sha256`, `fingerprint`, `complete`), or `controller` (`target`, `route`, `connected`) in place of `actual`; `summary` (`compatible`, `incompatible`, `indeterminate`, `excluded`: declarations of each), `declarations`: `kind`, `name`, `outcome`, `reasons`, `needs`; `additional`: `kind`, `name`; `duration_ms` |
+| `generate go` with `--output` | `kind` (`"go"`), `output`, `bytes`, `sha256`, `package`, `project`, `project_sha256`, `fingerprint` (the constant `Fingerprint` in the code), `tags` (the `--tag` names, empty for all). Without `--output` the Go source goes to stdout, whatever `--format` says |
 | `eds generate`, `eds codegen` with `--output` | `kind` (`"eds"`, `"go"`), `output`, `bytes`, `sha256`. Without `--output` the EDS text or Go source itself goes to stdout, whatever `--format` says |
 | `version` (`--json` or `--format json`) | `name`, `version` (no `v`; `"dev"` for a development build), `tag` (`""` without one), `commit` (`"unknown"` when not known), `built` (RFC 3339, or `"unknown"`), `libraries` (the OT Fabric libraries of the build: `name`, `version`), `go`, `platform` (`"linux/amd64"`), in that order |
 
 A `connection` object has `class`, `ot_connection_id`, `to_connection_id`, `connection_serial`, `originator_vendor`, `originator_serial` (the triad forward-close needs), `ot_rpi_ms`, `to_rpi_ms`, `path`.
 
 The `detail` of the `diagnose` checks: `tcp-connect` `address`; `register-session` `session` (`"0x…"`); `list-identity` `product_name`, `vendor_id`, `revision`, `state`, `status`; `list-services` `services` (names, comma-separated); `identity` `product_name`, `product_code`, `serial_number`; `tcpip-interface` `status`, `ip`, `mask`, `gateway`, `host_name` (when set); `ethernet-link` `speed_mbps`, `link_active`, `full_duplex`, `mac`; `connection-manager` the eight counters by name.
+
+## Logix projects
+
+The words of `outcome` and `code` below are part of the contract. `message` is for people and may change.
+
+| Field | Meaning |
+|-------|---------|
+| `types` | `name`, `description`, `family`, `class`, `recognized` (`false`: a class or family without a known meaning, all access in it is unknown), `context`, `members`: `name`, `type`, `dimension` (0 for a single value), `access`, `hidden`, and for a bit `host` and `bit`. No offsets: an L5X file has none |
+| `tags` | `name` (`"Program:Main.Speed"`), `program` (`""` for the controller), `description`, `kind` (`"base"`, `"alias"`, `"produced"`, `"consumed"`), `type` (`""` for an alias), `dims`, `usage` (as written; `""` when the file gives none), `access`, `effective_access`, `whole_access`, `constant` (`"yes"`, `"no"`, `"unknown"`), `alias_for` (as written), `target` (`name`, `type`, `dims`: the storage of an alias; omitted when the file does not describe it), `context` |
+| `access` | `"read-write"`, `"read-only"`, `"none"` or `"unknown"`, which permits nothing. `access` is what the project declares for the name, `effective_access` what is left of it through aliases, `whole_access` what is left with every member of the value. None of them is a permission of a controller |
+| `context` | `true` for a component that the export has for reference only |
+| `excluded` | `name`, `code` (`"safety"`, `"class-unknown"`, `"tag-type-unknown"`), `message`, `line` |
+| `skipped` | `element` (an XML name), `count`: elements that are not read |
+| `accepted` | with `--accept`: `accept` (`code`, `name`: `""` for every declaration), and the `outcome` when the caller answers for them, which is that of the exit code. An assumption, and no verified fact: `outcome` beside it and every reason stay as they are |
+| `outcome` of a comparison | `"compatible"`, `"incompatible"` (a certain difference), `"indeterminate"` (cannot be verified; no kind of compatible), `"excluded"` |
+| `declarations` | `kind` is `"type"`, `"program"`, `"tag"`, or `"controller"` with an empty name: the controller's tag list as a whole. `needs` are the data types a declaration is made of: one that is not compatible and has no `reasons` has the outcome of a type in `needs` |
+| `reasons` | `outcome`, `code`, `member` (the member of a data type it is about; omitted for the declaration as a whole), `exclusion` (for `excluded`, whichever side excludes it: a `code` of `excluded` above; else omitted), `required` and `actual` (what the two sides have, `""` where one has or tells nothing), `message` |
+| `required`, `actual` of a reason | a type (`"DINT"`; `"structure 0x0F83"`, the number of its template, for a structure of the controller that the comparison did not have to read), dimensions (`"[10,2]"`, `"[]"` for a single value), an access in the words above, a constant, a kind, a usage, a class or family, the storage of an alias, or what a member is (`"DINT[4]"`, `"BIT at bit 1 of X"`) |
+| `code` of a reason | `access`, `alias-target`, `change-mark`, `class`, `constant`, `dimensions`, `effective-access`, `excluded`, `family`, `kind`, `member-access`, `members`, `missing`, `type`, `type-not-described`, `type-not-seen`, `usage` |
+| `code` of a problem | unresolved: `access-unknown`, `alias-unresolved`, `class-unknown`, `constant-unknown`, `context-unknown`, `type-not-described`, `usage-unknown`. Notes: `untested-revision`, `value-not-understood` |
+
+The codes are those of go-ethernetip's packages [`l5x`](https://pkg.go.dev/github.com/otfabric/go-ethernetip/l5x) and [`logixproject`](https://pkg.go.dev/github.com/otfabric/go-ethernetip/logixproject). `fingerprint` identifies the declarations of a file (`"l5x1:"` and a SHA-256); it does not identify the project a controller runs.
 
 ## Streams
 

@@ -128,6 +128,8 @@ cmd/                   Root command, version, completion, Run
 cmd/device/            Commands on one device (discover, identify, status, services, interfaces, read, write, objects, object, reset, session, forward-open, forward-close, connections, io, assembly, diagnose)
 cmd/tag/               Rockwell Logix tag commands
 cmd/eds/               EDS commands
+cmd/project/           Logix projects: inspect, validate, compare
+cmd/generate/          Go code from a Logix project
 cmd/adapter/           Simulated adapter
 internal/eip/          What the commands do with go-ethernetip, error classification
 internal/adapter/      The adapter model and server

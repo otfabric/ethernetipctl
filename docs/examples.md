@@ -34,7 +34,7 @@ ADDRESS          PRODUCT                VENDOR  DEVICE_TYPE             PRODUCT_
 
 ```console
 $ ethernetipctl identify 127.0.0.1
-Identity of 127.0.0.1:44818 (in 2 ms)
+Identity of 127.0.0.1:44818 (in 1 ms)
 ListIdentity:
   protocol version: 1
   socket:         127.0.0.1:44818
@@ -60,7 +60,7 @@ Identity object (Get_Attributes_All @1/1):
 
 ```console
 $ ethernetipctl status 127.0.0.1
-127.0.0.1:44818: ok  state 3 operational  status 0x0000 -  "ethernetipctl adapter" (vendor 65535 -, Communications Adapter, product 1, rev 1.1, serial 0x00000001)  (0.1 ms)
+127.0.0.1:44818: ok  state 3 operational  status 0x0000 -  "ethernetipctl adapter" (vendor 65535 -, Communications Adapter, product 1, rev 1.1, serial 0x00000001)  (0.2 ms)
 ```
 
 ### Services
@@ -192,11 +192,11 @@ Forward_Open tests, an input-only connection streaming inputs, an exclusive owne
 
 ```console
 $ ethernetipctl forward-open 127.0.0.1 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 10ms
-Forward_Open to 127.0.0.1:44818 accepted in 0.1 ms (class 1 cyclic, O->T 38 octets, T->O 34 octets)
+Forward_Open to 127.0.0.1:44818 accepted in 0.2 ms (class 1 cyclic, O->T 38 octets, T->O 34 octets)
   class:          1
-  O->T conn ID:   0x2C07BA83
-  T->O conn ID:   0xF4BD3FDD
-  triad:          serial 14593 vendor 65535 originator 3494182645
+  O->T conn ID:   0x5ADB6C26
+  T->O conn ID:   0x2D9C7437
+  triad:          serial 28345 vendor 65535 originator 1575714259
   API:            O->T 10 ms, T->O 10 ms
   path:           [class 0x04] [instance 151] [point 150] [point 100]
 closed again with Forward_Close
@@ -215,8 +215,8 @@ $ echo $?
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
-I/O connection to 127.0.0.1:44818 open: O->T 0xAA5B07BE, T->O 0xD80A1A47, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
-2026-12-30T14:51:29.212Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+I/O connection to 127.0.0.1:44818 open: O->T 0x5F67630E, T->O 0x61F32C31, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
+2026-12-30T21:03:38.671Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
 ```
 
@@ -224,9 +224,9 @@ I/O connection to 127.0.0.1:44818 open: O->T 0xAA5B07BE, T->O 0xD80A1A47, API 10
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 100ms --duration 250ms --output-data aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899 --yes --format json
-I/O connection to 127.0.0.1:44818 open: O->T 0x8C87A142, T->O 0x12AD113B, API 100ms/100ms, path [class 0x04] [instance 151] [point 150] [point 100]
-{"received_at":"2026-12-30T14:51:29.587Z","seq":1,"run":true,"size":32,"data":"0102030405060708091011121314151617181920212223242526272829303132"}
-{"received_at":"2026-12-30T14:51:29.688Z","seq":2,"run":true,"size":32,"data":"aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"}
+I/O connection to 127.0.0.1:44818 open: O->T 0x25ADC074, T->O 0xEDEC113D, API 100ms/100ms, path [class 0x04] [instance 151] [point 150] [point 100]
+{"received_at":"2026-12-30T21:03:39.058Z","seq":1,"run":true,"size":32,"data":"0102030405060708091011121314151617181920212223242526272829303132"}
+{"received_at":"2026-12-30T21:03:39.160Z","seq":2,"run":true,"size":32,"data":"aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"}
 2 sample(s) written; sent 3, received 3, dropped 0, duplicates 1; state connected
 ```
 
@@ -253,14 +253,14 @@ Connection Manager counters:
 ```console
 $ ethernetipctl diagnose 127.0.0.1
 Diagnosis of 127.0.0.1:44818: 8 passed, 0 failed, 0 skipped in 3 ms
-  OK      tcp-connect               0.4 ms  address=127.0.0.1:44818
-  OK      register-session          0.2 ms  session=0xF0DB2B2D
+  OK      tcp-connect               0.3 ms  address=127.0.0.1:44818
+  OK      register-session          0.2 ms  session=0xE9579E6B
   OK      list-identity             0.1 ms  product_name=ethernetipctl adapter revision=1.1 state=operational status=0x0000 vendor_id=65535
-  OK      list-services             0.2 ms  services=Communications
+  OK      list-services             0.1 ms  services=Communications
   OK      identity                  0.2 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
   OK      tcpip-interface           0.4 ms  gateway=0.0.0.0 ip=127.0.0.1 mask=0.0.0.0 status=1
-  OK      ethernet-link             0.4 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
-  OK      connection-manager        1.0 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
+  OK      ethernet-link             0.5 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
+  OK      connection-manager        0.9 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
 ```
 
 ## Logix tags (Rockwell, vendor specific)
@@ -292,7 +292,7 @@ Count = DINT[1] at 127.0.0.1:44818 in 0.1 ms
 
 ```console
 $ ethernetipctl tag write 127.0.0.1 Count --type DINT --value 42 --yes
-Wrote Count = DINT[1] {42} at 127.0.0.1:44818 in 0.1 ms
+Wrote Count = DINT[1] {42} at 127.0.0.1:44818 in 0.2 ms
 ```
 
 ### Read it back as JSON
@@ -309,7 +309,7 @@ $ ethernetipctl tag read 127.0.0.1 Count --format json
   "values": [
     42
   ],
-  "rtt_ms": 0.096
+  "rtt_ms": 0.102
 }
 ```
 
@@ -335,7 +335,7 @@ Wrote Flags.3 = DINT[1] {1} at 127.0.0.1:44818 in 0.1 ms
 
 ```console
 $ ethernetipctl tag read 127.0.0.1 Name
-Name = STRING[1] at 127.0.0.1:44818 in 0.1 ms
+Name = STRING[1] at 127.0.0.1:44818 in 0.2 ms
   [0] "line 1"
 ```
 
@@ -429,25 +429,225 @@ $ echo $?
 3
 ```
 
+## Logix projects (L5X)
+
+Two projects written by hand: testdata/line.L5X has every kind of declaration, testdata/adapter.L5X is what the adapter's --logix tag database has.
+
+### Inspect
+
+```console
+$ ethernetipctl project inspect testdata/line.L5X
+testdata/line.L5X: controller "Line1"
+  processor:      1756-L85E, firmware 35.11
+  export of:      Controller "Line1", whole project
+  written by:     Studio 5000 35.00, schema 1.0
+  sha256:         53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea
+  fingerprint:    l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e
+  left open:      2 unresolved, 0 note(s)
+Data types (2):
+  Limits
+    Low                      REAL                 read-write
+    High                     REAL                 read-write
+  Pump
+    Speed                    DINT                 read-write
+    ZZZZZZZZZZPump1          SINT                 read-write hidden
+    Running                  BIT                  read-write bit 0 of ZZZZZZZZZZPump1
+    Faulted                  BIT                  read-only  bit 1 of ZZZZZZZZZZPump1
+    Limit                    Limits               read-write
+Programs (1):
+  Main
+Tags (13):
+  LineSpeed                        DINT                         read-write
+  MaxSpeed                         DINT                         read-write constant
+  Produced                         DINT                         read-only
+  Secret                           DINT                         none
+  Range                            Limits                       read-write
+  Pump1                            Pump                         read-write as a whole read-only
+  PumpSpeed                        alias for Pump1.Speed (DINT) read-write
+  PumpFaulted                      alias for Pump1.Faulted (BOOL) read-write effective access read-only
+  Input                            alias for Local:1:I.Data.0 (not described) read-write effective access unknown
+  Delay                            TIMER                        read-write as a whole unknown
+  Program:Main.LineSpeed           INT                          read-write
+  Program:Main.Request             DINT                         read-write usage Input
+  Program:Main.Step                DINT                         read-write
+Modules (1), names only:
+  Local
+Excluded (2):
+  Stop                             safety             a safety tag
+  Program:Guard                    safety             a safety program
+Elements not read: Module (1)
+```
+
+### Validate: what the file leaves open, and what it excludes
+
+```console
+$ ethernetipctl project validate testdata/line.L5X
+testdata/line.L5X: valid, whole project, unresolved: 2 unresolved, 0 note(s), 2 excluded
+  unresolved line 34     alias-unresolved       Input: the target Local:1:I.Data.0: a tag of a module
+  unresolved line 35     type-not-described     Delay: the file does not describe the data type TIMER
+Excluded (2):
+  Stop                             safety             a safety tag
+  Program:Guard                    safety             a safety program
+Elements not read: Module (1)
+$ echo $?
+1
+```
+
+### The same, when the caller answers for it
+
+```console
+$ ethernetipctl project validate testdata/line.L5X --accept type-not-described=TIMER --accept alias-unresolved=Input
+testdata/line.L5X: valid, whole project, unresolved: 2 unresolved, 0 note(s), 2 excluded
+  accepted by the caller, not verified: type-not-described of TIMER, alias-unresolved of Input; the exit code is that of "resolved"
+  unresolved line 34     alias-unresolved       Input: the target Local:1:I.Data.0: a tag of a module
+  unresolved line 35     type-not-described     Delay: the file does not describe the data type TIMER
+Excluded (2):
+  Stop                             safety             a safety tag
+  Program:Guard                    safety             a safety program
+Elements not read: Module (1)
+```
+
+### Compare two projects
+
+```console
+$ ethernetipctl project compare testdata/adapter.L5X testdata/line.L5X --format table
+KIND     NAME                    OUTCOME       CODE     MESSAGE
+----     ----                    -------       ----     -------
+type     Motor                   incompatible  missing  not in the other project
+tag      Count                   incompatible  missing  not in the other project
+tag      Speed                   incompatible  missing  not in the other project
+tag      Flags                   incompatible  missing  not in the other project
+tag      Values                  incompatible  missing  not in the other project
+tag      Name                    incompatible  missing  not in the other project
+tag      Motors                  incompatible  missing  not in the other project
+program  Program:Main            compatible    -        -
+tag      Program:Main.Local      incompatible  missing  not in the other project
+tag      Delay                   additional    -        -
+tag      Input                   additional    -        -
+type     Limits                  additional    -        -
+tag      LineSpeed               additional    -        -
+tag      MaxSpeed                additional    -        -
+tag      Produced                additional    -        -
+tag      Program:Main.LineSpeed  additional    -        -
+tag      Program:Main.Request    additional    -        -
+tag      Program:Main.Step       additional    -        -
+type     Pump                    additional    -        -
+tag      Pump1                   additional    -        -
+tag      PumpFaulted             additional    -        -
+tag      PumpSpeed               additional    -        -
+tag      Range                   additional    -        -
+tag      Secret                  additional    -        -
+$ echo $?
+1
+```
+
+### Compare a project with a controller
+
+```console
+$ ethernetipctl project compare testdata/adapter.L5X --controller 127.0.0.1
+INDETERMINATE: the controller 127.0.0.1:44818 against testdata/adapter.L5X
+  0 incompatible, 8 indeterminate, 2 compatible, 0 excluded, 0 additional
+indeterminate  type Motor
+  indeterminate  member-access      a controller does not tell the external access of a member
+indeterminate  tag Count
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Speed
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Flags
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Values
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Name
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Motors
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+indeterminate  tag Program:Main.Local
+  indeterminate  constant           a controller does not tell whether a tag is a constant; the project says no
+$ echo $?
+1
+```
+
+### The same, accepting what no controller tells
+
+```console
+$ ethernetipctl project compare testdata/adapter.L5X --controller 127.0.0.1 --accept constant --accept member-access --format table
+KIND        NAME                OUTCOME        CODE           MESSAGE
+----        ----                -------        ----           -------
+controller  -                   compatible     -              -
+type        Motor               indeterminate  member-access  a controller does not tell the external access of a member
+tag         Count               indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+tag         Speed               indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+tag         Flags               indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+tag         Values              indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+tag         Name                indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+tag         Motors              indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+program     Program:Main        compatible     -              -
+tag         Program:Main.Local  indeterminate  constant       a controller does not tell whether a tag is a constant; the project says no
+```
+
+### Generate Go code for two tags: an alias gets no write
+
+```console
+$ ethernetipctl generate go --project testdata/line.L5X --tag Range --tag PumpSpeed --package line
+// Code generated by go-ethernetip logixproject.GenerateGo from line.L5X. DO NOT EDIT.
+
+// Package line has data types and tags of a Logix project, as its L5X export
+// declares them.
+package line
+
+import (
+	"context"
+
+	"github.com/otfabric/go-ethernetip/logix"
+)
+
+// Fingerprint is that of the declarations of the tags selected this file was made
+// from (logixproject.FingerprintSelection). It does not identify what a controller runs.
+const Fingerprint = "l5x1:ad7e31dacff0b649d9ce2f14dc209095de3f7e9c3ee1429f8947fa691297333e"
+
+// Limits is the data type Limits.
+type Limits struct {
+	Low  float32 `logix:"Low"`
+	High float32 `logix:"High"`
+}
+
+// TagPumpSpeed is the alias PumpSpeed: DINT at Pump1.Speed, Read/Write.
+const TagPumpSpeed = "PumpSpeed"
+
+// BindPumpSpeed binds TagPumpSpeed with the checks of logix.Bind. It cannot write:
+// a controller does not tell what an alias stands for.
+func BindPumpSpeed(ctx context.Context, c *logix.Client) (*logix.ReadBinding[int32], error) {
+	return logix.BindReadOnly[int32](ctx, c, TagPumpSpeed)
+}
+
+// TagRange is the tag Range: Limits, Read/Write.
+const TagRange = "Range"
+
+// BindRange binds TagRange with the checks of logix.Bind.
+func BindRange(ctx context.Context, c *logix.Client) (*logix.Binding[Limits], error) {
+	return logix.Bind[Limits](ctx, c, TagRange)
+}
+```
+
 ## The simulated adapter's events
 
 What the adapter printed while the examples above ran (its stdout, one line per event; --format json writes JSON Lines), without the connected and disconnected events of each command's session.
 
 ```console
 $ ethernetipctl adapter --listen 127.0.0.1 --io-address 127.0.0.1:2223 --echo --logix
-2026-12-30T14:51:27.926Z  listening           address=127.0.0.1:44818  detail=io 127.0.0.1:2223 udp 127.0.0.1:44818
-2026-12-30T14:51:29.079Z  connection-opened   remote=127.0.0.1:52840  connection=class3 ot=0xFFC08B22 to=0x940F84D9 serial=23603 path=@2/1
-2026-12-30T14:51:29.079Z  connection-closed   remote=127.0.0.1  connection=class3 ot=0xFFC08B22 to=0x940F84D9 serial=23603 path=@2/1
-2026-12-30T14:51:29.163Z  assembly-write      instance=150  size=32  data=0102030405060708091011121314151617181920212223242526272829303132  run=true
-2026-12-30T14:51:29.188Z  connection-opened   remote=127.0.0.1:52848  connection=class1 ot=0x2C07BA83 to=0xF4BD3FDD serial=14593 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-30T14:51:29.188Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x2C07BA83 to=0xF4BD3FDD serial=14593 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-30T14:51:29.212Z  connection-opened   remote=127.0.0.1:52850  connection=class1 ot=0xAA5B07BE to=0xD80A1A47 serial=21068 path=[class 0x04] [instance 151] [point 152] [point 100]
-2026-12-30T14:51:29.564Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0xAA5B07BE to=0xD80A1A47 serial=21068 path=[class 0x04] [instance 151] [point 152] [point 100]
-2026-12-30T14:51:29.587Z  connection-opened   remote=127.0.0.1:52853  connection=class1 ot=0x8C87A142 to=0x12AD113B serial=17232 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-30T14:51:29.587Z  assembly-write      instance=150  size=32  data=aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899  run=true
-2026-12-30T14:51:29.840Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x8C87A142 to=0x12AD113B serial=17232 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-30T14:51:29.945Z  tag-write           tag=Count
-2026-12-30T14:51:29.982Z  tag-write           tag=Flags
-2026-12-30T14:51:30.007Z  tag-write           tag=Count
-2026-12-30T14:51:30.007Z  tag-write           tag=Speed
+2026-12-30T21:03:37.272Z  listening           address=127.0.0.1:44818  detail=io 127.0.0.1:2223 udp 127.0.0.1:44818
+2026-12-30T21:03:38.524Z  connection-opened   remote=127.0.0.1:50904  connection=class3 ot=0x34168BD8 to=0x792515F5 serial=35076 path=@2/1
+2026-12-30T21:03:38.525Z  connection-closed   remote=127.0.0.1  connection=class3 ot=0x34168BD8 to=0x792515F5 serial=35076 path=@2/1
+2026-12-30T21:03:38.619Z  assembly-write      instance=150  size=32  data=0102030405060708091011121314151617181920212223242526272829303132  run=true
+2026-12-30T21:03:38.646Z  connection-opened   remote=127.0.0.1:50912  connection=class1 ot=0x5ADB6C26 to=0x2D9C7437 serial=28345 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-30T21:03:38.646Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x5ADB6C26 to=0x2D9C7437 serial=28345 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-30T21:03:38.671Z  connection-opened   remote=127.0.0.1:50914  connection=class1 ot=0x5F67630E to=0x61F32C31 serial=34352 path=[class 0x04] [instance 151] [point 152] [point 100]
+2026-12-30T21:03:39.024Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x5F67630E to=0x61F32C31 serial=34352 path=[class 0x04] [instance 151] [point 152] [point 100]
+2026-12-30T21:03:39.058Z  connection-opened   remote=127.0.0.1:50915  connection=class1 ot=0x25ADC074 to=0xEDEC113D serial=25623 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-30T21:03:39.058Z  assembly-write      instance=150  size=32  data=aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899  run=true
+2026-12-30T21:03:39.311Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x25ADC074 to=0xEDEC113D serial=25623 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-30T21:03:39.406Z  tag-write           tag=Count
+2026-12-30T21:03:39.444Z  tag-write           tag=Flags
+2026-12-30T21:03:39.468Z  tag-write           tag=Count
+2026-12-30T21:03:39.468Z  tag-write           tag=Speed
 ```

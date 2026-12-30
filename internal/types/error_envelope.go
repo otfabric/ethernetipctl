@@ -13,6 +13,10 @@ type ErrorInfo struct {
 	// the target answered with, for a refused request (kind "refused"); omitted otherwise.
 	CIPStatus      *uint8   `json:"cip_status,omitempty"`
 	ExtendedStatus []uint16 `json:"extended_status,omitempty"`
+	// Where and Line are the place in an L5X file: the full name of the declaration and
+	// its line; omitted otherwise.
+	Where string `json:"where,omitempty"`
+	Line  int    `json:"line,omitempty"`
 }
 
 // ErrorEnvelope is the top-level JSON shape for fatal errors (--format json).
@@ -42,7 +46,7 @@ func InfoOf(err error) *ErrorInfo {
 	if msg == "" {
 		msg = err.Error()
 	}
-	info := &ErrorInfo{Kind: string(e.Kind), Code: e.Code, Message: msg}
+	info := &ErrorInfo{Kind: string(e.Kind), Code: e.Code, Message: msg, Where: e.Where, Line: e.Line}
 	if e.CIP != nil {
 		st := e.CIP.General
 		info.CIPStatus = &st
