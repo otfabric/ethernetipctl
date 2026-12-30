@@ -16,15 +16,15 @@ Rockwell Logix projects: inspect, validate and compare L5X files, compare one wi
 - **`project inspect <file.L5X>`** shows the data types, the tags of the controller and of programs, aliases with their storage, usage, external access, constants, what is excluded, and the fingerprint of the declarations.
 - **`project validate <file.L5X>`** tells three things apart: a file that is not valid (exit 3, with the line in the JSON error), a declaration that the file leaves open (exit 1), and what is excluded on purpose, such as safety parts (listed, exit 0).
 - **`project compare <required.L5X> (<actual.L5X> | --controller <host>)`** reports for each data type, program and tag whether the other side has it: `compatible`, `incompatible`, `indeterminate` or `excluded`, with a stable code for each reason, and what the two sides have in the JSON output. The exit code is 0 only for compatible. A controller is only read.
-- **`--accept <code>` or `<code>=<name>`** of `project validate` and `project compare` says what the caller answers for, for every declaration or for one (`type-not-described=TIMER`). It changes the exit code and not the report, and never covers a certain difference.
-- **`generate go --project <file.L5X>`** writes Go types and checked tag bindings, for all tags or those of `--tag`. A binding can write only what the project declares as Read/Write and not constant, and what the controller permits at run time. `--output` does not replace a file without `--force`, and never the project itself.
+- **`--accept <code>` or `<code>=<name>`** of `project validate` and `project compare` says what the caller answers for, for every declaration or for all of a name (`type-not-described=TIMER`), a data type and a tag of that name alike. It changes the exit code and not the report, and never covers a certain difference.
+- **`generate go --project <file.L5X>`** writes Go types and checked tag bindings, for all tags or those of `--tag`. A binding can write only what the project declares as Read/Write and not constant, and what the controller permits at run time. `--output` does not replace a file without `--force`. The project itself is refused, with `--force` as well and by whatever link.
 - **Exit code `1`** (findings), until now only of `diagnose`, is also returned by `project compare` and `project validate`. See [docs/exitcodes.md](docs/exitcodes.md).
 - **JSON errors** about an L5X file have `where` and `line`.
 - **Error codes** `invalid_l5x`, `unsupported_l5x`, `l5x_limit_exceeded`, `tag_not_declared`, `tag_not_described` and `controller_changed`.
 
 ### Changed
 
-- **`--output` of `eds generate` and `eds codegen`** is written to a temporary file that then takes the name in one step, as with `generate go`. An error or an interruption leaves the old file complete. With `--force` a symbolic link is replaced, where it was followed before, and another hard link of the old file keeps its content.
+- **`--output` of `eds generate` and `eds codegen`** is written to a temporary file that then takes the name in one step, as with `generate go`. An error or an interruption leaves the old file complete. With `--force` a symbolic link to a file is replaced, where it was followed before: the file it led to keeps its content, as does another hard link of the old file. A link to nothing is replaced too, and so is one to a directory, which was an error before. A device or a pipe is still written into, also through a symbolic link.
 
 ### Fixed
 

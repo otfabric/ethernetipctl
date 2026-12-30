@@ -112,7 +112,7 @@ Usage: `ethernetipctl eds codegen <file.eds> --package NAME [flags]`
 
 | Flag | Short | Meaning |
 |---|---|---|
-| `--force` |  | Overwrite an existing --output file |
+| `--force` |  | Replace an existing --output file, or a symbolic link to one; write into a device or a pipe |
 | `--output string` |  | File to write (- = stdout) (default "-") |
 | `--package string` |  | Package name of the generated Go file (default "device") |
 
@@ -127,7 +127,7 @@ Usage: `ethernetipctl eds generate (--from-device <host> | --vendor-id N --produ
 | `--date string` |  | Creation date of the file, YYYY-MM-DD or RFC 3339 (default: now) |
 | `--description string` |  | Description of the file (DescText) |
 | `--device-type uint16` |  | Device type (12 = communications adapter) (default 12) |
-| `--force` |  | Overwrite an existing --output file |
+| `--force` |  | Replace an existing --output file, or a symbolic link to one; write into a device or a pipe |
 | `--from-device string` |  | Read the identity from this device (host[:port]) instead of the identity flags |
 | `--output string` |  | File to write (- = stdout) (default "-") |
 | `--product-code uint16` |  | Product code |
@@ -201,7 +201,7 @@ Usage: `ethernetipctl generate go --project <file.L5X> [--tag NAME ...] [--packa
 
 | Flag | Short | Meaning |
 |---|---|---|
-| `--force` |  | Overwrite an existing --output file |
+| `--force` |  | Replace an existing --output file, or a symbolic link to one; write into a device or a pipe |
 | `--output string` |  | File to write (- = stdout) (default "-") |
 | `--package string` |  | Package name of the generated Go file (default "project") |
 | `--project string` |  | L5X file to generate from (required) |
@@ -288,7 +288,7 @@ Usage: `ethernetipctl project compare <required.L5X> (<actual.L5X> | --controlle
 
 | Flag | Short | Meaning |
 |---|---|---|
-| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it |
+| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER; a data type and a tag of that name alike), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it |
 | `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
 | `--controller string` |  | Compare with this controller, host[:port], in place of a second file; it is only read |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
@@ -305,7 +305,7 @@ Usage: `ethernetipctl project validate <file.L5X> [flags]`
 
 | Flag | Short | Meaning |
 |---|---|---|
-| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves it out, the report keeps it |
+| `--accept strings` |  | What the caller answers for, as code or code=name (type-not-described=TIMER; a data type and a tag of that name alike), repeatable or comma-separated: the exit code leaves it out, the report keeps it |
 
 ## `ethernetipctl read`
 

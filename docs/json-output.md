@@ -79,7 +79,7 @@ The words of `outcome` and `code` below are part of the contract. `message` is f
 | `context` | `true` for a component that the export has for reference only |
 | `excluded` | `name`, `code` (`"safety"`, `"class-unknown"`, `"tag-type-unknown"`), `message`, `line` |
 | `skipped` | `element` (an XML name), `count`: elements that are not read |
-| `accepted` | with `--accept`: `accept` (`code`, `name`: `""` for every declaration), and the `outcome` when the caller answers for them, which is that of the exit code. An assumption, and no verified fact: `outcome` beside it and every reason stay as they are |
+| `accepted` | with `--accept`: `accept` (`code`, `name`: every declaration of that name, whatever its `kind`; `""` for all), and the `outcome` when the caller answers for them, which is that of the exit code. An assumption, and no verified fact: `outcome` beside it and every reason stay as they are |
 | `outcome` of a comparison | `"compatible"`, `"incompatible"` (a certain difference), `"indeterminate"` (cannot be verified; no kind of compatible), `"excluded"` |
 | `declarations` | `kind` is `"type"`, `"program"`, `"tag"`, or `"controller"` with an empty name: the controller's tag list as a whole. `needs` are the data types a declaration is made of: one that is not compatible and has no `reasons` has the outcome of a type in `needs` |
 | `reasons` | `outcome`, `code`, `member` (the member of a data type it is about; omitted for the declaration as a whole), `exclusion` (for `excluded`, whichever side excludes it: a `code` of `excluded` above; else omitted), `required` and `actual` (what the two sides have, `""` where one has or tells nothing), `message` |

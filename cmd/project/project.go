@@ -74,7 +74,8 @@ func newValidateCmd(g *config.Global) *cobra.Command {
 Predefined types such as TIMER are never described in an L5X file, so most projects are
 unresolved. --accept says what the caller answers for: the exit code leaves it out, and the
 report keeps it. Give the name with the code, as in type-not-described=TIMER: the code alone
-is for every declaration, and covers a type that is missing by mistake as well.`,
+is for every declaration, and covers a type that is missing by mistake as well. A name is for
+all that have it: a data type and a tag can share one.`,
 		Example: `
   ethernetipctl project validate line1.L5X
   ethernetipctl project validate line1.L5X --accept type-not-described=TIMER --format json
@@ -109,9 +110,9 @@ With --controller the tag list and the templates are read, and nothing is writte
 controller does not tell everything a project declares: constants, the access of members,
 what an alias stands for. That is indeterminate, so a comparison with a controller hardly
 ever is compatible as a whole. --accept says what the caller answers for, a code for every
-declaration or code=name for the one of that name: the exit code leaves it out, while the
-report keeps it. A certain difference cannot be accepted. What is accepted is an assumption:
-it permits no write.`,
+declaration or code=name for all of that name, a data type and a tag alike: the exit code
+leaves it out, while the report keeps it. A certain difference cannot be accepted. What is
+accepted is an assumption: it permits no write.`,
 		Example: `
   ethernetipctl project compare released.L5X line1.L5X
   ethernetipctl project compare released.L5X --controller 192.168.1.10 --route 1/0
