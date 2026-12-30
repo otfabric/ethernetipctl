@@ -1,7 +1,10 @@
 {
   "accepted": {
-    "codes": [
-      "type-not-described"
+    "accept": [
+      {
+        "code": "type-not-described",
+        "name": ""
+      }
     ],
     "outcome": "unresolved"
   },
@@ -39,6 +42,7 @@
       "message": "the file does not describe the data type TIMER",
       "name": "Delay",
       "severity": "info",
+      "type": "TIMER",
       "unresolved": true
     }
   ],

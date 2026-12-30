@@ -20,10 +20,15 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 ## Logix projects
 
 - **L5X only.** ACD files are not read. Values, logic, modules and Add-On Instructions are not shown: of the last two, only the names. Nothing is written to a project or a controller.
-- **Predefined types are not described** in an L5X file (`TIMER`, `COUNTER`, module-defined types), nor are the targets of an alias to a module. A project that uses them is unresolved, and a comparison of it indeterminate, also with itself. `--accept` takes them out of the exit code.
+- **Predefined types are not described** in an L5X file (`TIMER`, `COUNTER`, module-defined types), nor are the targets of an alias to a module. A project that uses them is unresolved, and a comparison of it indeterminate, also with itself. `--accept type-not-described=TIMER` takes one out of the exit code. The tool has no list of predefined types: it cannot tell one from a type that is missing by mistake.
 - **A controller does not tell everything.** Constants, usage, produced and consumed tags, the target of an alias, the access of a member, and tags without external access are indeterminate with `--controller`. A fingerprint does not identify the project a controller runs.
 - **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix tag server.
 - **`adapter --logix` gives every tag as Read/Write** in its tag list, so a project with another access is incompatible with it.
+
+## Files written with `--output`
+
+- **Hard links are used where there are any.** Without `--force` a complete file gets its name in one step. On a file system without hard links (FAT) the file is created under its name and is visible before it is complete; it never replaces another one.
+- **`--force` replaces the name.** A symbolic link is replaced and not followed, and the directory must be writable. A device or a pipe is written to.
 
 ## Adapter simulator
 

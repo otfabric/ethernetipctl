@@ -66,42 +66,50 @@ func projectSource(path string, p *l5x.Project) types.ProjectSource {
 	return types.ProjectSource{File: path, SHA256: p.Source.SHA256, Fingerprint: logixproject.Fingerprint(p), Complete: p.Complete()}
 }
 
-// projectNotes are the problems that leave no declaration open: they change no outcome.
-// Every other code counts, one that a later version of the library adds included.
-var projectNotes = []string{l5x.ProblemRevision, l5x.ProblemValue}
-
-// ProjectProblemCodes are the codes --accept of `project validate` takes.
-var ProjectProblemCodes = []string{
-	l5x.ProblemAccess, l5x.ProblemAlias, l5x.ProblemClass, l5x.ProblemConstant,
-	l5x.ProblemContext, l5x.ProblemType, l5x.ProblemUsage,
+// ProjectProblemCodes are the codes --accept of `project validate` takes: those of the
+// library that leave a declaration open.
+func ProjectProblemCodes() []string {
+	var out []string
+	for _, c := range l5x.ProblemCodes() {
+		if c.Unresolved {
+			out = append(out, c.Code)
+		}
+	}
+	return out
 }
 
 // ProjectReasonCodes are the codes --accept of `project compare` takes.
-var ProjectReasonCodes = []string{
-	logixproject.CodeAccess, logixproject.CodeAlias, logixproject.CodeChange, logixproject.CodeConstant,
-	logixproject.CodeDimensions, logixproject.CodeEffectiveAccess, logixproject.CodeExcluded, logixproject.CodeFamily,
-	logixproject.CodeKind, logixproject.CodeMemberAccess, logixproject.CodeMembers, logixproject.CodeMissing,
-	logixproject.CodeType, logixproject.CodeNotDescribed, logixproject.CodeNotSeen, logixproject.CodeUsage,
-}
+func ProjectReasonCodes() []string { return logixproject.ReasonCodes() }
 
-// checkAccept validates --accept against the codes there are: a misspelt one would be
-// without effect and without a word.
-func checkAccept(accept, known []string) error {
-	for _, c := range accept {
-		if !slices.Contains(known, c) {
-			return invalid(errs.CodeInvalidValue, "invalid --accept %q: expected one of %s", c, strings.Join(known, ", "))
+// parseAccept parses the values of --accept, "code" or "code=name". A code that does not
+// exist is refused: it would be without effect and without a word.
+func parseAccept(values, known []string) ([]types.Acceptance, error) {
+	out := make([]types.Acceptance, 0, len(values))
+	for _, v := range values {
+		code, name, named := strings.Cut(v, "=")
+		if !slices.Contains(known, code) {
+			return nil, invalid(errs.CodeInvalidValue, "invalid --accept %q: expected <code> or <code>=<name>, with a code of %s", v, strings.Join(known, ", "))
 		}
+		if named && name == "" {
+			return nil, invalid(errs.CodeInvalidValue, "invalid --accept %q: no name after the =", v)
+		}
+		out = append(out, types.Acceptance{Code: code, Name: name})
 	}
-	return nil
+	return out, nil
 }
 
 // CheckProjectValidate validates the flags of `project validate`.
 func CheckProjectValidate(cfg config.ProjectValidateConfig) error {
-	return checkAccept(cfg.Accept, ProjectProblemCodes)
+	_, err := parseAccept(cfg.Accept, ProjectProblemCodes())
+	return err
 }
 
 // ProjectValidate runs `project validate`. A file that is not valid is an error.
 func ProjectValidate(path string, cfg config.ProjectValidateConfig) (*types.ProjectValidateResult, error) {
+	accept, err := parseAccept(cfg.Accept, ProjectProblemCodes())
+	if err != nil {
+		return nil, err
+	}
 	p, err := ReadProject(path)
 	if err != nil {
 		return nil, err
@@ -114,19 +122,29 @@ func ProjectValidate(path string, cfg config.ProjectValidateConfig) (*types.Proj
 		case !r.Problems[i].Unresolved:
 			r.Notes++
 			continue
-		case !slices.Contains(cfg.Accept, r.Problems[i].Code):
+		case !slices.ContainsFunc(accept, func(a types.Acceptance) bool { return acceptsProblem(a, &r.Problems[i]) }):
 			left++
 		}
 		r.Unresolved++
 		r.Outcome = types.ProjectUnresolved
 	}
-	if len(cfg.Accept) > 0 {
-		r.Accepted = &types.Accepted{Codes: cfg.Accept, Outcome: types.ProjectResolved}
+	if len(accept) > 0 {
+		r.Accepted = &types.Accepted{Accept: accept, Outcome: types.ProjectResolved}
 		if left > 0 {
 			r.Accepted.Outcome = types.ProjectUnresolved
 		}
 	}
 	return r, nil
+}
+
+// acceptsProblem reports whether a is for the problem p: by its code, and by the name of the
+// data type that is not described, or else of the declaration.
+func acceptsProblem(a types.Acceptance, p *types.ProjectProblem) bool {
+	name := p.Name
+	if p.Type != "" {
+		name = p.Type
+	}
+	return a.Code == p.Code && (a.Name == "" || strings.EqualFold(a.Name, name))
 }
 
 // ValidateExit is the exit code of `project validate`: 1 when a declaration is left open
@@ -150,8 +168,8 @@ func decided(outcome string, a *types.Accepted) string {
 func projectProblems(p *l5x.Project) []types.ProjectProblem {
 	out := make([]types.ProjectProblem, 0, len(p.Problems))
 	for _, x := range p.Problems {
-		out = append(out, types.ProjectProblem{Unresolved: !slices.Contains(projectNotes, x.Code), Severity: x.Severity.String(),
-			Code: x.Code, Name: x.Where, Message: x.Msg, Line: x.Line})
+		out = append(out, types.ProjectProblem{Unresolved: x.Unresolved(), Severity: x.Severity.String(),
+			Code: x.Code, Name: x.Where, Type: x.Type, Message: x.Msg, Line: x.Line})
 	}
 	return out
 }
@@ -278,11 +296,16 @@ func CheckProjectCompare(args []string, cfg config.ProjectCompareConfig, routed 
 	case !controller && routed:
 		return invalid(errs.CodeInvalidFlagCombination, "--route and --connected need --controller")
 	}
-	return checkAccept(cfg.Accept, ProjectReasonCodes)
+	_, err := parseAccept(cfg.Accept, ProjectReasonCodes())
+	return err
 }
 
 // ProjectCompare runs `project compare`. It writes nothing to a controller.
 func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.ProjectCompareConfig) (*types.ProjectCompareResult, error) {
+	accept, err := parseAccept(cfg.Accept, ProjectReasonCodes())
+	if err != nil {
+		return nil, err
+	}
 	required, err := ReadProject(args[0])
 	if err != nil {
 		return nil, err
@@ -312,8 +335,12 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	}
 	r.DurationMs = ms(time.Since(start))
 	r.Outcome = report.Outcome.String()
-	if len(cfg.Accept) > 0 {
-		r.Accepted = &types.Accepted{Codes: cfg.Accept, Outcome: report.OutcomeAccepting(cfg.Accept...).String()}
+	if len(accept) > 0 {
+		by := make([]logixproject.Acceptance, len(accept))
+		for i, a := range accept {
+			by[i] = logixproject.Acceptance{Code: a.Code, Name: a.Name}
+		}
+		r.Accepted = &types.Accepted{Accept: accept, Outcome: report.OutcomeAccepting(by...).String()}
 	}
 	r.Declarations, r.Summary = projectDeclarations(report)
 	r.Additional = make([]types.ProjectName, 0, len(report.Additional))
@@ -340,7 +367,7 @@ func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaratio
 		x := types.ProjectDeclaration{ProjectName: types.ProjectName{Kind: string(d.Kind), Name: d.Name}, Outcome: d.Outcome.String(),
 			Reasons: make([]types.ProjectReason, 0, len(d.Reasons)), Needs: make([]types.ProjectName, 0, len(d.Needs))}
 		for _, w := range d.Reasons {
-			x.Reasons = append(x.Reasons, types.ProjectReason{Outcome: w.Outcome.String(), Code: w.Code, Member: w.Member, Message: w.Msg})
+			x.Reasons = append(x.Reasons, projectReason(&w))
 		}
 		for _, n := range d.Needs {
 			x.Needs = append(x.Needs, types.ProjectName{Kind: string(n.Kind), Name: n.Name})
@@ -348,6 +375,26 @@ func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaratio
 		out = append(out, x)
 	}
 	return out, sum
+}
+
+// projectReason takes over a reason, with an access in the words of the other commands.
+func projectReason(w *logixproject.Reason) types.ProjectReason {
+	out := types.ProjectReason{Outcome: w.Outcome.String(), Code: w.Code, Member: w.Member, Exclusion: w.Exclusion,
+		Required: w.Required, Actual: w.Actual, Message: w.Msg}
+	if w.Code == logixproject.CodeAccess || w.Code == logixproject.CodeEffectiveAccess || w.Code == logixproject.CodeMemberAccess {
+		out.Required, out.Actual = accessWord(w.Required), accessWord(w.Actual)
+	}
+	return out
+}
+
+// accessWord is accessName for an access in the words of the library; "" stays "".
+func accessWord(s string) string {
+	for _, a := range []l5x.Access{l5x.AccessUnknown, l5x.AccessNone, l5x.AccessReadOnly, l5x.AccessReadWrite} {
+		if s == a.String() {
+			return accessName(a)
+		}
+	}
+	return s
 }
 
 // CompareExit is the exit code of `project compare`: 0 only for what is compatible. All

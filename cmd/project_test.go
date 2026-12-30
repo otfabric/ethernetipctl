@@ -117,9 +117,19 @@ func TestProjectValidate(t *testing.T) {
 		t.Errorf("accepted: %v", m)
 	}
 	run(t, "project", "validate", lineL5X, "--accept", "type-not-described,alias-unresolved").want(t, 0).has(t, "accepted by the caller, not verified")
-	r = run(t, "project", "validate", lineL5X, "--accept", "typo", "--format", "json").want(t, 3)
-	if _, code := r.errorCode(t); code != "invalid_value" {
-		t.Errorf("a code that does not exist: %s", code)
+	// By name: the predefined type, and no other one.
+	run(t, "project", "validate", lineL5X, "--accept", "type-not-described=timer,alias-unresolved=Input").want(t, 0).has(t, "type-not-described of timer")
+	lost := changed(t, lineL5X, `Name="LineSpeed" TagType="Base" DataType="DINT"`, `Name="LineSpeed" TagType="Base" DataType="Recipe"`)
+	run(t, "project", "validate", lost, "--accept", "type-not-described=TIMER,alias-unresolved").want(t, 1).has(t, "Recipe")
+	m = run(t, "project", "validate", lost, "--accept", "type-not-described,alias-unresolved", "--format", "json").want(t, 0).json(t)
+	if x := object(t, m, "problems", "Delay"); x["type"] != "TIMER" {
+		t.Errorf("the type of a problem: %v", x)
+	}
+	for _, bad := range []string{"typo", "typo=TIMER", "untested-revision", "type-not-described=", "=TIMER", " type-not-described"} {
+		r = run(t, "project", "validate", lineL5X, "--accept", bad, "--format", "json").want(t, 3)
+		if _, code := r.errorCode(t); code != "invalid_value" {
+			t.Errorf("--accept %q: %s", bad, code)
+		}
 	}
 
 	// A revision that was not tested is a note.
@@ -201,6 +211,24 @@ func TestProjectCompare(t *testing.T) {
 	if x := object(t, m, "declarations", "Motor")["reasons"].([]any)[0].(map[string]any); x["code"] != "members" || x["member"] != "Speed" {
 		t.Errorf("member: %v", x)
 	}
+	// What the two sides have is in fields, an access in the words of every command.
+	readOnly := changed(t, adapterL5X, `<Tag Name="Count" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write"`, `<Tag Name="Count" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read Only"`)
+	for _, tc := range []struct{ file, tag, required, actual string }{{other, "Speed", "REAL", "DINT"}, {readOnly, "Count", "read-write", "read-only"}} {
+		m = run(t, "project", "compare", adapterL5X, tc.file, "--format", "json").want(t, 1).json(t)
+		if x := object(t, m, "declarations", tc.tag)["reasons"].([]any)[0].(map[string]any); x["required"] != tc.required || x["actual"] != tc.actual {
+			t.Errorf("%s: %v", tc.tag, x)
+		}
+	}
+	// Why something is excluded has its own code, whichever side excludes it.
+	for _, args := range [][]string{{onlySafety, onlySafety}, {changed(t, onlySafety, ` Class="Safety"`, ``), onlySafety}} {
+		m = run(t, append([]string{"project", "compare", "--format", "json"}, args...)...).want(t, 1).json(t)
+		if x := object(t, m, "declarations", "A")["reasons"].([]any)[0].(map[string]any); x["code"] != "excluded" || x["exclusion"] != "safety" {
+			t.Errorf("exclusion: %v", x)
+		}
+	}
+	// A project with TIMER agrees with itself for a caller who answers for TIMER.
+	run(t, "project", "compare", lineL5X, lineL5X, "--accept", "type-not-described=TIMER").want(t, 1)
+	run(t, "project", "compare", lineL5X, lineL5X, "--accept", "type-not-described=TIMER,alias-target=Input").want(t, 0)
 	// What only the other side has is no difference, and has its kind.
 	more := changed(t, adapterL5X, `<Tag Name="Flags"`, `<Tag Name="motor" TagType="Base" DataType="DINT" ExternalAccess="Read/Write" Constant="false"/><Tag Name="Flags"`)
 	m = run(t, "project", "compare", adapterL5X, more, "--format", "json").want(t, 0).json(t)
@@ -220,6 +248,7 @@ func TestProjectCompare(t *testing.T) {
 		"route without controller": {[]string{adapterL5X, adapterL5X, "--route", "1/0"}, 3, "invalid_flag_combination"},
 		"connected, no controller": {[]string{adapterL5X, adapterL5X, "--connected"}, 3, "invalid_flag_combination"},
 		"a code that is none":      {[]string{adapterL5X, adapterL5X, "--accept", "Type"}, 3, "invalid_value"},
+		"a code without a name":    {[]string{adapterL5X, adapterL5X, "--accept", "type="}, 3, "invalid_value"},
 		"first file invalid":       {[]string{"../testdata/garbage.eds", adapterL5X}, 3, "invalid_l5x"},
 		"second file invalid":      {[]string{adapterL5X, "../testdata/garbage.eds"}, 3, "invalid_l5x"},
 		"bad address":              {[]string{adapterL5X, "--controller", "10.0.0.0/8"}, 3, "invalid_address"},
@@ -289,7 +318,7 @@ func TestProjectCompareController(t *testing.T) {
 
 	// A certain difference stays one.
 	wrong := changed(t, adapterL5X, `<Tag Name="Speed" TagType="Base" DataType="REAL"`, `<Tag Name="Speed" TagType="Base" DataType="DINT"`)
-	every := strings.Join(eip.ProjectReasonCodes, ",")
+	every := strings.Join(eip.ProjectReasonCodes(), ",")
 	m = f.run(t, "project", "compare", wrong, "--controller", "ADDR", "--accept", every, "--format", "json").want(t, 1).json(t)
 	if m["outcome"] != "incompatible" || m["accepted"].(map[string]any)["outcome"] != "incompatible" {
 		t.Errorf("%v, %v", m["outcome"], m["accepted"])
@@ -446,6 +475,9 @@ func TestGenerateGoFile(t *testing.T) {
 	// The project is never replaced, by whatever name the output leads to it.
 	own := changed(t, lineL5X, `Name="Delay"`, `Name="Later"`)
 	outs := []string{own, filepath.Join(filepath.Dir(own), ".", filepath.Base(own))}
+	if hard := filepath.Join(filepath.Dir(own), "hard.go"); os.Link(own, hard) == nil {
+		outs = append(outs, hard)
+	}
 	if runtime.GOOS != "windows" {
 		link := filepath.Join(dir, "link.go")
 		must(t, os.Symlink(own, link))
@@ -482,5 +514,38 @@ func TestProjectHostileNames(t *testing.T) {
 	src := run(t, "generate", "go", "--project", odd).want(t, 0).stdout
 	if _, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0); err != nil || strings.ContainsAny(src, "\u202e\u009b") {
 		t.Errorf("%v\n%s", err, src)
+	}
+}
+
+// The documents name every code that the library has, so that one it adds is noticed here.
+func TestProjectCodesAreDocumented(t *testing.T) {
+	b, err := os.ReadFile("../docs/json-output.md")
+	must(t, err)
+	rows := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if cells := strings.SplitN(line, "|", 4); len(cells) == 4 {
+			rows[strings.TrimSpace(cells[1])] = cells[2]
+		}
+	}
+	reasons, problems, excluded := rows["`code` of a reason"], rows["`code` of a problem"], rows["`excluded`"]
+	unresolved, notes, _ := strings.Cut(problems, "Notes:")
+	for _, c := range logixproject.ReasonCodes() {
+		if !strings.Contains(reasons, "`"+c+"`") {
+			t.Errorf("reason %s", c)
+		}
+	}
+	for _, c := range l5x.ProblemCodes() {
+		if in := strings.Contains(unresolved, "`"+c.Code+"`"); in != c.Unresolved || in == strings.Contains(notes, "`"+c.Code+"`") {
+			t.Errorf("problem %s", c.Code)
+		}
+	}
+	for _, c := range l5x.ExclusionCodes() {
+		if !strings.Contains(excluded, `"`+c+`"`) {
+			t.Errorf("exclusion %s", c)
+		}
+	}
+	// Completion offers what --accept takes.
+	for cmd, codes := range map[string][]string{"validate": eip.ProjectProblemCodes(), "compare": eip.ProjectReasonCodes()} {
+		run(t, "__complete", "project", cmd, lineL5X, "--accept", "").want(t, 0).has(t, codes...)
 	}
 }

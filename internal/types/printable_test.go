@@ -80,7 +80,7 @@ func TestDeviceStringsEscaped(t *testing.T) {
 			Types: []ProjectType{{Name: odd, Family: odd, Class: odd, Members: []ProjectMember{{Name: odd, Type: odd, Dimension: 2, Host: odd, Bit: new(int)}}}}, Programs: []ProjectProgram{{Name: odd}},
 			Tags:         []ProjectTag{{Name: odd, Type: odd, Usage: odd, Dims: []int{2}}, {Name: odd, AliasFor: odd}, {Name: odd, AliasFor: odd, Target: &ProjectTarget{Name: odd, Type: odd}}},
 			Instructions: []ProjectComponent{{Name: odd}}, Modules: []ProjectComponent{{Name: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
-		"project validate": &ProjectValidateResult{Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
+		"project validate": &ProjectValidateResult{Accepted: &Accepted{Accept: []Acceptance{{Code: "type-not-described", Name: odd}}}, Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
 		"project compare": &ProjectCompareResult{Actual: &ProjectSource{}, Additional: []ProjectName{{Kind: "tag", Name: odd}},
 			Declarations: []ProjectDeclaration{{ProjectName: ProjectName{Kind: "type", Name: odd}, Reasons: []ProjectReason{{Message: odd}}}, {ProjectName: ProjectName{Kind: "tag", Name: odd}, Needs: []ProjectName{{Name: odd}}}}},
 		"diagnose": &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},

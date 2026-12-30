@@ -124,7 +124,9 @@ type ProjectProblem struct {
 	Severity   string `json:"severity"`
 	Code       string `json:"code"`
 	// Name is the full name it is about, "" for the file.
-	Name    string `json:"name"`
+	Name string `json:"name"`
+	// Type is the data type that is not described, where the problem is that; else omitted.
+	Type    string `json:"type,omitempty"`
 	Message string `json:"message"`
 	Line    int    `json:"line"`
 }
@@ -335,15 +337,27 @@ func (r *ProjectInspectResult) TableRows() [][]string {
 // Accepted is what the caller answers for with --accept, and the outcome that gives. It is
 // an assumption of the caller and no verified fact: the report beside it keeps everything.
 type Accepted struct {
-	Codes   []string `json:"codes"`
-	Outcome string   `json:"outcome"`
+	Accept  []Acceptance `json:"accept"`
+	Outcome string       `json:"outcome"`
+}
+
+// Acceptance is one --accept: a code, for the declarations of a name or, with "", for all.
+type Acceptance struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 func (a *Accepted) text(outcome string) string {
 	if a == nil {
 		return ""
 	}
-	return fmt.Sprintf("accepted by the caller, not verified: %s; the exit code is that of %s", strings.Join(a.Codes, ", "), orSame(a.Outcome, outcome))
+	by := make([]string, len(a.Accept))
+	for i, x := range a.Accept {
+		if by[i] = x.Code; x.Name != "" {
+			by[i] += " of " + printable(x.Name)
+		}
+	}
+	return fmt.Sprintf("accepted by the caller, not verified: %s; the exit code is that of %s", strings.Join(by, ", "), orSame(a.Outcome, outcome))
 }
 
 func orSame(accepted, outcome string) string {
@@ -421,8 +435,13 @@ type ProjectReason struct {
 	Code    string `json:"code"`
 	// Member is the member of the data type it is about, omitted when it is about the
 	// declaration as a whole.
-	Member  string `json:"member,omitempty"`
-	Message string `json:"message"`
+	Member string `json:"member,omitempty"`
+	// Exclusion is the code of the exclusion, for the code "excluded"; else omitted.
+	Exclusion string `json:"exclusion,omitempty"`
+	// Required and Actual are what the two sides have, "" where one has or tells nothing.
+	Required string `json:"required"`
+	Actual   string `json:"actual"`
+	Message  string `json:"message"`
 }
 
 // ProjectName is a declaration by its kind ("controller", "type", "program", "tag") and name.

@@ -72,16 +72,17 @@ func newValidateCmd(g *config.Global) *cobra.Command {
               meaning, are left out on purpose: listed, exit code 0
 
 Predefined types such as TIMER are never described in an L5X file, so most projects are
-unresolved. --accept names codes the caller answers for: the exit code leaves them out, and
-the report keeps them.`,
+unresolved. --accept says what the caller answers for: the exit code leaves it out, and the
+report keeps it. Give the name with the code, as in type-not-described=TIMER: the code alone
+is for every declaration, and covers a type that is missing by mistake as well.`,
 		Example: `
   ethernetipctl project validate line1.L5X
-  ethernetipctl project validate line1.L5X --accept type-not-described --format json
+  ethernetipctl project validate line1.L5X --accept type-not-described=TIMER --format json
 `,
 		Args: cobra.ExactArgs(1),
 	}
 	cfg := config.ProjectValidateConfig{}
-	runner.RegisterCommandCfg(cmd, &cfg, acceptCompletion(eip.ProjectProblemCodes))
+	runner.RegisterCommandCfg(cmd, &cfg, acceptCompletion(eip.ProjectProblemCodes()))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return device.Formatted(cmd, g, func() error { return eip.CheckProjectValidate(cfg) },
 			func(context.Context) (any, error) { return eip.ProjectValidate(args[0], cfg) }, runner.WithSuccessExit(eip.ValidateExit))
@@ -107,19 +108,20 @@ is in the report. What only the other side has is listed as additional and chang
 With --controller the tag list and the templates are read, and nothing is written. A
 controller does not tell everything a project declares: constants, the access of members,
 what an alias stands for. That is indeterminate, so a comparison with a controller hardly
-ever is compatible as a whole. --accept names the codes the caller answers for: the exit
-code leaves them out, while the report keeps them. A certain difference cannot be accepted.
-What is accepted is an assumption: it permits no write.`,
+ever is compatible as a whole. --accept says what the caller answers for, a code for every
+declaration or code=name for the one of that name: the exit code leaves it out, while the
+report keeps it. A certain difference cannot be accepted. What is accepted is an assumption:
+it permits no write.`,
 		Example: `
   ethernetipctl project compare released.L5X line1.L5X
   ethernetipctl project compare released.L5X --controller 192.168.1.10 --route 1/0
   ethernetipctl project compare released.L5X --controller 192.168.1.10 --route 1/0 \
-      --accept constant,member-access --format json
+      --accept constant,member-access,type-not-described=TIMER --format json
 `,
 		Args: cobra.RangeArgs(1, 2),
 	}
 	cfg := config.ProjectCompareConfig{}
-	runner.RegisterCommandCfg(cmd, &cfg, acceptCompletion(eip.ProjectReasonCodes))
+	runner.RegisterCommandCfg(cmd, &cfg, acceptCompletion(eip.ProjectReasonCodes()))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		routed := cmd.Flags().Changed("route") || cmd.Flags().Changed("connected")
 		e := device.Env(cmd, g)

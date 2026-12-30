@@ -47,9 +47,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -65,9 +67,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -78,9 +82,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "type-not-described",
           "message": "the project does not describe the type",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": ""
         }
       ]
     },
@@ -91,9 +97,12 @@
       "outcome": "excluded",
       "reasons": [
         {
+          "actual": "",
           "code": "excluded",
+          "exclusion": "safety",
           "message": "a safety tag",
-          "outcome": "excluded"
+          "outcome": "excluded",
+          "required": ""
         }
       ]
     },
@@ -104,9 +113,12 @@
       "outcome": "excluded",
       "reasons": [
         {
+          "actual": "",
           "code": "excluded",
+          "exclusion": "safety",
           "message": "a safety program",
-          "outcome": "excluded"
+          "outcome": "excluded",
+          "required": ""
         }
       ]
     },
@@ -117,9 +129,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -130,9 +144,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -143,9 +159,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -156,9 +174,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -174,9 +194,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -192,9 +214,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -205,9 +229,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -218,9 +244,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -231,9 +259,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -249,9 +279,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -269,9 +301,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -282,9 +316,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     },
@@ -295,9 +331,11 @@
       "outcome": "incompatible",
       "reasons": [
         {
+          "actual": "",
           "code": "missing",
           "message": "not in the other project",
-          "outcome": "incompatible"
+          "outcome": "incompatible",
+          "required": ""
         }
       ]
     }

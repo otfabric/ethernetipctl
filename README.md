@@ -375,21 +375,21 @@ ethernetipctl eds generate --from-device 192.168.1.10 --assembly 100:32:Input --
 ethernetipctl project inspect line1.L5X
 
 # What does it leave open? Exit 0 resolved, 1 unresolved, 3 not a valid file
-ethernetipctl project validate line1.L5X --accept type-not-described
+ethernetipctl project validate line1.L5X --accept type-not-described=TIMER
 
 # Does another export declare the same? Exit 0 only when compatible
 ethernetipctl project compare released.L5X line1.L5X
 
 # Does the controller have what the project declares? It is only read
 ethernetipctl project compare released.L5X --controller 192.168.1.10 --route 1/0 \
-    --accept constant,member-access --format json
+    --accept constant,member-access,type-not-described=TIMER --format json
 
 # Go code for two tags and the types they need
 ethernetipctl generate go --project line1.L5X --tag LineSpeed --tag Program:Main.Step \
     --package line1 --output line1/tags.go
 ```
 
-L5X is the XML that Studio 5000 Logix Designer exports; ACD files are not read. A comparison is **compatible**, **incompatible** (a difference is certain), **indeterminate** (it cannot be verified) or **excluded** (safety parts). Everything but compatible exits `1`. A controller does not tell which tags are constants, what an alias stands for or the access of a member, so a comparison with one is indeterminate unless `--accept` names what you answer for; that is an assumption, which the report shows as such.
+L5X is the XML that Studio 5000 Logix Designer exports; ACD files are not read. A comparison is **compatible**, **incompatible** (a difference is certain), **indeterminate** (it cannot be verified) or **excluded** (safety parts). Everything but compatible exits `1`. A controller does not tell which tags are constants, what an alias stands for or the access of a member, so a comparison with one is indeterminate unless `--accept` names what you answer for; that is an assumption, which the report shows as such. Give a name with the code where you can (`type-not-described=TIMER`): the code alone covers every declaration, a type that is missing by mistake included.
 
 The generated code can write a tag only when the project declares Read/Write for all of it and says that it is no constant, and the controller agrees at run time. An alias is only read. See `ethernetipctl generate go --help` for the rules and go-ethernetip's [L5X guide](https://github.com/otfabric/go-ethernetip/blob/main/docs/L5X.md) for the background.
 

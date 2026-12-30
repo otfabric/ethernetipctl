@@ -204,14 +204,14 @@ type EDSCodegenConfig struct {
 
 // ProjectValidateConfig drives `project validate`.
 type ProjectValidateConfig struct {
-	Accept []string `desc:"Code of an unresolved declaration that the caller answers for, repeatable or comma-separated: the exit code leaves it out, the report keeps it" flag:"accept"`
+	Accept []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves it out, the report keeps it" flag:"accept"`
 }
 
 // ProjectCompareConfig drives `project compare`.
 type ProjectCompareConfig struct {
 	MessagingConfig
 	Controller string   `desc:"Compare with this controller, host[:port], in place of a second file; it is only read" flag:"controller"`
-	Accept     []string `desc:"Code of a reason that the caller answers for, repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it" flag:"accept"`
+	Accept     []string `desc:"What the caller answers for, as code or code=name (type-not-described=TIMER), repeatable or comma-separated: the exit code leaves out what is indeterminate for it, the report keeps it" flag:"accept"`
 }
 
 // GenerateGoConfig drives `generate go`.

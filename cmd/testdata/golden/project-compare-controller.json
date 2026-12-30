@@ -1,7 +1,10 @@
 {
   "accepted": {
-    "codes": [
-      "constant"
+    "accept": [
+      {
+        "code": "constant",
+        "name": ""
+      }
     ],
     "outcome": "indeterminate"
   },
@@ -38,9 +41,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "member-access",
           "message": "a controller does not tell the external access of a member",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": ""
         }
       ]
     },
@@ -51,9 +56,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -64,9 +71,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -77,9 +86,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -90,9 +101,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -103,9 +116,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -121,9 +136,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     },
@@ -141,9 +158,11 @@
       "outcome": "indeterminate",
       "reasons": [
         {
+          "actual": "",
           "code": "constant",
           "message": "a controller does not tell whether a tag is a constant; the project says no",
-          "outcome": "indeterminate"
+          "outcome": "indeterminate",
+          "required": "no"
         }
       ]
     }

@@ -59,7 +59,7 @@ jobs:
         env:
           PKG: ${{ matrix.pkg }}
           TARGET: ${{ matrix.target }}
-        run: go test -run='^$' -fuzz="^${TARGET}\$" -fuzztime=10m "$PKG"
+        run: go test -run='^$' -fuzz="^${TARGET}\$" -fuzztime=10m -fuzzminimizetime=10x "$PKG"
       - name: Upload the failing inputs
         if: failure()
         uses: actions/upload-artifact@v7
