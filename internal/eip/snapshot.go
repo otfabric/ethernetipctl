@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/l5x"
 	"github.com/otfabric/go-ethernetip/logix"
 	"github.com/otfabric/go-ethernetip/logixsnapshot"
@@ -34,6 +35,9 @@ func CheckSnapshotTake(tags []string, cfg config.SnapshotTakeConfig) error {
 	if len(tags) > logixsnapshot.MaxTags {
 		return invalid(errs.CodeSnapshotLimit, "%d tags: a snapshot has at most %d", len(tags), logixsnapshot.MaxTags)
 	}
+	if err := checkNames(tags); err != nil {
+		return err
+	}
 	if cfg.Output == "-" {
 		return nil
 	}
@@ -41,6 +45,28 @@ func CheckSnapshotTake(tags []string, cfg config.SnapshotTakeConfig) error {
 		return invalid(errs.CodeInvalidFlagCombination, "--output %s is the project itself: --force does not replace it", cfg.Output)
 	}
 	return checkNew(cfg.Output, cfg.Force)
+}
+
+// checkNames has the library look at the names, without a controller: it refuses a tag that
+// is named twice, in any spelling, before it asks for anything.
+func checkNames(tags []string) error {
+	names := make([]string, len(tags))
+	for i, t := range tags {
+		names[i] = strings.TrimSpace(t)
+	}
+	if _, err := logixsnapshot.Take(context.Background(), noController{}, logixsnapshot.Options{Tags: names}); !errors.Is(err, errNoController) {
+		return errs.InvalidInput(errs.CodeInvalidInput, strings.TrimPrefix(snapshotText(err), "invalid option: "), err)
+	}
+	return nil
+}
+
+var errNoController = errors.New("no controller")
+
+// noController answers nothing: whoever asks it has accepted the options.
+type noController struct{}
+
+func (noController) Do(context.Context, cip.Request) (cip.Response, error) {
+	return cip.Response{}, errNoController
 }
 
 // SnapshotTake reads the tags and returns the file and the result about it, without what
@@ -65,7 +91,7 @@ func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg c
 		return nil, nil, snapshotErr("", err)
 	}
 	r := &types.SnapshotTakeResult{Messaging: *m, SnapshotInfo: snapshotInfo(s)}
-	if r.Tags, r.Failed, err = snapshotTags(s); err != nil {
+	if r.Tags, r.Failed, r.Omitted, err = snapshotTags(s); err != nil {
 		return nil, nil, err
 	}
 	return b.Bytes(), r, nil
@@ -159,7 +185,7 @@ func SnapshotInspect(path string) (*types.SnapshotInspectResult, error) {
 		return nil, err
 	}
 	r := &types.SnapshotInspectResult{SnapshotFile: *f, SnapshotInfo: snapshotInfo(s)}
-	if r.Tags, r.Failed, err = snapshotTags(s); err != nil {
+	if r.Tags, r.Failed, r.Omitted, err = snapshotTags(s); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -182,13 +208,37 @@ func snapshotInfo(s *logixsnapshot.Snapshot) types.SnapshotInfo {
 	return i
 }
 
+// maxListed bounds the octets of names and values that a report lists: a value has the full
+// name of its tag, and a small file can have a long one above very many. An ordinary report
+// stays below.
+var maxListed = 32 << 20
+
+// room counts what a report lists, and what it leaves out.
+type room struct{ left, omitted int }
+
+func newRoom() *room { return &room{left: maxListed} }
+
+func (r *room) take(texts ...string) bool {
+	n := 0
+	for _, t := range texts {
+		n += len(t)
+	}
+	if n > r.left {
+		r.left = 0 // what follows is left out too, so that the list has no holes
+		r.omitted++
+		return false
+	}
+	r.left -= n
+	return true
+}
+
 // snapshotTags lists the tags of a snapshot, and counts those that were not read in full.
-func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int, error) {
-	out, failed := make([]types.SnapshotTag, 0, len(s.Tags)), 0
+func snapshotTags(s *logixsnapshot.Snapshot) (_ []types.SnapshotTag, failed, omitted int, _ error) {
+	out, room := make([]types.SnapshotTag, 0, len(s.Tags)), newRoom()
 	// Beside itself, a snapshot differs only in what it could not read.
 	self, err := logixsnapshot.Compare(s, s)
 	if err != nil {
-		return nil, 0, snapshotErr("", err)
+		return nil, 0, 0, snapshotErr("", err)
 	}
 	for i := range s.Tags {
 		t := &s.Tags[i]
@@ -198,7 +248,10 @@ func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int, error) {
 			failed++
 		}
 		for _, d := range self.Tags[i].Differences {
-			if d.Code == logixsnapshot.DiffUnreadable || d.Code == logixsnapshot.DiffListed {
+			if d.Code != logixsnapshot.DiffUnreadable && d.Code != logixsnapshot.DiffListed {
+				continue
+			}
+			if room.take(d.Path, d.Before) {
 				x.Unreadable = append(x.Unreadable, types.SnapshotUnreadable{Name: d.Path, Reason: d.Before})
 			}
 		}
@@ -207,7 +260,7 @@ func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int, error) {
 		}
 		out = append(out, x)
 	}
-	return out, failed, nil
+	return out, failed, room.omitted, nil
 }
 
 func logixAccessName(a logix.ExternalAccess) string { return accessWord(a.String()) }
@@ -257,9 +310,13 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 	}
 	r.Outcome, r.Schema, r.Values = string(c.Outcome), c.Schema.String(), c.Values.String()
 	r.Identity, r.Project = c.Identity.String(), c.Project.String()
+	list, err := newLister(before, after)
+	if err != nil {
+		return nil, err
+	}
 	r.Types = make([]types.SnapshotTypeDiff, 0, len(c.Types))
 	for _, t := range c.Types {
-		r.Types = append(r.Types, types.SnapshotTypeDiff{Name: t.Name, Differences: differences(t.Differences)})
+		r.Types = append(r.Types, types.SnapshotTypeDiff{Name: t.Name, Differences: list.differences(t.Differences)})
 	}
 	r.Tags = make([]types.SnapshotTagDiff, 0, len(c.Tags))
 	r.Summary = map[string]int{}
@@ -269,21 +326,63 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 	for i := range c.Tags {
 		t := &c.Tags[i]
 		r.Summary[string(t.Outcome)]++
-		r.Tags = append(r.Tags, types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: differences(t.Differences)})
+		r.Tags = append(r.Tags, types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: list.differences(t.Differences)})
 	}
+	r.Omitted = list.omitted
 	return r, nil
 }
 
 var snapshotOutcomes = []logixsnapshot.Outcome{logixsnapshot.OutcomeEqual, logixsnapshot.OutcomeChanged, logixsnapshot.OutcomeIncompatible,
 	logixsnapshot.OutcomeMissing, logixsnapshot.OutcomeAdded, logixsnapshot.OutcomeUnreadable, logixsnapshot.OutcomeIndeterminate}
 
-func differences(ds []logixsnapshot.Difference) []types.SnapshotDifference {
+// lister lists the differences of a comparison.
+type lister struct {
+	*room
+	before, after map[string]bool // the names of what each side could not read
+}
+
+func newLister(before, after *logixsnapshot.Snapshot) (*lister, error) {
+	l := &lister{room: newRoom()}
+	for _, x := range []struct {
+		s  *logixsnapshot.Snapshot
+		to *map[string]bool
+	}{{before, &l.before}, {after, &l.after}} {
+		self, err := logixsnapshot.Compare(x.s, x.s)
+		if err != nil {
+			return nil, snapshotErr("", err)
+		}
+		*x.to = map[string]bool{}
+		for i := range self.Tags {
+			for _, d := range self.Tags[i].Differences {
+				if d.Code == logixsnapshot.DiffUnreadable {
+					(*x.to)[strings.ToLower(d.Path)] = true
+				}
+			}
+		}
+	}
+	return l, nil
+}
+
+func (l *lister) differences(ds []logixsnapshot.Difference) []types.SnapshotDifference {
 	out := make([]types.SnapshotDifference, 0, len(ds))
 	for _, d := range ds {
 		if d.Code == logixsnapshot.DiffAccess {
 			d.Before, d.After = accessWord(d.Before), accessWord(d.After)
 		}
-		out = append(out, types.SnapshotDifference{Code: d.Code, Name: d.Path, Before: d.Before, After: d.After})
+		if !l.take(d.Path, d.Before, d.After) {
+			continue
+		}
+		x := types.SnapshotDifference{Code: d.Code, Name: d.Path, Before: d.Before, After: d.After}
+		if d.Code == logixsnapshot.DiffUnreadable {
+			// A STRING can have the text of a reason: which of the two it is, is told.
+			if l.before[strings.ToLower(d.Path)] {
+				x.Unreadable = append(x.Unreadable, "before")
+			}
+			if l.after[strings.ToLower(d.Path)] {
+				x.Unreadable = append(x.Unreadable, "after")
+			}
+		}
+		out = append(out, x)
 	}
 	return out
 }

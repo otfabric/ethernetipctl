@@ -464,7 +464,7 @@ Usage: `ethernetipctl tag watch <host[:port]> <tag> [<tag>...] [flags]`
 | `--changes` |  | After the first round, only write the tags whose value or outcome is another than in the round before |
 | `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
 | `--count uint32` |  | Stop after this many rounds (0 = until interrupted) |
-| `--duration duration` |  | Stop after this long (0 = until interrupted) |
+| `--duration duration` |  | Begin no round after this long (0 = until interrupted); one that began is finished |
 | `--interval duration` |  | Time between the starts of two rounds, 100ms or more; a round that would begin late is left out and counted (default 1s) |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
 

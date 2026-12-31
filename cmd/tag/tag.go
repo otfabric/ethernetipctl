@@ -116,6 +116,9 @@ There is no "all tags": name the tags.
 another than in the round before; a round without any is not written. A record says when the
 controller reports that its tags changed (class 0xAC), such as after a download.
 
+--duration keeps further rounds from beginning; one that began is finished, or fails in
+--timeout. A controller that stops to answer is therefore an error, not the end of the time.
+
 A tag that is refused does not end the watch; the exit code is then 7. When an exchange as a
 whole fails, the watch ends with that error: it does not connect again. Nothing is written
 to the controller. JSON output is one object per line.

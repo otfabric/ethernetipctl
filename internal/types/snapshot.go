@@ -4,6 +4,7 @@ package types
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -86,9 +87,11 @@ type SnapshotTakeResult struct {
 	FileResult
 	Messaging
 	SnapshotInfo
-	// Failed counts the tags that were not read in full.
-	Failed int           `json:"failed"`
-	Tags   []SnapshotTag `json:"tags"`
+	// Failed counts the tags that were not read in full, Omitted the entries of their
+	// Unreadable that are left out because the report would be too large.
+	Failed  int           `json:"failed"`
+	Omitted int           `json:"omitted"`
+	Tags    []SnapshotTag `json:"tags"`
 }
 
 // FailedTags returns how many tags were not read in full.
@@ -98,8 +101,9 @@ func (r *SnapshotTakeResult) FailedTags() int { return r.Failed }
 type SnapshotInspectResult struct {
 	SnapshotFile
 	SnapshotInfo
-	Failed int           `json:"failed"`
-	Tags   []SnapshotTag `json:"tags"`
+	Failed  int           `json:"failed"`
+	Omitted int           `json:"omitted"`
+	Tags    []SnapshotTag `json:"tags"`
 }
 
 func infoLines(b *strings.Builder, i *SnapshotInfo) {
@@ -135,6 +139,12 @@ func tagLines(b *strings.Builder, tags []SnapshotTag) {
 	}
 }
 
+func omittedLine(b *strings.Builder, n int) {
+	if n > 0 {
+		_, _ = fmt.Fprintf(b, "  and %d more, left out: too many to list\n", n)
+	}
+}
+
 func tagRows(tags []SnapshotTag) [][]string {
 	rows := make([][]string, 0, len(tags))
 	for i := range tags {
@@ -152,6 +162,7 @@ func (r *SnapshotTakeResult) MarshalTextOutput() (string, error) {
 	_, _ = fmt.Fprintf(&b, "%d of %d tags read in full at %s\n", r.Count-r.Failed, r.Count, r.via())
 	infoLines(&b, &r.SnapshotInfo)
 	tagLines(&b, r.Tags)
+	omittedLine(&b, r.Omitted)
 	s, err := r.FileResult.MarshalTextOutput()
 	b.WriteString(s)
 	return b.String(), err
@@ -169,6 +180,7 @@ func (r *SnapshotInspectResult) MarshalTextOutput() (string, error) {
 	_, _ = fmt.Fprintf(&b, "%s: a snapshot, version %d, %d of %d tags read in full\n", r.File, r.Version, r.Count-r.Failed, r.Count)
 	infoLines(&b, &r.SnapshotInfo)
 	tagLines(&b, r.Tags)
+	omittedLine(&b, r.Omitted)
 	return b.String(), nil
 }
 
@@ -199,6 +211,9 @@ type SnapshotDifference struct {
 	Name   string `json:"name"`
 	Before string `json:"before"`
 	After  string `json:"after"`
+	// Unreadable, of code "unreadable" only, has "before", "after" or both: there the text is
+	// why the value was not read, and not the value.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 
 // SnapshotTypeDiff is a structure that both have and that differs.
@@ -229,7 +244,10 @@ type SnapshotCompareResult struct {
 	Identity string `json:"identity"`
 	Project  string `json:"project"`
 	// Summary counts the tags by outcome.
-	Summary map[string]int     `json:"summary"`
+	Summary map[string]int `json:"summary"`
+	// Omitted counts the differences that are left out because the report would be too
+	// large. The outcomes are those of all of them.
+	Omitted int                `json:"omitted"`
 	Types   []SnapshotTypeDiff `json:"types"`
 	Tags    []SnapshotTagDiff  `json:"tags"`
 }
@@ -243,7 +261,14 @@ func (d *SnapshotDifference) sides() (before, after string) {
 			}
 			return s
 		}
-		return quote(printable(d.Before)), quote(printable(d.After))
+		before, after = quote(printable(d.Before)), quote(printable(d.After))
+		if slices.Contains(d.Unreadable, "before") {
+			before = "not read (" + before + ")"
+		}
+		if slices.Contains(d.Unreadable, "after") {
+			after = "not read (" + after + ")"
+		}
+		return before, after
 	}
 	return dash(printable(d.Before)), dash(printable(d.After))
 }
@@ -269,6 +294,7 @@ func (r *SnapshotCompareResult) MarshalTextOutput() (string, error) {
 		_, _ = fmt.Fprintf(&b, "  %-24s %s\n", printable(r.Tags[i].Name), r.Tags[i].Outcome)
 		diffLines(&b, r.Tags[i].Differences)
 	}
+	omittedLine(&b, r.Omitted)
 	return b.String(), nil
 }
 

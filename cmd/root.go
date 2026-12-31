@@ -106,6 +106,9 @@ version and platform. --json, or --format json, prints it as one JSON object.`,
 func Execute() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The first signal ends a command in order. A second one ends the process, also when the
+	// command waits for something that no signal interrupts, such as a pipe.
+	context.AfterFunc(ctx, stop)
 	return Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }
 

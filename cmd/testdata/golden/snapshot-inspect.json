@@ -12,6 +12,7 @@
   "failed": 1,
   "file": "../testdata/snapshot.json",
   "finished": "2026-12-31T15:08:09.732030Z",
+  "omitted": 0,
   "project": null,
   "sha256": "39fb964806310f4b33fd6bbd7fe77f6f73358736e18f8eff01668df9146dae37",
   "started": "2026-12-31T15:08:09.730749Z",

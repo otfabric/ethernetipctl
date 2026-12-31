@@ -348,7 +348,7 @@ ethernetipctl tag decode 192.168.1.10 Motors[1] --route 1/0 --connected
 
 `tag read-many` and `tag write-many` give one outcome for each tag and exit `7` when one of them failed. They are not transactions: a refused tag does not hold back the others. A write is never sent twice; one without an answer is reported as `unknown`: read the tag and decide.
 
-`tag watch` reads the tags you name (at most 100) at an interval of 100 ms or more and writes a record per round, or with `--changes` only what changed. It polls: a value that changes and changes back between two rounds is not seen.
+`tag watch` reads the tags you name (at most 100) at an interval of 100 ms or more and writes a record per round, or with `--changes` only what changed. It polls: a value that changes and changes back between two rounds is not seen. It ends after `--count` rounds, when the next round would begin after `--duration`, or with Ctrl-C.
 
 Against the simulated adapter's tag database (`adapter --logix`):
 
@@ -491,7 +491,7 @@ Every command writes `--format json`: one indented document, or JSON Lines for t
 | 0 | Success |
 | 1 | Findings, after the report: `diagnose` with a failed or skipped check, `project compare` that is not compatible, `project validate` with an unresolved declaration, `snapshot compare` with a tag that is not equal |
 | 2 | Usage: unknown command or flag, missing argument, a change without `--yes` (`confirmation_required`) |
-| 3 | Invalid input (nothing sent), `eds validate` of a file with errors, a file that is no valid L5X or no snapshot |
+| 3 | Invalid input (nothing sent, or only reads for a snapshot above its limits), `eds validate` of a file with errors, a file that is no valid L5X or no snapshot |
 | 4 | Transport: connection refused or lost, cannot listen |
 | 5 | Timeout: no answer, or an I/O connection timed out |
 | 6 | Refused by the target (CIP status) or protocol error |

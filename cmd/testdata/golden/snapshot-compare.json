@@ -36,6 +36,7 @@
     "version": 1
   },
   "identity": "same",
+  "omitted": 0,
   "outcome": "different",
   "project": "unknown",
   "schema": "indeterminate",

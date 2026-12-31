@@ -183,7 +183,7 @@ type TagWatchConfig struct {
 	MessagingConfig
 	Interval time.Duration `desc:"Time between the starts of two rounds, 100ms or more; a round that would begin late is left out and counted" flag:"interval"`
 	Count    uint32        `desc:"Stop after this many rounds (0 = until interrupted)" flag:"count"`
-	Duration time.Duration `desc:"Stop after this long (0 = until interrupted)" flag:"duration"`
+	Duration time.Duration `desc:"Begin no round after this long (0 = until interrupted); one that began is finished" flag:"duration"`
 	Changes  bool          `desc:"After the first round, only write the tags whose value or outcome is another than in the round before" flag:"changes"`
 }
 

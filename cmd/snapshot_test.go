@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,7 +171,14 @@ func TestSnapshotOutputFile(t *testing.T) {
 	}
 	take("--output", "").want(t, 3)
 	take().want(t, 2)
+	// An output that cannot be is refused before the controller is asked, too.
+	n = f.metrics.connects.Load()
 	take("--output", filepath.Join(dir, "no", "dir.json")).want(t, 10)
+	take("--output", filepath.Join(out, "x.json")).want(t, 10)
+	take("--output", dir, "--force").want(t, 10)
+	if f.metrics.connects.Load() != n {
+		t.Error("connected before it refused the output")
+	}
 }
 
 func TestSnapshotProject(t *testing.T) {
@@ -236,7 +244,7 @@ func TestSnapshotInvalidFile(t *testing.T) {
 func TestTagWatch(t *testing.T) {
 	f := startFixture(t)
 	r := f.run(t, "tag", "watch", "ADDR", "Count", " Name ", "--interval", "100ms", "--count", "3", "--format", "json", "--route", "1/0").want(t, 0)
-	ls := r.errHas(t, "3 round(s), 0 read(s) without a value").lines(t)
+	ls := r.errHas(t, "3 round(s), 0 left out, 0 read(s) without a value").lines(t)
 	if len(ls) != 3 {
 		t.Fatalf("%d records", len(ls))
 	}
@@ -249,7 +257,16 @@ func TestTagWatch(t *testing.T) {
 	r = f.run(t, "tag", "watch", "ADDR", "Nope", "Count", "--interval", "100ms", "--count", "2").want(t, 7)
 	r.has(t, "round 2", "refused", "DINT     42")
 	f.run(t, "tag", "watch", "ADDR", "Count", "--interval", "100ms", "--count", "1", "--format", "table").want(t, 0).has(t, "STARTED_AT", "42")
-	f.run(t, "tag", "watch", "ADDR", "Count", "--interval", "1h", "--duration", "150ms").want(t, 0).has(t, "round 1")
+	// --duration keeps rounds from beginning: 4 of them begin in 400 ms, or fewer on a slow
+	// machine, and the watch does not go on.
+	began := time.Now()
+	r = f.run(t, "tag", "watch", "ADDR", "Count", "--interval", "100ms", "--duration", "400ms", "--format", "json").want(t, 0)
+	if ls, took := r.lines(t), time.Since(began); len(ls) == 0 || len(ls) > 4 || took > 10*time.Second {
+		t.Errorf("%d rounds in %v", len(ls), took)
+	}
+	if n := len(f.run(t, "tag", "watch", "ADDR", "Count", "--interval", "1h", "--duration", "150ms", "--format", "json").want(t, 0).lines(t)); n != 1 {
+		t.Errorf("%d rounds", n)
+	}
 
 	many := []string{"tag", "watch", "ADDR"}
 	for i := range 101 {
@@ -333,5 +350,152 @@ func TestTagWatchLostConnection(t *testing.T) {
 	}
 	if got := f.metrics.connects.Load() - n; got != 1 {
 		t.Errorf("%d connections", got)
+	}
+}
+
+// faulty is a simulated controller of testdata/line.L5X with the faults given.
+func faulty(t *testing.T, faults string) string {
+	t.Helper()
+	return startAdapter(t, "--project", lineL5X, "--allow-client", "127.0.0.1", "--scenario", scenarioFile(t, "faults: ["+faults+"]")).addr
+}
+
+// A controller that stops to answer is an error with --duration too, and never the end of
+// the time: a script would take it for a watch in which all was well.
+func TestTagWatchNoAnswer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		skip    string
+		records int
+	}{"never": {"0", 1}, "after three": {"3", 4}} {
+		t.Run(name, func(t *testing.T) {
+			addr := faulty(t, "{kind: lost-answer, tag: LineSpeed, reads: true, skip: "+tc.skip+"}")
+			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "350ms", "--format", "json", "--timeout", "700ms").want(t, 5).lines(t)
+			if len(ls) < 2 || len(ls) > tc.records+1 {
+				t.Fatalf("%d lines: %v", len(ls), ls)
+			}
+			if e, _ := ls[len(ls)-1]["error"].(map[string]any); e["kind"] != "timeout" {
+				t.Errorf("last line: %v", ls[len(ls)-1])
+			}
+			if e, _ := ls[len(ls)-2]["exchange_error"].(map[string]any); e["kind"] != "timeout" {
+				t.Errorf("last record: %v", ls[len(ls)-2])
+			}
+		})
+	}
+}
+
+// A round that takes longer than the interval leaves out others, which are counted, and
+// --duration does not cut it short.
+func TestTagWatchSlowController(t *testing.T) {
+	addr := faulty(t, "{kind: late-answer, tag: LineSpeed, reads: true, delay: 350ms}")
+	r := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--count", "2", "--format", "json").want(t, 0)
+	ls := r.lines(t)
+	if len(ls) != 2 || ls[0]["missed"] != 0.0 || ls[1]["missed"].(float64) < 3 {
+		t.Errorf("%v", ls)
+	}
+	if strings.Contains(r.stderr, " 0 left out") || !strings.Contains(r.stderr, "2 round(s), ") {
+		t.Errorf("%s", r.stderr)
+	}
+	ls = run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "200ms", "--format", "json").want(t, 0).lines(t)
+	if len(ls) != 1 || outcomes(t, ls[0]) != "read" {
+		t.Errorf("a round longer than --duration: %v", ls)
+	}
+}
+
+// --changes writes another reason for no value as a change, and the same one once.
+func TestTagWatchChangedReason(t *testing.T) {
+	addr := faulty(t, "{kind: refuse, tag: LineSpeed, reads: true, status: 0x02, times: 3}, {kind: refuse, tag: LineSpeed, reads: true, status: 0x10, times: 3}")
+	ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--count", "6", "--changes", "--format", "json").want(t, 7).lines(t)
+	if len(ls) != 2 || ls[0]["round"] != 1.0 || ls[1]["round"] != 4.0 {
+		t.Errorf("%v", ls)
+	}
+}
+
+// stuck is an output that takes a number of writes and then none until it is released.
+type stuck struct {
+	syncBuffer
+	takes   atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *stuck) Write(p []byte) (int, error) {
+	if s.takes.Add(-1) == -1 {
+		close(s.entered)
+	}
+	if s.takes.Load() < 0 {
+		<-s.release
+	}
+	return s.syncBuffer.Write(p)
+}
+
+// An output that nobody reads does not keep a watch from its end: neither a signal nor
+// --duration waits for it, and that a record is missing is told.
+func TestTagWatchStuckOutput(t *testing.T) {
+	f := startFixture(t)
+	for name, args := range map[string][]string{"signal": nil, "duration": {"--duration", "300ms"}} {
+		t.Run(name, func(t *testing.T) {
+			out := &stuck{entered: make(chan struct{}), release: make(chan struct{})}
+			out.takes.Store(1)
+			defer close(out.release)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var stderr syncBuffer
+			done := make(chan int, 1)
+			go func() {
+				done <- Run(ctx, append([]string{"tag", "watch", f.addr, "Count", "--interval", "100ms", "--format", "json"}, args...), out, &stderr)
+			}()
+			select {
+			case <-out.entered:
+			case <-time.After(20 * time.Second):
+				t.Fatal("no second record")
+			}
+			if args == nil {
+				cancel()
+			}
+			select {
+			case code := <-done:
+				if code != 10 || !strings.Contains(stderr.String(), "did not take a record") {
+					t.Errorf("exit %d: %s", code, stderr.String())
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("the watch waits for its output")
+			}
+		})
+	}
+}
+
+// Tags that are named twice, in any spelling, and names that no tag has are refused before
+// there is a connection.
+func TestSnapshotTakeNames(t *testing.T) {
+	for _, tags := range [][]string{{"Big", "BIG"}, {"A[1]", " a[01]"}, {strings.Repeat("A.", 600) + "B"}} {
+		r := run(t, append(append([]string{"snapshot", "take", closedPort(t)}, tags...), "--output", filepath.Join(t.TempDir(), "x.json"), "--format", "json")...)
+		if kind, code := r.want(t, 3).errorCode(t); kind != "invalid_input" || code != "invalid_input" || strings.Contains(r.stdout, "logixsnapshot") {
+			t.Errorf("%.40q: %s", tags, r.stdout)
+		}
+	}
+}
+
+// What a difference has in place of a value is told: a STRING can have the text of a reason.
+func TestSnapshotReasonOrValue(t *testing.T) {
+	f := startFixture(t)
+	s, err := logix.Strings("no-member")
+	must(t, err)
+	must(t, f.tags.Set("Name", s))
+	p := filepath.Join(t.TempDir(), "a.json")
+	f.run(t, "snapshot", "take", "ADDR", "Name", "--output", p).want(t, 0)
+	b, err := os.ReadFile(p)
+	must(t, err)
+	q := filepath.Join(t.TempDir(), "b.json")
+	must(t, os.WriteFile(q, []byte(strings.Replace(string(b), `"value": "no-member"`, `"value": {"$unreadable": "size"}`, 1)), 0o600))
+	d := object(t, run(t, "snapshot", "compare", p, q, "--format", "json").want(t, 1).json(t), "tags", "Name")["differences"].([]any)
+	x := d[0].(map[string]any)
+	if u, _ := x["unreadable"].([]any); len(d) != 1 || x["before"] != "no-member" || x["after"] != "size" || len(u) != 1 || u[0] != "after" {
+		t.Errorf("%v", d)
+	}
+	run(t, "snapshot", "compare", q, p).want(t, 1).has(t, "unreadable  Name: not read (size) -> no-member")
+	// The access is told in the words of the other fields.
+	must(t, os.WriteFile(q, []byte(strings.Replace(string(b), `"access": "read-write"`, `"access": "read-only"`, 1)), 0o600))
+	x = object(t, run(t, "snapshot", "compare", p, q, "--format", "json").want(t, 1).json(t), "tags", "Name")["differences"].([]any)[0].(map[string]any)
+	if _, has := x["unreadable"]; has || x["code"] != "access" || x["before"] != "read-write" || x["after"] != "read-only" {
+		t.Errorf("%v", x)
 	}
 }

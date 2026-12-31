@@ -46,10 +46,19 @@ type watcher struct {
 	lc     *logix.Client
 	told   bool // the controller tells changes of its tags
 	last   []string
+	start  time.Time
 	round  uint64
 	missed int // since the last record
+	left   int // rounds left out, of all
 	failed int // reads without a value, of all rounds
 }
+
+// errNotTaken ends a watch whose output does not take a record.
+var errNotTaken = errors.New("the output did not take a record")
+
+// writeGrace is how long a watch that is to end waits for its output to take a record, as
+// the adapter does for its events.
+const writeGrace = time.Second
 
 // TagWatch runs `tag watch`: it writes a record for each round until --count, --duration, a
 // signal or a failure of an exchange as a whole. It returns the exit code of a completed
@@ -63,11 +72,6 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 		return 0, err
 	}
 	defer s.Close()
-	if cfg.Duration > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, cfg.Duration)
-		defer cancel()
-	}
 	w := &watcher{cfg: cfg, write: write, lc: lc, told: true, last: make([]string, len(tags))}
 	reads := make([]logix.TagRead, len(tags))
 	for i, t := range tags {
@@ -78,10 +82,15 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 		_, _ = fmt.Fprintln(e.Stderr, "The controller does not tell whether its tags change: a download is not reported.")
 	}
 	if err == nil {
+		w.start = time.Now()
 		err = lc.Poll(ctx, cfg.Interval, reads, func(r logix.Round) error { return w.next(ctx, r) })
 	}
-	_, _ = fmt.Fprintf(e.Stderr, "%d round(s), %d read(s) without a value\n", w.round, w.failed)
+	_, _ = fmt.Fprintf(e.Stderr, "%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
 	switch {
+	case errors.Is(err, errNotTaken):
+		// No error object: it would go to the same output.
+		_, _ = fmt.Fprintf(e.Stderr, "error: %v within %v: what was written is not complete\n", err, writeGrace)
+		return errs.ExitInternal, nil
 	case errors.Is(err, errWatched) || ctx.Err() != nil && !isOutput(err):
 		if w.failed > 0 {
 			return errs.ExitPartial, nil
@@ -104,6 +113,7 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 	}
 	w.round++
 	w.missed += r.Missed
+	w.left += r.Missed
 	rec := &types.TagWatchRound{StartedAt: r.Time.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Round: w.round, Tags: []types.TagReadItem{}}
 	for i, x := range r.Results {
 		it, _ := readItem(x, r.Err)
@@ -129,17 +139,53 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 	}
 	if len(rec.Tags) > 0 || rec.ControllerChanged || end != nil {
 		rec.Missed, w.missed = w.missed, 0
-		if err := w.write(rec); err != nil {
-			return errs.Output(errs.CodeOutputWriteFailed, err)
+		if err := w.put(ctx, rec); err != nil {
+			return err
 		}
 	}
 	switch {
 	case end != nil:
 		return end
-	case w.cfg.Count > 0 && w.round >= uint64(w.cfg.Count):
+	case w.cfg.Count > 0 && w.round >= uint64(w.cfg.Count), w.cfg.Duration > 0 && w.nextRound() >= w.cfg.Duration:
 		return errWatched
 	}
 	return nil
+}
+
+// nextRound is when the next round begins, from the start of the watch: --duration keeps that
+// round from beginning, and never cuts one short. A controller that stops to answer is an
+// error then, and not the end of the time.
+func (w *watcher) nextRound() time.Duration {
+	return (time.Since(w.start)/w.cfg.Interval + 1) * w.cfg.Interval
+}
+
+// put writes a record. An output that nobody reads holds the watch, but not its end: when a
+// signal comes or --duration is over, the record has writeGrace left.
+func (w *watcher) put(ctx context.Context, rec *types.TagWatchRound) error {
+	done := make(chan error, 1)
+	go func() { done <- w.write(rec) }()
+	var over <-chan time.Time
+	if w.cfg.Duration > 0 {
+		t := time.NewTimer(max(0, w.cfg.Duration-time.Since(w.start)) + writeGrace)
+		defer t.Stop()
+		over = t.C
+	}
+	ended := ctx.Done()
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				return errs.Output(errs.CodeOutputWriteFailed, err)
+			}
+			return nil
+		case <-ended:
+			t := time.NewTimer(writeGrace)
+			defer t.Stop()
+			ended, over = nil, t.C
+		case <-over:
+			return errNotTaken
+		}
+	}
 }
 
 // changed asks whether the controller's tags changed since the last round. When it cannot

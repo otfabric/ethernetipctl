@@ -60,9 +60,9 @@ Used by `identify`, `status` and `discover`.
 | `project validate` | `file`, `sha256`, `fingerprint`, `complete`, `outcome` (`"resolved"`, `"unresolved"`), `accepted`, `unresolved`, `notes`, `problems`: `unresolved` (`false` for a note), `severity` (`"info"`, `"warning"`), `code`, `name`, `type` (the data type that is not described, for `type-not-described`; else omitted), `message`, `line`; `excluded`, `skipped` |
 | `project compare` | `outcome`, `accepted`, `required` and `actual` (`file`, `sha256`, `fingerprint`, `complete`), or `controller` (`target`, `route`, `connected`) in place of `actual`; `summary` (`compatible`, `incompatible`, `indeterminate`, `excluded`: declarations of each), `declarations`: `kind`, `name`, `outcome`, `reasons`, `needs`; `additional`: `kind`, `name`; `duration_ms` |
 | `generate go` with `--output` | `kind` (`"go"`), `output`, `bytes`, `sha256`, `package`, `project`, `project_sha256`, `fingerprint` (the constant `Fingerprint` in the code), `tags` (the `--tag` names, empty for all). Without `--output` the Go source goes to stdout, whatever `--format` says |
-| `snapshot take` | `kind` (`"snapshot"`), `output`, `bytes`, `sha256`, `target`, `route`, `connected`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed` (tags not read in full), `tags`. See [Snapshots](#snapshots). With `--output -` the snapshot itself goes to stdout, whatever `--format` says |
-| `snapshot inspect` | `file`, `sha256`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed`, `tags`. See [Snapshots](#snapshots) |
-| `snapshot compare` | `before` and `after` (`file` and `sha256`, or `target`, `route` and `connected` for a controller, and `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`), `outcome` (`"equal"`, `"different"`, `"indeterminate"`), `schema` (`"compatible"`, `"incompatible"`, `"indeterminate"`), `values` (`"equal"`, `"changed"`, `"indeterminate"`), `identity` and `project` (`"same"`, `"different"`, `"unknown"`; part of no outcome), `summary` (tags by outcome), `types` (structures that differ: `name`, `differences`), `tags`: `name`, `outcome` (`"equal"`, `"changed"`, `"incompatible"`, `"missing"`, `"added"`, `"unreadable"`, `"indeterminate"`), `schema`, `values`, `differences`: `code`, `name`, `before`, `after` |
+| `snapshot take` | `kind` (`"snapshot"`), `output`, `bytes`, `sha256`, `target`, `route`, `connected`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed` (tags not read in full), `omitted`, `tags`. See [Snapshots](#snapshots). With `--output -` the snapshot itself goes to stdout, whatever `--format` says |
+| `snapshot inspect` | `file`, `sha256`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed`, `omitted`, `tags`. See [Snapshots](#snapshots) |
+| `snapshot compare` | `before` and `after` (`file` and `sha256`, or `target`, `route` and `connected` for a controller, and `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`), `outcome` (`"equal"`, `"different"`, `"indeterminate"`), `schema` (`"compatible"`, `"incompatible"`, `"indeterminate"`), `values` (`"equal"`, `"changed"`, `"indeterminate"`), `identity` and `project` (`"same"`, `"different"`, `"unknown"`; part of no outcome), `summary` (tags by outcome), `omitted`, `types` (structures that differ: `name`, `differences`), `tags`: `name`, `outcome` (`"equal"`, `"changed"`, `"incompatible"`, `"missing"`, `"added"`, `"unreadable"`, `"indeterminate"`), `schema`, `values`, `differences`: `code`, `name`, `before`, `after`, and `unreadable` with that code |
 | `eds generate`, `eds codegen` with `--output` | `kind` (`"eds"`, `"go"`), `output`, `bytes`, `sha256`. Without `--output` the EDS text or Go source itself goes to stdout, whatever `--format` says |
 | `version` (`--json` or `--format json`) | `name`, `version` (no `v`; `"dev"` for a development build), `tag` (`""` without one), `commit` (`"unknown"` when not known), `built` (RFC 3339, or `"unknown"`), `libraries` (the OT Fabric libraries of the build: `name`, `version`), `go`, `platform` (`"linux/amd64"`), in that order |
 
@@ -106,7 +106,18 @@ These fields are about a snapshot. The file that `snapshot take` writes has a fo
 | `tags` | `name`, `type` (`""` when not known), `dims`, `access` (`"read-write"`, `"read-only"`, `"none"`, `"unknown"`), `state` (`"read"`, `"partial"`, `"unreadable"`, `"not-listed"`), `from` and `to` (the value is from between them), `unreadable`: `name`, `reason`; with `--project` also `project`: `outcome`, `codes` |
 | `code` of a difference | `listed`, `selected`, `type`, `dimensions`, `member`, `access`, `value`, `unreadable` |
 
-`before` and `after` of a difference are strings, in the form of the file: `"9223372036854775807"`, `"0.1"`, `"NaN:7FC00000"`.
+`before` and `after` of a difference are strings. What they have depends on `code`:
+
+| `code` | `before` and `after` |
+|---|---|
+| `value` | The two values, in the form of the file: `"9223372036854775807"`, `"0.1"`, `"NaN:7FC00000"` |
+| `unreadable` | For each side that the field `unreadable` of the difference names (`["before"]`, `["after"]` or both) the reason, such as `"size"` or `"refused 0x0F"`. For the other side its value, or `"read"` for an array or a structure. A STRING can have the text of a reason: look at `unreadable` |
+| `listed` | The state on each side, such as `"read"` and `"not-listed"`, or the reason `"no-member"` |
+| `selected` | The state on the side whose snapshot has the tag; `""` on the other |
+| `type`, `dimensions`, `member` | The types, the dimensions, or the type of the member; `""` where there is none |
+| `access` | As `access` of `tags` |
+
+`omitted` of all three commands is `0` for an ordinary report. The names and values that a report lists are bounded to 32 MiB together: a small file can have a very long name above very many values. `omitted` counts the differences, or entries of `unreadable`, that are left out then; the outcomes, `summary` and `failed` are those of everything.
 
 ## Streams
 

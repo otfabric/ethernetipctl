@@ -16,9 +16,17 @@ Snapshots of Rockwell Logix tags, and a watch of chosen tags. Both only read. Bu
 - **`snapshot take <host> <tag>... --output <file>`** saves the values of the tags you name, with their types, external access and times, in a file with a documented format. Every value keeps its bits. A tag that cannot be read has the reason in its place (exit 7); a change of the controller's tags during the reading leaves no file (exit 6). An existing file needs `--force`. `--project` notes the fingerprint of an L5X file and how each declaration compares.
 - **`snapshot compare <before> (<after> | --controller <host>)`** tells changed, incompatible, missing, added, unreadable and indeterminate tags apart, and answers for types and values each by itself. The exit code is 0 only when every tag is equal; with `--schema-only` it is for the types alone. The identity of the device and the fingerprint of the project are shown and decide nothing.
 - **`snapshot inspect <file>`** checks a snapshot and shows what is in it.
-- **`tag watch <host> <tag>...`** reads up to 100 tags at an interval and writes one record per round, or with `--changes` only what changed, until `--count`, `--duration` or an interrupt. It polls and does not connect again.
+- **`tag watch <host> <tag>...`** reads up to 100 tags at an interval and writes one record per round, or with `--changes` only what changed, until `--count`, `--duration` or an interrupt. It polls and does not connect again. A controller that stops to answer is exit 5, with `--duration` too.
 - **Guides**: [test a client without a controller, Go code from a project, compare a controller with a project](docs/guides/README.md). The interop suite runs their commands.
 - **Error codes** `invalid_snapshot`, `unsupported_snapshot` and `snapshot_limit_exceeded` (exit 3).
+
+### Changed
+
+- **A second Ctrl-C or SIGTERM ends any command at once**, also one that waits for a pipe. The first one ends it in order, as before.
+
+### Dependencies
+
+- **go-ethernetip v0.24.0 → v0.25.0**, for the package `logixsnapshot`.
 
 A snapshot is not of one instant, is no backup, and is never written back to a controller. See [LIMITATIONS.md](LIMITATIONS.md#snapshots-of-logix-tags).
 
