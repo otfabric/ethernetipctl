@@ -6,6 +6,7 @@ package e2e
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +60,43 @@ func TestTagWatchWithoutReader(t *testing.T) {
 				t.Errorf("exit %d: %s", code, stderr.String())
 			}
 		})
+	}
+}
+
+// A process that stood still across the end of --duration begins no round afterwards.
+func TestTagWatchHaltAcrossTheEnd(t *testing.T) {
+	_, addr := startAdapter(t, "--logix")
+	p := start(t, "tag", "watch", addr, "Count", "--interval", "500ms", "--duration", "2s", "--format", "json")
+	p.waitLine(t, `"round":1,`)
+	if err := p.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if err := p.cmd.Process.Signal(syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-p.done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the watch goes on")
+	}
+	if err := p.cmd.Wait(); err != nil {
+		t.Errorf("%v: %s", err, p.errOut())
+	}
+	var first time.Time
+	for i, l := range strings.Split(strings.TrimSpace(p.out()), "\n") {
+		var r struct {
+			StartedAt time.Time `json:"started_at"`
+		}
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = r.StartedAt
+		}
+		if d := r.StartedAt.Sub(first); d >= 2*time.Second {
+			t.Errorf("a round began %v after the first: %s", d, l)
+		}
 	}
 }
 
