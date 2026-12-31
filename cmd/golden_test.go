@@ -112,6 +112,7 @@ func TestGoldenJSON(t *testing.T) {
 	golden(t, "project-validate-unresolved", run(t, "project", "validate", lineL5X, "--accept", "type-not-described", "--format", "json").want(t, 1), "")
 	golden(t, "project-compare", run(t, "project", "compare", lineL5X, adapterL5X, "--format", "json").want(t, 1), "")
 	golden(t, "project-compare-controller", j("project", "compare", adapterL5X, "--controller", "ADDR", "--accept", "constant").want(t, 1), f.addr)
+	golden(t, "adapter-check", run(t, "adapter", "--project", lineL5X, "--scenario", "../testdata/scenario.yaml", "--check", "--allow-client", "127.0.0.1", "--allow-client", "192.168.1.0/24", "--format", "json").want(t, 1), "")
 	golden(t, "error-invalid-l5x", run(t, "project", "validate", "../testdata/garbage.eds", "--format", "json").want(t, 3), "")
 	golden(t, "error-refused", j("read", "ADDR", "@1/1/99").want(t, 6), f.addr)
 	golden(t, "error-confirmation", j("write", "ADDR", "@1/1/1", "--data", "00").want(t, 2), f.addr)

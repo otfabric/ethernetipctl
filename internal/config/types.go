@@ -226,7 +226,13 @@ type GenerateGoConfig struct {
 
 // AdapterConfig drives `adapter`.
 type AdapterConfig struct {
-	Config      string        `env:"ETHERNETIPCTL_ADAPTER_CONFIG" desc:"Adapter model file (YAML or JSON); without it the flags describe the adapter" flag:"config"`
+	Config         string   `env:"ETHERNETIPCTL_ADAPTER_CONFIG" desc:"Adapter model file (YAML or JSON); without it the flags describe the adapter" flag:"config"`
+	Project        string   `env:"ETHERNETIPCTL_ADAPTER_PROJECT" desc:"Logix project (L5X) to serve as a simulated controller, in place of a model; needs --allow-client or --allow-any-client" flag:"project"`
+	Scenario       string   `env:"ETHERNETIPCTL_ADAPTER_SCENARIO" desc:"With --project: file (YAML or JSON) with values to set at given times, and faults" flag:"scenario"`
+	Check          bool     `desc:"With --project: read and check everything, report what is served and what is left out, and do not listen" flag:"check"`
+	AllowClients   []string `desc:"With --project: IPv4 address or network (CIDR) of a client to let in, repeatable; all others are refused. A filter, not authentication" flag:"allow-client"`
+	AllowAnyClient bool     `desc:"With --project: let every client in" flag:"allow-any-client"`
+
 	Listen      string        `env:"ETHERNETIPCTL_LISTEN" desc:"TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port" flag:"listen"`
 	IOAddress   string        `env:"ETHERNETIPCTL_IO_ADDRESS" desc:"UDP address of implicit (I/O) messaging (default: port 2222 on the listen host)" flag:"io-address"`
 	ProductName string        `desc:"Product name of the identity" flag:"product-name"`

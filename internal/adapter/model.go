@@ -210,34 +210,43 @@ const MaxModelSize = 16 << 20
 
 // Load reads a model file: YAML, or JSON for a .json file.
 func Load(path string) (*Model, error) {
+	m := &Model{}
+	if err := decodeFile(path, m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// decodeFile reads a YAML file, or a JSON file by its .json extension, into v. A field
+// that v does not have is an error.
+func decodeFile(path string, v any) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
 	// A model is a few kilobytes; a larger file (or a device such as
 	// /dev/zero) is refused rather than read into memory.
 	data, err := io.ReadAll(io.LimitReader(f, MaxModelSize+1))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(data) > MaxModelSize {
-		return nil, fmt.Errorf("%s: model file larger than %d octets", path, MaxModelSize)
+		return fmt.Errorf("%s: model file larger than %d octets", path, MaxModelSize)
 	}
-	m := &Model{}
 	if strings.EqualFold(filepath.Ext(path), ".json") {
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
-		err = dec.Decode(m)
+		err = dec.Decode(v)
 	} else {
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)
-		err = dec.Decode(m)
+		err = dec.Decode(v)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", path, err)
 	}
-	return m, nil
+	return nil
 }
 
 // assemblyKinds maps the kinds of a model.

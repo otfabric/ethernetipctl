@@ -23,7 +23,10 @@ Usage: `ethernetipctl adapter [flags]`
 
 | Flag | Short | Meaning |
 |---|---|---|
+| `--allow-any-client` |  | With --project: let every client in |
+| `--allow-client strings` |  | With --project: IPv4 address or network (CIDR) of a client to let in, repeatable; all others are refused. A filter, not authentication |
 | `--assembly strings` |  | Assembly as instance:kind[:size], repeatable, kinds input, output, config, input-only, listen-only; without a size it holds no data, as the heartbeat points input-only and listen-only (replaces the default set) |
+| `--check` |  | With --project: read and check everything, report what is served and what is left out, and do not listen |
 | `--config string` |  | Adapter model file (YAML or JSON); without it the flags describe the adapter [env: ETHERNETIPCTL_ADAPTER_CONFIG] |
 | `--duration duration` |  | Stop after this long (0 = until interrupted) |
 | `--echo` |  | Copy the data written to each output assembly to the input assembly of the same size with the lowest instance |
@@ -32,8 +35,10 @@ Usage: `ethernetipctl adapter [flags]`
 | `--logix` |  | Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific) |
 | `--product-code uint16` |  | Product code of the identity |
 | `--product-name string` |  | Product name of the identity |
+| `--project string` |  | Logix project (L5X) to serve as a simulated controller, in place of a model; needs --allow-client or --allow-any-client [env: ETHERNETIPCTL_ADAPTER_PROJECT] |
 | `--requests` |  | Also log every explicit request as an event |
 | `--revision string` |  | Revision of the identity, major.minor |
+| `--scenario string` |  | With --project: file (YAML or JSON) with values to set at given times, and faults [env: ETHERNETIPCTL_ADAPTER_SCENARIO] |
 | `--serial uint32` |  | Serial number of the identity |
 | `--vendor-id uint16` |  | Vendor ID of the identity |
 

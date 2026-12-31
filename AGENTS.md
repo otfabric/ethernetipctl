@@ -38,6 +38,7 @@ This repository follows **otfabric/engineering policy 1.11**, profile **cli** (`
 |---|---|
 | anything | `make check` |
 | the command line, exit codes or `main` | `make e2e` (builds the binary and runs it) |
+| `adapter --project`, `generate go`, the image or `packaging/` | `make interop` (Docker); its tests are a required check and are not removed |
 | 32-bit relevant code (linux/arm/v7 is a release target) | `make cross` |
 | documented commands | `make examples` (regenerates docs/examples.md) |
 

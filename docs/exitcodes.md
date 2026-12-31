@@ -5,9 +5,9 @@
 | Code | Meaning |
 |------|---------|
 | 0 | Success (`ExitOK`) |
-| 1 | Findings (`ExitFindings`): the report was written and it is not clean: `diagnose` with a failed or skipped check, `project compare` whose outcome is not compatible (incompatible, indeterminate or excluded), `project validate` of a valid file that leaves a declaration open |
+| 1 | Findings (`ExitFindings`): the report was written and it is not clean: `diagnose` with a failed or skipped check, `project compare` whose outcome is not compatible (incompatible, indeterminate or excluded), `project validate` of a valid file that leaves a declaration open, `adapter --check` of a project of which something is left out |
 | 2 | Usage (`KindUsage`): unknown command or flag, a missing or extra argument, a value a flag cannot hold, a command that changes a device without `--yes` |
-| 3 | Invalid input (`KindInvalidInput`): a target, path, value, flag combination, environment variable, adapter model, EDS file or L5X file that does not make sense. Nothing was sent. Also `eds validate` of a file with errors (after the report) |
+| 3 | Invalid input (`KindInvalidInput`): a target, path, value, flag combination, environment variable, adapter model, scenario, EDS file or L5X file that does not make sense. Nothing was sent. Also `eds validate` of a file with errors (after the report) |
 | 4 | Transport (`KindTransport`): the TCP connection cannot be made (refused, unreachable), is lost, or the adapter or the I/O endpoint cannot listen |
 | 5 | Timeout (`KindTimeout`): the target did not answer RegisterSession or a request in `--timeout`, or an I/O connection's input stopped arriving |
 | 6 | Refused or protocol error (`KindRefused`, `KindProtocol`): the target answered with a CIP general status other than success (the JSON error carries `cip_status` and `extended_status`), refused a Forward_Open, or violated the protocol |
@@ -36,6 +36,8 @@
 **Findings exit:** `1` always comes after a report. `diagnose`: a check failed or was skipped. A device that refuses to talk at all still gets a report (the failed `tcp-connect` or `register-session` check and the skipped rest), so `diagnose` never exits `4` or `5`.
 
 `project compare` exits `0` only when the comparison is **compatible**. Incompatible, indeterminate (something that counts cannot be verified) and excluded (nothing was compared) all exit `1`; `outcome` in the report tells them apart. `project validate` tells three things apart: a file that is **not valid** is an error (exit `3`, no report), a valid one that leaves a declaration **unresolved** exits `1`, and what is **excluded** on purpose is listed and changes nothing. In both, `--accept <code>` or `--accept <code>=<name>` leaves what the caller answers for out of the exit code, for every declaration or for all of that name, whatever their kind; the report keeps it, and a certain difference is never left out.
+
+`adapter --check` exits `0` when the simulated controller has everything that the project reader took, and `1` when a tag or a type is left out; safety parts, which are never served, are listed with the code `safety`, counted by themselves, and do not change the exit code. A project, a scenario or a client that is not valid is an error (exit `3`), with `--check` and without it, before anything listens.
 
 **Partial result:** `tag read-many` and `tag write-many` write one outcome for each tag and exit `7` when one of them failed, also when all of them did. In JSON, `failed` counts them, and each has its `outcome` and `error`. When the exchange ended before the last tag (a timeout, a lost connection), `exchange_error` says why. They exit with that error's own code (`4`, `5`, `6`), without a result, only when it left nothing to report: no tag was answered (`read-many`), or nothing was sent (`write-many`). A write whose outcome is `unknown` may or may not have been carried out; it is not sent again.
 

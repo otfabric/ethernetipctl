@@ -1,0 +1,5 @@
+# Values of a structure, set before the simulated controller listens.
+steps:
+  - at: 0s
+    set:
+      - {tag: Pump1.Speed, type: DINT, value: "1450"}

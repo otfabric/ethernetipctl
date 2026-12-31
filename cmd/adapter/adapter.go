@@ -38,6 +38,13 @@ listen-only), --echo (output data copied to the input assembly of the same size)
 --logix (an emulated Rockwell Logix tag database with demo tags, for the "tag" commands).
 Flags given with --config override the model's identity.
 
+--project serves a Rockwell Logix project (L5X) as a simulated controller, in place of a
+model: its tags, data types, access and values. No logic runs, and what cannot be simulated is
+left out; --check lists it and does not listen. --scenario is a file with values to set at
+given times, and with faults: requests that are refused, late or lose their answer. With
+--project only the clients that --allow-client names are let in, unless --allow-any-client is
+given.
+
 Every event (listening, connected, disconnected, connection-opened, connection-closed,
 assembly-write, tag-write, reset, with --requests every request, stopping) is written to
 stdout as it happens: a line of text, a JSON object per line, or a table row. Up to 1024
@@ -47,7 +54,7 @@ events beyond those are left out, and a "dropped" event counts them. With --debu
 an "abandoned" event the server goroutines still writing it after 5 s.
 It runs until interrupted (Ctrl-C) or for --duration. It listens on 127.0.0.1 (loopback)
 by default: to serve a scanner or a PLC on the network, give --listen an interface
-address, or 0.0.0.0 for every interface. It accepts every client. "connections" against the adapter shows its connection counters.`,
+address, or 0.0.0.0 for every interface. Without --project it accepts every client. "connections" against the adapter shows its connection counters.`,
 		Example: `
   # The default adapter on 127.0.0.1:44818, I/O on UDP 2222, outputs echoed to inputs
   ethernetipctl adapter --echo
@@ -60,12 +67,25 @@ address, or 0.0.0.0 for every interface. It accepts every client. "connections" 
 
   # From a model
   ethernetipctl adapter --config adapter.yaml --duration 60s
+
+  # A Logix project as a simulated controller: what is served, then serve it to this computer
+  ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --check
+  ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --scenario scenario.yaml
 `,
 		Args: cobra.NoArgs,
 	}
 	cfg := config.AdapterConfig{}
-	runner.RegisterCommandCfg(cmd, &cfg, func(c *cobra.Command) { _ = c.MarkFlagFilename("config", "yaml", "yml", "json") })
+	runner.RegisterCommandCfg(cmd, &cfg, func(c *cobra.Command) {
+		_ = c.MarkFlagFilename("config", "yaml", "yml", "json")
+		_ = c.MarkFlagFilename("scenario", "yaml", "yml", "json")
+		_ = c.MarkFlagFilename("project", "L5X", "l5x")
+	})
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		if cfg.Check {
+			return device.Formatted(cmd, g, func() error { _, err := adapter.ListenAddress(cfg.Listen, g.Port); return err },
+				func(context.Context) (any, error) { return adapter.Check(&cfg) }, runner.WithSuccessExit(adapter.CheckExit))
+		}
+		var prepared *adapter.Prepared // read once: a file may be a pipe
 		return runner.RunStream(cmd, g.OutputFormat,
 			func() error {
 				if err := device.CheckGlobal(g); err != nil {
@@ -74,7 +94,8 @@ address, or 0.0.0.0 for every interface. It accepts every client. "connections" 
 				if _, err := adapter.ListenAddress(cfg.Listen, g.Port); err != nil {
 					return err
 				}
-				_, err := adapter.Resolve(&cfg)
+				var err error
+				prepared, err = adapter.Prepare(&cfg)
 				return err
 			},
 			func(ctx context.Context, out *format.StreamWriter) (int, error) {
@@ -91,7 +112,7 @@ address, or 0.0.0.0 for every interface. It accepts every client. "connections" 
 					}
 				}
 				env := eip.Env{Global: g, Stderr: cmd.ErrOrStderr()}
-				if err := adapter.Run(ctx, &cfg, g, env.Logger(), log); err != nil {
+				if err := prepared.Run(ctx, g, env.Logger(), log); err != nil {
 					return 0, err
 				}
 				mu.Lock()

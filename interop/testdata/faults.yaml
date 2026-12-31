@@ -1,0 +1,3 @@
+# The first write of LineSpeed is done and gets no answer.
+faults:
+  - {kind: lost-answer, tag: LineSpeed, writes: true, times: 1}

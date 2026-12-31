@@ -114,7 +114,7 @@ func TestModelBounds(t *testing.T) {
 			if err == nil && !c.ok {
 				// What the old bounds let through is built, as the adapter would.
 				e := newEmitter(func(types.AdapterEvent) {})
-				srv, berr := build(m, &config.AdapterConfig{IOAddress: "127.0.0.1:0"}, ethernetip.NopLogger(), e)
+				srv, berr := build(&Prepared{cfg: &config.AdapterConfig{IOAddress: "127.0.0.1:0"}, model: m}, ethernetip.NopLogger(), e)
 				if berr == nil {
 					_ = srv.Close()
 				}

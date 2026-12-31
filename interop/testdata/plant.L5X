@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Written by hand for the interop suite of ethernetipctl: testdata/line.L5X with values. Studio 5000 Logix Designer did not export this file. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="Line1" TargetType="Controller" ContainsContext="false">
+<Controller Use="Target" Name="Line1" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+<DataTypes>
+<DataType Name="Limits" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Low" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="High" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+<DataType Name="Pump" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Speed" DataType="DINT" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="ZZZZZZZZZZPump1" DataType="SINT" Dimension="0" Hidden="true" ExternalAccess="Read/Write"/>
+<Member Name="Running" DataType="BIT" Dimension="0" Hidden="false" Target="ZZZZZZZZZZPump1" BitNumber="0" ExternalAccess="Read/Write"/>
+<Member Name="Faulted" DataType="BIT" Dimension="0" Hidden="false" Target="ZZZZZZZZZZPump1" BitNumber="1" ExternalAccess="Read Only"/>
+<Member Name="Limit" DataType="Limits" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Modules>
+<Module Name="Local"/>
+</Modules>
+<Tags>
+<Tag Name="LineSpeed" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="600"/></Data>
+</Tag>
+<Tag Name="MaxSpeed" TagType="Base" DataType="DINT" Constant="true" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="1500"/></Data>
+</Tag>
+<Tag Name="Produced" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read Only">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="12345"/></Data>
+</Tag>
+<Tag Name="Secret" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="None">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="4711"/></Data>
+</Tag>
+<Tag Name="Range" TagType="Base" DataType="Limits" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Pump1" TagType="Base" DataType="Pump" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="PumpSpeed" TagType="Alias" AliasFor="Pump1.Speed" ExternalAccess="Read/Write"/>
+<Tag Name="PumpFaulted" TagType="Alias" AliasFor="Pump1.Faulted" ExternalAccess="Read/Write"/>
+<Tag Name="Input" TagType="Alias" AliasFor="Local:1:I.Data.0" ExternalAccess="Read/Write"/>
+<Tag Name="Delay" TagType="Base" DataType="TIMER" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Stop" TagType="Base" DataType="BOOL" Class="Safety" Constant="false" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs>
+<Program Name="Main">
+<Tags>
+<Tag Name="LineSpeed" TagType="Base" DataType="INT" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="INT" Radix="Decimal" Value="-7"/></Data>
+</Tag>
+<Tag Name="Request" TagType="Base" DataType="DINT" Usage="Input" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="0"/></Data>
+</Tag>
+<Tag Name="Step" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="3"/></Data>
+</Tag>
+</Tags>
+</Program>
+<Program Name="Guard" Class="Safety">
+<Tags>
+<Tag Name="Ready" TagType="Base" DataType="BOOL" Class="Safety" Constant="false" ExternalAccess="Read/Write"/>
+</Tags>
+</Program>
+</Programs>
+</Controller>
+</RSLogix5000Content>

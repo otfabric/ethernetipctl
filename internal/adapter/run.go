@@ -24,8 +24,8 @@ import (
 // Resolve returns the model `adapter` serves: the model file of --config, or the defaults,
 // with the identity flags, --assembly, --echo and --logix applied.
 func Resolve(cfg *config.AdapterConfig) (*Model, error) {
-	if cfg.Duration < 0 {
-		return nil, errs.InvalidInput(errs.CodeInvalidValue, fmt.Sprintf("invalid --duration %v: 0 (until interrupted) or more", cfg.Duration), nil)
+	if err := checkDuration(cfg); err != nil {
+		return nil, err
 	}
 	m := &Model{Identity: DefaultIdentity}
 	if cfg.Config != "" {
@@ -72,6 +72,13 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 		return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid adapter model: %v", err), err)
 	}
 	return m, nil
+}
+
+func checkDuration(cfg *config.AdapterConfig) error {
+	if cfg.Duration < 0 {
+		return errs.InvalidInput(errs.CodeInvalidValue, fmt.Sprintf("invalid --duration %v: 0 (until interrupted) or more", cfg.Duration), nil)
+	}
+	return nil
 }
 
 // DefaultListenHost is the host the adapter listens on without --listen: loopback only.
@@ -276,11 +283,46 @@ func (m *metrics) OnConnectionClosed(remote net.Addr, info ethernetip.Connection
 	m.e.emit(ev)
 }
 
-// build builds the server of a model.
-func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emitter) (*server.Server, error) {
-	id, err := m.Identity.identity()
+// Prepared is an adapter whose files were read and checked, and that does not listen yet.
+type Prepared struct {
+	cfg   *config.AdapterConfig
+	model *Model
+	sim   *simulation // with --project; model is then empty
+}
+
+// Prepare reads and checks what `adapter` serves: a project with its scenario, or a model.
+func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
+	if err := checkProjectFlags(cfg); err != nil {
+		return nil, err
+	}
+	if cfg.Project == "" {
+		m, err := Resolve(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return &Prepared{cfg: cfg, model: m}, nil
+	}
+	if err := checkDuration(cfg); err != nil {
+		return nil, err
+	}
+	s, err := loadSimulation(cfg)
 	if err != nil {
-		return nil, errs.InvalidInput(errs.CodeInvalidConfig, err.Error(), err)
+		return nil, err
+	}
+	return &Prepared{cfg: cfg, model: &Model{}, sim: s}, nil
+}
+
+// build builds the server of a prepared adapter.
+func build(p *Prepared, logger ethernetip.Logger, e *emitter) (*server.Server, error) {
+	m, cfg := p.model, p.cfg
+	var id cip.Identity
+	if p.sim != nil {
+		id = p.sim.controller.Identity()
+	} else {
+		var err error
+		if id, err = m.Identity.identity(); err != nil {
+			return nil, errs.InvalidInput(errs.CodeInvalidConfig, err.Error(), err)
+		}
 	}
 	opts := []server.Option{
 		server.WithIdentity(id),
@@ -295,9 +337,18 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 	if cfg.IOAddress != "" {
 		opts = append(opts, server.WithIOAddress(cfg.IOAddress))
 	}
+	if p.sim != nil && p.sim.clients != nil {
+		opts = append(opts, server.WithAuthorizer(p.sim.authorizer(e)))
+	}
 	srv, err := server.New(opts...)
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid adapter: %v", err), err)
+	}
+	if p.sim != nil {
+		if err := p.sim.attach(srv, e); err != nil {
+			return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid scenario: %v", err), err)
+		}
+		return srv, nil
 	}
 	asm := map[uint32]*server.Assembly{}
 	for _, a := range m.Assemblies {
@@ -335,6 +386,15 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 	return srv, nil
 }
 
+// Run prepares the adapter of cfg and serves it (Prepared.Run).
+func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, logger ethernetip.Logger, log func(types.AdapterEvent)) error {
+	p, err := Prepare(cfg)
+	if err != nil {
+		return err
+	}
+	return p.Run(ctx, global, logger, log)
+}
+
 // Run serves the adapter until ctx ends or --duration elapses. log receives every event
 // from one goroutine of its own, through a queue of 1024 events: while log does not keep
 // up the server goes on serving, events beyond the queue are dropped, and a "dropped"
@@ -342,18 +402,15 @@ func build(m *Model, cfg *config.AdapterConfig, logger ethernetip.Logger, e *emi
 // goroutine of its own, at most 256 waiting), a "log-dropped" event after "stopping"
 // counts them. At the end Run waits at most a second for log to take the events still
 // queued; log may be called after Run returned when it took longer.
-func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, logger ethernetip.Logger, log func(types.AdapterEvent)) error {
-	m, err := Resolve(cfg)
-	if err != nil {
-		return err
-	}
+func (p *Prepared) Run(ctx context.Context, global *config.Global, logger ethernetip.Logger, log func(types.AdapterEvent)) error {
+	cfg := p.cfg
 	addr, err := ListenAddress(cfg.Listen, global.Port)
 	if err != nil {
 		return err
 	}
 	e := newEmitter(log)
 	defer e.close(drainTimeout)
-	srv, err := build(m, cfg, logger, e)
+	srv, err := build(p, logger, e)
 	if err != nil {
 		return err
 	}
@@ -366,9 +423,18 @@ func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, 
 	} else {
 		detail += " (ListIdentity over UDP unavailable)"
 	}
+	if p.sim != nil {
+		e.emit(p.sim.describe())
+	}
 	e.emit(types.AdapterEvent{Event: "listening", Address: srv.Addr().String(), Detail: detail})
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve() }()
+	if p.sim != nil && p.sim.player != nil {
+		pctx, end := context.WithCancel(ctx)
+		played := make(chan struct{})
+		go func() { defer close(played); p.sim.play(pctx, e) }()
+		defer func() { end(); <-played }()
+	}
 	var stop <-chan time.Time
 	if cfg.Duration > 0 {
 		t := time.NewTimer(cfg.Duration)
@@ -389,6 +455,11 @@ func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, 
 	}
 	if n := srv.DroppedLogEntries(); n > 0 && logger != ethernetip.NopLogger() {
 		e.emit(logDroppedEvent(n))
+	}
+	if p.sim != nil {
+		for _, ev := range p.sim.faultEvents() {
+			e.emit(ev)
+		}
 	}
 	if err := <-done; err != nil && !errors.Is(err, ethernetip.ErrClosed) {
 		return errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("the server stopped: %v", err), err)

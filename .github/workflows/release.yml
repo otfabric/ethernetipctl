@@ -29,3 +29,73 @@ jobs:
       ldflags: "-s -w -X main.version=${VERSION} -X main.tag=${TAG} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}"
       run-tests: true
     secrets: inherit
+
+  # The container image of the release, from its tag: ghcr.io/otfabric/ethernetipctl:<version>
+  # for linux/amd64 and linux/arm64. One runner builds both: the Dockerfile cross-compiles
+  # and its last stage only copies. interop.yml ran the image of the pull request on both.
+  # A published tag is never replaced: bump=none builds no image.
+  image:
+    name: Container image
+    needs: release-ethernetipctl-binary
+    if: inputs.bump != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/otfabric/ethernetipctl
+      VERSION: ${{ needs.release-ethernetipctl-binary.outputs.version }}
+      TAG: ${{ needs.release-ethernetipctl-binary.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-ethernetipctl-binary.outputs.tag }}
+      - name: Commit and its date
+        id: source
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The tag is not published yet
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:$VERSION exists; a published tag is never replaced"
+            exit 1
+          fi
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packaging/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            TAG=${{ env.TAG }}
+            COMMIT=${{ steps.source.outputs.commit }}
+            BUILD_DATE=${{ steps.source.outputs.date }}
+          provenance: false
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
+      - name: Run it
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker run --rm "$IMAGE@$DIGEST" version | tee version.txt
+          grep -qF "ethernetipctl $VERSION " version.txt
+          echo "Image: \`$IMAGE:$VERSION\` \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

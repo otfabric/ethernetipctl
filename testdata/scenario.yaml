@@ -1,0 +1,16 @@
+# ethernetipctl adapter --project line.L5X --scenario scenario.yaml: what the simulated
+# controller does by itself, in place of its logic, and what goes wrong.
+repeat: 1m
+steps:
+  - at: 0s
+    set:
+      - {tag: LineSpeed, type: DINT, value: "600"}
+      - {tag: Pump1.Speed, type: DINT, value: "1450"}
+  - at: 30s
+    set:
+      - {tag: LineSpeed, type: DINT, value: "0"}
+faults:
+  # The second write of LineSpeed is done, and its answer is lost.
+  - {kind: lost-answer, tag: LineSpeed, writes: true, skip: 1, times: 1}
+  # Produced is slow to read.
+  - {kind: late-answer, tag: Produced, reads: true, delay: 250ms}

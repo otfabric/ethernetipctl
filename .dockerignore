@@ -1,0 +1,11 @@
+# The image is built from the sources; only what the build needs goes in.
+*
+!go.mod
+!go.sum
+!main.go
+!cmd
+!internal
+!LICENSE
+**/*_test.go
+**/testdata
+**/.DS_Store

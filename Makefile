@@ -1,4 +1,4 @@
-.PHONY: help all run test coverage cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e coverage-pkg-check fuzz docs-check
+.PHONY: help all run test coverage cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e coverage-pkg-check fuzz docs-check image interop
 
 help: ## This help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -181,6 +181,20 @@ e2e: ## Build the binary and run the e2e suite against it
 	@mkdir -p bin
 	@go build $(LDFLAGS) -o bin/ethernetipctl $(APP_SRC)
 	@ETHERNETIPCTL_E2E_BIN=$(CURDIR)/bin/ethernetipctl ETHERNETIPCTL_E2E_VERSION=$(VERSION) go test -count=1 -tags=e2e ./e2e/...
+
+# The container image, for the architecture of the Docker host.
+IMAGE ?= ethernetipctl:dev
+
+image: ## Build the container image (IMAGE, default ethernetipctl:dev)
+	@docker build -f packaging/Dockerfile -t $(IMAGE) \
+		--build-arg VERSION=$(or $(VERSION),dev) --build-arg COMMIT=$(COMMIT) .
+
+# interop/ (//go:build interop) builds the image itself; ETHERNETIPCTL_INTEROP_IMAGE names
+# another one. A container starts per client and test, INTEROP_PARALLEL tests at a time.
+INTEROP_PARALLEL ?= 4
+
+interop: ## Run the image as a simulated controller against independent clients (Docker)
+	@go test -count=1 -tags=interop -parallel $(INTEROP_PARALLEL) -timeout 20m ./interop/...
 
 install: build ## Install the built binary to /usr/local/bin
 	@echo "Installing $(APP_NAME) to /usr/local/bin"
