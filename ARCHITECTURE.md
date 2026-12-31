@@ -13,16 +13,15 @@ ethernetipctl is a command line over [go-ethernetip](https://github.com/otfabric
 
 ## Concurrency
 
-The tool starts at most three goroutines of its own in the adapter, and one at a time in `tag watch`; the rest belong to go-ethernetip, which the tool closes once per object.
+The tool starts at most three goroutines of its own in the adapter, and one at a time in `tag watch`, and in `io` one that waits for the end beside one that writes; the rest belong to go-ethernetip, which the tool closes once per object.
 
 - **The adapter's emitter** (`internal/adapter/run.go`) writes events to stdout. The server's callbacks never wait for it: `emit` queues up to 1024 events and counts the rest. At the end it gets 1 s to drain, then is left to finish with the output.
 - **The adapter's `Serve`** runs on a goroutine that `Run` joins after `Server.Close`. Close waits at most 5 s for goroutines in the tool's code; the count of those it stopped waiting for is reported as the `abandoned` event.
 - **The scenario** of `adapter --project` is played on a goroutine that `Run` ends and joins before the events are drained.
-- **`io`** receives inputs on the scanner's delivery goroutine. The sampler copies each input (the data is the scanner's, valid only during the call) into a bounded queue that the command's goroutine writes out.
+- **`io`** receives inputs on the scanner's delivery goroutine. The sampler copies each input (the data is the scanner's, valid only during the call) into a bounded queue. A goroutine that is joined before the command returns waits for the end of the connection, which ends the writing too.
+- **`io` and `tag watch` write each record on a goroutine** that the command waits for (`internal/eip/stream.go`). Only when the command is to end does it stop waiting, after 1 s, for an output that nobody reads; that goroutine is then left with the output. `io` closes its connection before it says so.
 
-- **`tag watch`** writes each record on a goroutine that it waits for. Only when the watch is to end does it stop waiting, after 1 s, for an output that nobody reads.
-
-The first SIGINT or SIGTERM ends the context of the command; a second one ends the process.
+The first SIGINT or SIGTERM ends the context of the command; a second one ends the process. SIGPIPE is ignored: a reader that went away is a write that fails, so that the connections are closed before the process ends (exit 10).
 
 Every test package that starts goroutines checks that none outlives its tests (`internal/leakcheck`).
 

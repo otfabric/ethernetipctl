@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,8 @@ import (
 	"github.com/otfabric/go-ethernetip/logix"
 	"github.com/otfabric/go-ethernetip/server"
 	"gopkg.in/yaml.v3"
+
+	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
 // Model describes a simulated adapter.
@@ -237,14 +240,27 @@ func decodeFile(path string, v any) error {
 	if strings.EqualFold(filepath.Ext(path), ".json") {
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.DisallowUnknownFields()
-		err = dec.Decode(v)
+		err = onlyDocument(v, dec.Decode)
 	} else {
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)
-		err = dec.Decode(v)
+		err = onlyDocument(v, dec.Decode)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// onlyDocument decodes the one document of a file into v. A second one would be left out
+// without a word, and the adapter would serve half of what the file says.
+func onlyDocument(v any, decode func(any) error) error {
+	if err := decode(v); err != nil {
+		return err
+	}
+	var more any
+	if err := decode(&more); !errors.Is(err, io.EOF) {
+		return errors.New("something follows the first document: a file holds one")
 	}
 	return nil
 }
@@ -264,13 +280,13 @@ func ParseAssembly(s string) (Assembly, error) {
 	if len(parts) < 2 || len(parts) > 3 {
 		return Assembly{}, fmt.Errorf("invalid --assembly %q: instance:kind[:size]", s)
 	}
-	in, err := strconv.ParseUint(parts[0], 0, 32)
+	in, err := number.Uint(parts[0], 32)
 	if err != nil {
 		return Assembly{}, fmt.Errorf("invalid --assembly %q: instance %q", s, parts[0])
 	}
 	a := Assembly{Instance: uint32(in), Kind: strings.ToLower(parts[1])}
 	if len(parts) == 3 {
-		n, err := strconv.ParseUint(parts[2], 0, 16)
+		n, err := number.Uint(parts[2], 16)
 		if err != nil {
 			return Assembly{}, fmt.Errorf("invalid --assembly %q: size %q", s, parts[2])
 		}
@@ -551,14 +567,14 @@ func addTag(ts *logix.TagServer, t Tag) error {
 		for p := range strings.SplitSeq(t.Value, ",") {
 			p = strings.TrimSpace(p)
 			if signed {
-				n, perr := strconv.ParseInt(p, 0, 64)
+				n, perr := number.Int(p, 64)
 				if perr != nil {
 					return fmt.Errorf("value %q", p)
 				}
 				is = append(is, n)
 				continue
 			}
-			n, perr := strconv.ParseUint(p, 0, 64)
+			n, perr := number.Uint(p, 64)
 			if perr != nil {
 				return fmt.Errorf("value %q", p)
 			}

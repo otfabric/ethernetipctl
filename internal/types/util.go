@@ -12,7 +12,7 @@ import (
 
 func sortStrings(s []string) { sort.Strings(s) }
 
-// printable returns a string a device sent for text and table output: every rune that
+// printable returns a string of a device or of a file for text and table output: every rune that
 // strconv.Quote escapes (control characters, DEL, C1, U+2028 and U+2029, other runes that
 // do not print) and every octet that is not UTF-8 is written as its Go escape ("\x1b",
 // "\r", "\u2028", "\xff"); everything else is kept as it is. JSON escapes these itself.

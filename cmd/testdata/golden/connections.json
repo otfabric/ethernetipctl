@@ -1,5 +1,6 @@
 {
   "active_connections": 0,
+  "connected": false,
   "counters": [
     {
       "attribute": 1,

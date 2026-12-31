@@ -83,8 +83,12 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 }
 
 func outputWriteErr(f format.OutputFormat, err error) error {
-	if f == format.FormatTable {
+	switch f {
+	case format.FormatTable:
 		return errs.Output(errs.CodeTableRenderFailed, err)
+	case format.FormatJSON:
+		return errs.Output(errs.CodeJSONEncodeFailed, err)
+	default:
+		return errs.Output(errs.CodeOutputWriteFailed, err)
 	}
-	return errs.Output(errs.CodeJSONEncodeFailed, err)
 }

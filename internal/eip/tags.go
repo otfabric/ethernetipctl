@@ -32,7 +32,7 @@ func CheckTagReadMany(tags []string) error {
 			return err
 		}
 		if tp.Bit >= 0 {
-			return invalid(errs.CodeInvalidPath, "%q names a bit: read the tag, or the bit with tag read", tag)
+			return bitErr(tag)
 		}
 	}
 	return nil
@@ -111,7 +111,7 @@ func CheckTagWriteMany(args []string, yes bool) ([]logix.TagWrite, []types.TagWr
 		}
 		// Confirmed below, so that a missing --yes does not hide a mistake in
 		// a later argument.
-		tp, v, vals, err := CheckTagWrite(tag, config.TagWriteConfig{Type: typ, Value: value, Yes: true})
+		tp, v, vals, err := CheckTagWrite(tag, config.TagWriteConfig{Type: typ, Value: value, ValueGiven: true, Yes: true})
 		if err != nil {
 			return nil, nil, err
 		}

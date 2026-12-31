@@ -245,7 +245,7 @@ func (c Counter) text() string {
 // ConnectionsResult is the result of `connections`: what a device says about its CIP
 // connections.
 type ConnectionsResult struct {
-	Target string `json:"target"`
+	Messaging
 	// MaxConnections and ActiveConnections are the Message Router's attributes 2 and 3,
 	// where the device has them.
 	MaxConnections    *uint64 `json:"max_connections,omitempty"`
@@ -257,7 +257,7 @@ type ConnectionsResult struct {
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *ConnectionsResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Connections of %s\n", r.Target)
+	_, _ = fmt.Fprintf(&b, "Connections of %s\n", r.via())
 	kv(&b, "  ", "active", optUint(r.ActiveConnections))
 	kv(&b, "  ", "maximum", optUint(r.MaxConnections))
 	b.WriteString("Connection Manager counters:\n")

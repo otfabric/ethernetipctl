@@ -3,9 +3,12 @@
 package cmd
 
 import (
+	"bytes"
+
 	"github.com/spf13/cobra"
 
 	clihelp "github.com/otfabric/ethernetipctl/internal/cli"
+	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
 const (
@@ -34,17 +37,27 @@ their type.`,
 		ValidArgs: completionShells,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			root, out := cmd.Root(), cmd.OutOrStdout()
+			root := cmd.Root()
+			// Into a buffer: not every generator of cobra reports that its writer failed.
+			var out bytes.Buffer
+			var err error
 			switch args[0] {
 			case completionBash:
-				return root.GenBashCompletionV2(out, true)
+				err = root.GenBashCompletionV2(&out, true)
 			case completionZsh:
-				return root.GenZshCompletion(out)
+				err = root.GenZshCompletion(&out)
 			case completionFish:
-				return root.GenFishCompletion(out, true)
+				err = root.GenFishCompletion(&out, true)
 			default:
-				return root.GenPowerShellCompletion(out)
+				err = root.GenPowerShellCompletion(&out)
 			}
+			if err != nil {
+				return errs.Internal(err)
+			}
+			if _, err := cmd.OutOrStdout().Write(out.Bytes()); err != nil {
+				return errs.Output(errs.CodeOutputWriteFailed, err)
+			}
+			return nil
 		},
 	}
 }

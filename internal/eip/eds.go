@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -125,8 +127,11 @@ func edsErr(path string, err error) error {
 
 // EDSCodegen runs `eds codegen`: Go source for the device an EDS describes.
 func EDSCodegen(path string, cfg config.EDSCodegenConfig) ([]byte, error) {
-	if cfg.Package == "" || !validIdent(cfg.Package) {
-		return nil, invalid(errs.CodeInvalidValue, "invalid --package %q: a Go package name", cfg.Package)
+	if err := checkPackage(cfg.Package); err != nil {
+		return nil, err
+	}
+	if sameFile(path, cfg.Output) {
+		return nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the EDS file itself: --force does not replace it", cfg.Output)
 	}
 	f, err := ReadEDS(path)
 	if err != nil {
@@ -150,6 +155,15 @@ func commentName(name string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(name, string(utf8.RuneError)))
+}
+
+// checkPackage refuses what --package cannot be: a name of ASCII letters, digits and "_"
+// that Go takes for a package.
+func checkPackage(name string) error {
+	if !token.IsIdentifier(name) || !validIdent(name) || name == "_" {
+		return invalid(errs.CodeInvalidValue, "invalid --package %q: a Go package name", name)
+	}
+	return nil
 }
 
 func validIdent(s string) bool {
@@ -179,8 +193,8 @@ func parseSpecAssembly(s string) (eds.SpecAssembly, error) {
 	if len(parts) < 2 {
 		return eds.SpecAssembly{}, invalid(errs.CodeInvalidValue, "invalid --assembly %q: instance:size[:name]", s)
 	}
-	in, err1 := strconv.ParseUint(strings.TrimSpace(parts[0]), 0, 32)
-	size, err2 := strconv.ParseUint(strings.TrimSpace(parts[1]), 0, 16)
+	in, err1 := number.Uint(strings.TrimSpace(parts[0]), 32)
+	size, err2 := number.Uint(strings.TrimSpace(parts[1]), 16)
 	if err1 != nil || err2 != nil || in == 0 {
 		return eds.SpecAssembly{}, invalid(errs.CodeInvalidValue, "invalid --assembly %q: instance:size[:name]", s)
 	}
@@ -200,7 +214,7 @@ func parseSpecConnection(s string) (eds.SpecConnection, error) {
 	}
 	var inst [3]uint32
 	for i := range inst {
-		v, err := strconv.ParseUint(strings.TrimSpace(parts[i]), 0, 32)
+		v, err := number.Uint(strings.TrimSpace(parts[i]), 32)
 		if err != nil {
 			return eds.SpecConnection{}, bad
 		}
@@ -208,7 +222,7 @@ func parseSpecConnection(s string) (eds.SpecConnection, error) {
 	}
 	var size [2]int
 	for i := range size {
-		v, err := strconv.ParseUint(strings.TrimSpace(parts[3+i]), 0, 16)
+		v, err := number.Uint(strings.TrimSpace(parts[3+i]), 16)
 		if err != nil {
 			return eds.SpecConnection{}, bad
 		}

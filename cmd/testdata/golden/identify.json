@@ -1,4 +1,5 @@
 {
+  "connected": false,
   "duration_ms": "<dynamic>",
   "identity": {
     "device_type": 12,

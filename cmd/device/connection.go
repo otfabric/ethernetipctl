@@ -10,6 +10,7 @@ import (
 	"github.com/otfabric/ethernetipctl/internal/cli"
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/eip"
+	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/runner"
 	"github.com/otfabric/ethernetipctl/internal/types"
@@ -26,7 +27,8 @@ Show the session handle and the connection's IDs, triad and actual packet interv
 them for --hold, then close them (Forward_Close, UnRegisterSession). "connect" is an alias.
 
 Use it to check that a device accepts sessions and connections, and how many: run several
-with --hold. A Class 3 connection ends with its session.`,
+with --hold. A Class 3 connection ends with its session. --route, --large and --size are
+about that connection: without --connected they are refused.`,
 		Example: `
   ethernetipctl session 192.168.1.10
   ethernetipctl session 192.168.1.10 --connected --large --hold 30s
@@ -37,9 +39,25 @@ with --hold. A Class 3 connection ends with its session.`,
 	runner.RegisterCommandCfg(cmd, &cfg)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
-		return Formatted(cmd, g, noCheck, func(ctx context.Context) (any, error) { return e.Session(ctx, args[0], cfg) })
+		return Formatted(cmd, g, func() error {
+			if cfg.Connected {
+				return nil
+			}
+			return needsConnected(cmd, "route", "large", "size")
+		}, func(ctx context.Context) (any, error) { return e.Session(ctx, args[0], cfg) })
 	}
 	return cmd
+}
+
+// needsConnected refuses the flags of a Class 3 connection on the command line of a session
+// without one: they would do nothing.
+func needsConnected(cmd *cobra.Command, flags ...string) error {
+	for _, f := range flags {
+		if cmd.Flags().Changed(f) {
+			return errs.InvalidInput(errs.CodeInvalidFlagCombination, "--"+f+" is for the connection of --connected: a session alone does not use it", nil)
+		}
+	}
+	return nil
 }
 
 const ioPathHelp = `The connection path names the assemblies: --config (the configuration instance, sent as
@@ -82,8 +100,9 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 		Args: cobra.ExactArgs(1),
 	}
 	cfg := config.ForwardOpenConfig{}
-	runner.RegisterCommandCfg(cmd, &cfg)
+	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cli.NoteEnvRouteNotUsed(cmd)
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
 			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) })

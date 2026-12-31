@@ -84,7 +84,7 @@ type ListIdentity struct {
 
 // IdentifyResult is the result of `identify`.
 type IdentifyResult struct {
-	Target string `json:"target"`
+	Messaging
 	// ListIdentity is the reply to ListIdentity over the TCP session.
 	ListIdentity ListIdentity `json:"list_identity"`
 	// Identity is the Identity object read with Get_Attributes_All; omitted when the read
@@ -97,7 +97,7 @@ type IdentifyResult struct {
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *IdentifyResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Identity of %s (in %.0f ms)\n", r.Target, r.DurationMs)
+	_, _ = fmt.Fprintf(&b, "Identity of %s (in %.0f ms)\n", r.via(), r.DurationMs)
 	b.WriteString("ListIdentity:\n")
 	kv(&b, "  ", "protocol version", strconv.Itoa(int(r.ListIdentity.ProtocolVersion)))
 	kv(&b, "  ", "socket", r.ListIdentity.Socket)

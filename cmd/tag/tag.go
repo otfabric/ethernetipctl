@@ -50,7 +50,8 @@ func newReadCmd(g *config.Global) *cobra.Command {
 		Short: "Read a tag (Read Tag; Rockwell Logix)",
 		Long: `Read --count elements of a tag with Read Tag, continued with Read Tag Fragmented for
 large values. Atomic values and STRINGs are decoded; a structure is shown as hex (use
-"tag decode" or --decode to decode it with its templates).
+"tag decode" or --decode to decode it with its templates, one element at a time). A single
+bit of a tag (Flags.5) is not read: read the tag.
 
 ` + vendorNote,
 		Example: `
@@ -236,6 +237,7 @@ nothing is sent and the exit code is 2.
 	runner.RegisterCommandCfg(cmd, &cfg, func(c *cobra.Command) { _ = cli.RegisterEnumFlagCompletion(c, "type", eip.TagTypes) }, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		cli.NoteEnvRouteNotUsed(cmd)
+		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { _, _, _, err := eip.CheckTagWrite(args[1], cfg); return err },
 			func(ctx context.Context) (any, error) { return e.TagWrite(ctx, args[0], args[1], cfg) })
@@ -272,8 +274,8 @@ func newTypesCmd(g *config.Global) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "types <host[:port]> <template-id>",
 		Short: "Show a structure template and its members (Rockwell Logix)",
-		Long: `Read a structure template (Template object instance, the template ID "tag list" shows
-for a structure tag) and list its members with their types, offsets and array lengths.
+		Long: `Read a structure template (Template object instance: the "template" of a structure tag
+in the JSON of "tag list") and list its members with their types, offsets and array lengths.
 Members the compiler generates (the hosts of BOOL members) are marked hidden.
 
 ` + vendorNote,

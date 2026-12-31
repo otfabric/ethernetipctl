@@ -295,6 +295,11 @@ func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
 	if err := checkProjectFlags(cfg); err != nil {
 		return nil, err
 	}
+	if cfg.IOAddress != "" {
+		if err := config.CheckIOAddress(cfg.IOAddress); err != nil {
+			return nil, errs.InvalidInput(errs.CodeInvalidAddress, err.Error(), err)
+		}
+	}
 	if cfg.Project == "" {
 		m, err := Resolve(cfg)
 		if err != nil {

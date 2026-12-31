@@ -70,8 +70,14 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 	cerr := c.Connect(ctx)
 	total := time.Since(cstart)
 	dialDur, dialErr, dialed := td.result()
-	if !dialed {
+	if cerr != nil && ctx.Err() != nil {
+		return nil, 0, WrapError(ctx.Err())
+	}
+	switch {
+	case !dialed:
 		dialDur, dialErr = total, cerr
+	case dialErr != nil:
+		dialErr = cerr // what every other command reports: the dialer's error, classified
 	}
 	add("tcp-connect", dialDur, map[string]any{"address": t.Addr()}, dialErr)
 	checks := []struct {
@@ -117,8 +123,12 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 					// The device answered and refused the attribute (OpENer's
 					// Connection Manager instance has none): a refusal, not an
 					// internal error.
-					return nil, errs.New(errs.KindRefused, k.Error.Code,
+					e := errs.New(errs.KindRefused, k.Error.Code,
 						fmt.Sprintf("attribute %d (%s): %s", k.Attribute, k.Name, k.Error.Message), nil)
+					if k.Error.CIPStatus != nil {
+						e.CIP = &errs.CIPStatus{General: *k.Error.CIPStatus, Extended: k.Error.ExtendedStatus}
+					}
+					return nil, e
 				}
 				m[k.Name] = *k.Value
 			}
@@ -137,6 +147,10 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 		}
 		cs := time.Now()
 		detail, err := ch.run()
+		if err != nil && ctx.Err() != nil {
+			// The user ended it: the device is not to blame, and there is no whole report.
+			return nil, 0, WrapError(ctx.Err())
+		}
 		add(ch.name, time.Since(cs), detail, err)
 	}
 	for _, ch := range r.Checks {

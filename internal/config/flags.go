@@ -11,33 +11,68 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
 var durationType = reflect.TypeFor[time.Duration]()
 
-// intFlag is an int flag that reads its value in 64 bits and keeps it within
-// the range of int. pflag's own int flag keeps the low 32 bits of a value on a
-// platform where int has 32 bits, so 4294967296 would become 0 there. Kept
-// within range, a value beyond int is refused by the range check of its field,
-// as on a 64-bit platform.
-type intFlag int
+// uintFlag and intFlag are the numeric flags: they read decimal numbers and 0x hex as
+// package number does. pflag's own flags take Go's syntax, in which 0150 is 104 and so
+// another assembly instance than the 150 that a device's manual names.
+type (
+	uintFlag struct{ v reflect.Value }
+	intFlag  struct{ v reflect.Value }
+)
 
-func (f *intFlag) Set(s string) error {
-	v, err := strconv.ParseInt(s, 0, 64)
+func (f uintFlag) Set(s string) error {
+	v, err := number.Uint(s, f.v.Type().Bits())
+	if err == nil {
+		f.v.SetUint(v)
+	}
+	return err
+}
+
+func (f uintFlag) String() string {
+	if !f.v.IsValid() {
+		return "0" // the zero value, which pflag compares a default with
+	}
+	return strconv.FormatUint(f.v.Uint(), 10)
+}
+
+func (f uintFlag) Type() string { return f.v.Kind().String() }
+
+// Set reads an int in 64 bits and keeps it within the range of int, which has 32 bits on
+// some platforms: a value beyond it is then refused by the range check of its field, as on
+// a 64-bit platform.
+func (f intFlag) Set(s string) error {
+	bits := f.v.Type().Bits()
+	if f.v.Kind() == reflect.Int {
+		bits = 64
+	}
+	v, err := number.Int(s, bits)
 	if err != nil {
 		return err
 	}
-	*f = intFlag(max(min(v, math.MaxInt), math.MinInt))
+	if f.v.Kind() == reflect.Int {
+		v = max(min(v, math.MaxInt), math.MinInt)
+	}
+	f.v.SetInt(v)
 	return nil
 }
 
-func (f *intFlag) String() string { return strconv.Itoa(int(*f)) }
+func (f intFlag) String() string {
+	if !f.v.IsValid() {
+		return "0"
+	}
+	return strconv.FormatInt(f.v.Int(), 10)
+}
 
-func (f *intFlag) Type() string { return "int" }
+func (f intFlag) Type() string { return f.v.Kind().String() }
 
 // RegisterFlags binds cobra flags to tagged fields on cfg (pointer to struct).
-// Numeric and bool fields use reflect.Value.Addr().Interface().(*T) with the matching
-// pflag *Var function — no unsafe.Pointer casts. Supported kinds: string, bool, []string,
+// Bool, string and duration fields use reflect.Value.Addr().Interface().(*T) with the matching
+// pflag *Var function, numbers uintFlag and intFlag. Supported kinds: string, bool, []string,
 // uint8–uint64, int, int8–int64, uint and time.Duration.
 func RegisterFlags(cmd *cobra.Command, cfg any) {
 	RegisterFlagSet(cmd.Flags(), cfg)
@@ -75,32 +110,10 @@ func RegisterFlagSet(fs *pflag.FlagSet, cfg any) {
 		switch field.Type.Kind() {
 		case reflect.String:
 			fs.StringVar(fv.Addr().Interface().(*string), flagName, fv.String(), desc)
-		case reflect.Uint8:
-			p := fv.Addr().Interface().(*uint8)
-			fs.Uint8Var(p, flagName, *p, desc)
-		case reflect.Uint16:
-			p := fv.Addr().Interface().(*uint16)
-			fs.Uint16Var(p, flagName, *p, desc)
-		case reflect.Uint32:
-			p := fv.Addr().Interface().(*uint32)
-			fs.Uint32Var(p, flagName, *p, desc)
-		case reflect.Uint64:
-			fs.Uint64Var(fv.Addr().Interface().(*uint64), flagName, fv.Uint(), desc)
-		case reflect.Uint:
-			fs.UintVar(fv.Addr().Interface().(*uint), flagName, uint(fv.Uint()), desc)
-		case reflect.Int:
-			fs.Var((*intFlag)(fv.Addr().Interface().(*int)), flagName, desc)
-		case reflect.Int8:
-			p := fv.Addr().Interface().(*int8)
-			fs.Int8Var(p, flagName, *p, desc)
-		case reflect.Int16:
-			p := fv.Addr().Interface().(*int16)
-			fs.Int16Var(p, flagName, *p, desc)
-		case reflect.Int32:
-			p := fv.Addr().Interface().(*int32)
-			fs.Int32Var(p, flagName, *p, desc)
-		case reflect.Int64:
-			fs.Int64Var(fv.Addr().Interface().(*int64), flagName, fv.Int(), desc)
+		case reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uint:
+			fs.Var(uintFlag{fv}, flagName, desc)
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			fs.Var(intFlag{fv}, flagName, desc)
 		case reflect.Bool:
 			fs.BoolVar(fv.Addr().Interface().(*bool), flagName, fv.Bool(), desc)
 		case reflect.Slice:

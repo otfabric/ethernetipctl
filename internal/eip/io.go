@@ -5,6 +5,7 @@ package eip
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -34,6 +35,11 @@ func CheckIO(cfg config.IOConfig) ([]byte, error) {
 	}
 	if _, err := ParseRoute(cfg.Route); err != nil {
 		return nil, err
+	}
+	if cfg.IOAddress != "" {
+		if err := config.CheckIOAddress(cfg.IOAddress); err != nil {
+			return nil, errs.InvalidInput(errs.CodeInvalidAddress, err.Error(), err)
+		}
 	}
 	switch {
 	case cfg.OutputSize > maxScannerSize || cfg.InputSize > maxScannerSize:
@@ -169,11 +175,17 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	if err != nil {
 		return 0, errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("cannot open the I/O endpoint %s: %v", ioAddr, err), err)
 	}
-	defer func() {
+	closed := false
+	closeIO := func() {
+		if closed {
+			return
+		}
+		closed = true
 		cctx, cancel := context.WithTimeout(context.Background(), e.Timeout())
 		_ = sc.Close(cctx)
 		cancel()
-	}()
+	}
+	defer closeIO()
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
@@ -184,17 +196,31 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	info := ioc.Info()
 	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
 		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, info.Path)
-	var stop <-chan time.Time
+	// end is done as soon as the stream is to end, also while a record waits for the output:
+	// its cause says why.
+	end, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
 	if cfg.Duration > 0 {
-		timer := time.NewTimer(cfg.Duration)
-		defer timer.Stop()
-		stop = timer.C
+		defer time.AfterFunc(cfg.Duration, func() { stop(errDuration) }).Stop()
 	}
-	var written uint64
+	watching := make(chan struct{})
+	go func() {
+		defer close(watching)
+		select {
+		case <-ioc.Done():
+			stop(errIOEnded)
+		case <-end.Done():
+		}
+	}()
+	defer func() { stop(nil); <-watching }()
+	var (
+		written uint64
+		o       output
+	)
 	flush := func() (bool, error) {
 		for _, s := range smp.take() {
-			if err := write(&s); err != nil {
-				return true, errs.Output(errs.CodeOutputWriteFailed, err)
+			if err := o.write(end, func() error { return write(&s) }); err != nil {
+				return true, err
 			}
 			written++
 			if cfg.Count > 0 && written >= uint64(cfg.Count) {
@@ -203,51 +229,45 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		}
 		return false, nil
 	}
-	// stopped ends the stream at a signal: the samples queued until then are written, and
-	// no later ones.
-	stopped := func() (int, error) {
-		_, err := flush()
-		e.ioSummary(stderr, ioc, smp, written)
-		return errs.ExitOK, err
-	}
-	for {
+	counted := false
+	for ended := false; err == nil && !counted && !ended; {
 		select {
 		case <-smp.notify:
-			if ctx.Err() != nil {
-				return stopped()
-			}
-			if done, err := flush(); done || err != nil {
-				e.ioSummary(stderr, ioc, smp, written)
-				return errs.ExitOK, err
-			}
-		case <-ioc.Done():
-			if _, err := flush(); err != nil {
-				return 0, err
-			}
-			e.ioSummary(stderr, ioc, smp, written)
-			if err := ioc.Err(); err != nil {
-				return 0, WrapError(err)
-			}
-			return errs.ExitOK, nil
-		case <-stop:
-			_, err := flush()
-			e.ioSummary(stderr, ioc, smp, written)
-			return errs.ExitOK, err
-		case <-ctx.Done():
-			return stopped()
+		case <-end.Done():
 		}
+		// At the end the samples queued until now are written, and no later ones.
+		ended = end.Err() != nil
+		counted, err = flush()
 	}
+	if errors.Is(err, errNotTaken) {
+		// First the connection: the target's outputs are not to be driven on for the sake of
+		// a message.
+		summary := ioSummary(ioc, smp, written)
+		closeIO()
+		return notTaken(stderr, summary), nil
+	}
+	_, _ = fmt.Fprint(stderr, ioSummary(ioc, smp, written))
+	if err == nil && !counted && errors.Is(context.Cause(end), errIOEnded) {
+		err = WrapError(ioc.Err())
+	}
+	return errs.ExitOK, err
 }
 
-func (e Env) ioSummary(w io.Writer, ioc *scanner.IO, smp *sampler, written uint64) {
+// Why an I/O stream ends, besides a signal and --count.
+var (
+	errDuration = errors.New("--duration is over")
+	errIOEnded  = errors.New("the I/O connection ended")
+)
+
+// ioSummary is the line about the connection at the end of the stream.
+func ioSummary(ioc *scanner.IO, smp *sampler, written uint64) string {
 	st := ioc.Stats()
-	state := ioc.State()
-	_, _ = fmt.Fprintf(w, "%d sample(s) written; sent %d, received %d, dropped %d, duplicates %d; state %s",
-		written, st.Sent, st.Received, st.Dropped, st.Duplicates, state)
+	s := fmt.Sprintf("%d sample(s) written; sent %d, received %d, dropped %d, duplicates %d; state %s",
+		written, st.Sent, st.Received, st.Dropped, st.Duplicates, ioc.State())
 	if n := smp.droppedSamples(); n > 0 {
-		_, _ = fmt.Fprintf(w, "; %d sample(s) not written: the output did not keep up", n)
+		s += fmt.Sprintf("; %d sample(s) not written: the output did not keep up", n)
 	}
-	_, _ = fmt.Fprintln(w)
+	return s + "\n"
 }
 
 // scannerConfig is the scanner's configuration of an I/O connection. The

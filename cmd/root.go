@@ -89,13 +89,20 @@ func newVersionCmd(g *config.Global) *cobra.Command {
 		Long: `Print the version of ethernetipctl on one line: version, tag, commit, build date, Go
 version and platform. --json, or --format json, prints it as one JSON object.`,
 		Args: cobra.NoArgs,
-		Run: func(cmd *cobra.Command, _ []string) {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			f, err := runner.AttachOutputFormat(cmd, g.OutputFormat)
+			if err != nil {
+				return err
+			}
 			info := buildinfo.Get("ethernetipctl")
 			line := info.String()
-			if f, err := format.Parse(g.OutputFormat); asJSON || (err == nil && f == format.FormatJSON) {
+			if asJSON || f == format.FormatJSON {
 				line = info.JSON()
 			}
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), line)
+			if _, err := fmt.Fprintln(cmd.OutOrStdout(), line); err != nil {
+				return errs.Output(errs.CodeOutputWriteFailed, err)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the version as one JSON object")
@@ -109,6 +116,9 @@ func Execute() int {
 	// The first signal ends a command in order. A second one ends the process, also when the
 	// command waits for something that no signal interrupts, such as a pipe.
 	context.AfterFunc(ctx, stop)
+	// A reader of stdout or stderr that went away (a closed pipe) is a write that fails, and
+	// the command ends in order: it closes its connections, and exits 10.
+	signal.Ignore(syscall.SIGPIPE)
 	return Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }
 
@@ -117,7 +127,14 @@ func Execute() int {
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root, err := buildRoot()
 	if err != nil {
-		return runner.RenderFatal(nil, err, stdout, stderr, false)
+		// There are no flags to ask: the format is that of the arguments, or of the environment.
+		inv := &runner.Invocation{}
+		if f, ok := runner.RequestedFormat(nil, args); ok {
+			inv.SetOutputFormat(f)
+		} else if f, err := format.Parse(config.Getenv("ETHERNETIPCTL_FORMAT")); err == nil {
+			inv.SetOutputFormat(f)
+		}
+		return runner.RenderFatal(inv, err, stdout, stderr, false)
 	}
 	root.SetArgs(args)
 	root.SetOut(stdout)

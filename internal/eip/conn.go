@@ -15,6 +15,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
 // Env is what every operation needs besides its own flags: the global flags and where the
@@ -63,6 +64,14 @@ func (e Env) ParseTarget(host string) (config.Target, error) {
 func ParseRoute(s string) (cip.Path, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil
+	}
+	for hop := range strings.SplitSeq(s, ",") {
+		port, link, _ := strings.Cut(strings.TrimSpace(hop), "/")
+		for _, n := range []string{port, link} {
+			if number.Ambiguous(n) {
+				return nil, invalid(errs.CodeInvalidPath, "invalid --route %s: %q is not clear, write it in decimal without a leading zero or as 0x hex", strings.TrimSpace(s), n)
+			}
+		}
 	}
 	p, err := cip.ParseRoute(s)
 	if err != nil {

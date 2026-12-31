@@ -58,13 +58,6 @@ type watcher struct {
 	failed int // reads without a value, of all rounds
 }
 
-// errNotTaken ends a watch whose output does not take a record.
-var errNotTaken = errors.New("the output did not take a record")
-
-// writeGrace is how long a watch that is to end waits for its output to take a record, as
-// the adapter does for its events.
-const writeGrace = time.Second
-
 // TagWatch runs `tag watch`: it writes a record for each round until --count, --duration, a
 // signal or a failure of an exchange as a whole. It returns the exit code of a completed
 // stream.
@@ -89,12 +82,12 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	if err == nil {
 		err = w.poll(ctx, reads)
 	}
-	_, _ = fmt.Fprintf(e.Stderr, "%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
+	summary := fmt.Sprintf("%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
+	if errors.Is(err, errNotTaken) {
+		return notTaken(e.Stderr, summary), nil
+	}
+	_, _ = fmt.Fprint(e.Stderr, summary)
 	switch {
-	case errors.Is(err, errNotTaken):
-		// No error object: it would go to the same output.
-		_, _ = fmt.Fprintf(e.Stderr, "error: %v within %v: what was written is not complete\n", err, writeGrace)
-		return errs.ExitInternal, nil
 	case errors.Is(err, errWatched) || ctx.Err() != nil && !isOutput(err):
 		if w.failed > 0 {
 			return errs.ExitPartial, nil
@@ -213,30 +206,13 @@ func wait(ctx context.Context, d time.Duration) error {
 // put writes a record. An output that nobody reads holds the watch, but not its end: when a
 // signal comes or --duration is over, the record has writeGrace left.
 func (w *watcher) put(ctx context.Context, rec *types.TagWatchRound) error {
-	done := make(chan error, 1)
-	go func() { done <- w.write(rec) }()
-	var over <-chan time.Time
 	if w.cfg.Duration > 0 {
-		t := time.NewTimer(max(0, w.cfg.Duration-w.now().Sub(w.start)) + writeGrace)
-		defer t.Stop()
-		over = t.C
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, w.cfg.Duration-w.now().Sub(w.start))
+		defer cancel()
 	}
-	ended := ctx.Done()
-	for {
-		select {
-		case err := <-done:
-			if err != nil {
-				return errs.Output(errs.CodeOutputWriteFailed, err)
-			}
-			return nil
-		case <-ended:
-			t := time.NewTimer(writeGrace)
-			defer t.Stop()
-			ended, over = nil, t.C
-		case <-over:
-			return errNotTaken
-		}
-	}
+	var o output
+	return o.write(ctx, func() error { return w.write(rec) })
 }
 
 // changed asks whether the controller's tags changed since the last round. When it cannot
