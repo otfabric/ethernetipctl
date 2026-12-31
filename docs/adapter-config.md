@@ -160,6 +160,19 @@ The first fault that applies to a request counts. At the end a `fault` event for
 
 A read or write that the project does not permit is refused without an event of its own: `tag-refused` is for the `access` of a model. `--requests` shows the request with its status.
 
+### In a container
+
+The image `ghcr.io/otfabric/ethernetipctl` has the tool and nothing else, no shell included; it runs as a user without rights, in `/work`. In a container the adapter has to listen on `0.0.0.0`.
+
+```console
+docker network create --subnet 172.30.5.0/24 plant
+docker run --rm --name plc --network plant -v "$PWD:/work:ro" \
+  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  adapter --project line.L5X --listen 0.0.0.0 --allow-client 172.30.5.0/24
+```
+
+Clients on the same Docker network reach it as `plc`, each with an address of its own: name the subnet or an address in it. With a published port (`-p 127.0.0.1:44818:44818`) Docker translates the addresses: every client has that of Docker's gateway, such as `172.17.0.1`, which the `client-refused` event shows. Naming it lets in all that reach the port, so publish it on `127.0.0.1` only.
+
 ## Events
 
 The adapter writes one record per event to stdout (`--format text`, `json` for JSON Lines, or `table`): `listening` (with the TCP, UDP and I/O addresses), `connected` and `disconnected` (TCP sessions), `request` (every explicit request and its status, with `--requests`), `connection-opened` and `connection-closed` (CIP connections, with their IDs, triad and path), `assembly-write`, `tag-write`, `tag-refused`, `reset`, `stopping`; with `--project` also `project` (what is served, before `listening`), `client-refused`, `scenario-ended` and `fault`. Up to 1024 events wait for stdout; while stdout does not keep up the adapter goes on serving, the events beyond those are left out, and a `dropped` event gives their number once there is room again (or at the end). With `--debug`, go-ethernetip's trace on stderr is written by a goroutine of the server's, at most 256 entries waiting: entries beyond those are left out, not delayed, and a `log-dropped` event after `stopping` gives their number. The server waits up to 5 s for its goroutines that are in the tool's code (the trace, the callbacks that turn into events) when it stops; an `abandoned` event after `stopping` gives the number of those it stopped waiting for. The `disconnected` event of a TCP session, and the `connection-closed` events of the Class 3 connections it ends, come from the server's report goroutine after the session ended: they can follow the `connected` of the same client's next session. See [json-output.md](json-output.md#streams).

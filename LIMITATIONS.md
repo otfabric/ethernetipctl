@@ -25,6 +25,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix tag server.
 - **`adapter --logix` gives every tag as Read/Write** in its tag list, so a project with another access is incompatible with it.
 - **`adapter --project` is a simulation.** No logic runs, there are no modules and no I/O assemblies, and the layout of structures is calculated: it agrees with the published examples and recordings there are, and was not compared with a controller for any other type. A type with a member that nothing shows (LINT, LREAL, unsigned types, arrays of structures), and every tag of it, is left out. `--check` lists that and exits with 1. That a client works with it does not show that it works with a controller.
+- **Named clients are addresses.** Behind address translation, a published port of a container included, all clients have one address, and `--allow-client` lets in all of them or none.
 - **Faults are for reads and writes of tags**, not for sessions, tag lists or templates.
 - **`--accept <code>=<name>` does not tell kinds apart.** It is for every declaration of that name: a data type and a tag can share one, and both are covered where they have that code. Programs and their tags have names of their own (`Program:Main`, `Program:Main.Step`).
 

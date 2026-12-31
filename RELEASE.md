@@ -18,6 +18,7 @@ A Rockwell Logix project as a simulated controller, for tests of clients without
 - **`adapter --check`** reports what of the project is served and what is not, checks the scenario and the clients, and does not listen. It exits 0 for `ready` and 1 for `incomplete`.
 - **`adapter --scenario <file>`** sets values at given times, and makes reads and writes of tags fail: refused, late, the answer or the connection lost. See [docs/adapter-config.md](docs/adapter-config.md#the-scenario).
 - **`adapter --allow-client <address or network>`**: with `--project` only the clients that are named are let in, and the adapter does not start without a name. `--allow-any-client` lets everyone in.
+- **Container image** `ghcr.io/otfabric/ethernetipctl`, linux/amd64 and linux/arm64, with build provenance. Tested as a simulated controller against ten independent clients ([TESTING.md](TESTING.md#independent-clients-and-the-simulated-controller)).
 - **Events** `project`, `client-refused`, `scenario-ended` and `fault`, with `--project` only.
 
 ---

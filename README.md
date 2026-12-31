@@ -139,7 +139,7 @@ Every command of this README, run for real with its output, is in
 Claims about the tool stand at one of these levels, as in go-ethernetip's [INTEROPERABILITY.md](https://github.com/otfabric/go-ethernetip/blob/main/INTEROPERABILITY.md):
 
 - **Implemented and tested.** Every feature in the table above is tested end to end through the command tree, and the binary through `make e2e`. The peers are go-ethernetip's own server, adapter and Logix tag server on loopback, which share the tool's library: this shows that the tool uses the library correctly, not that it works with other implementations.
-- **Interop verified.** The protocol work is go-ethernetip's, and so is its evidence. Its INTEROPERABILITY.md records which features passed against independent implementations (OpENer, cpppo, pycomm3, libplctag and others, in [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)). The tool has no interop suite of its own.
+- **Interop verified.** The protocol work is go-ethernetip's, and so is its evidence. Its INTEROPERABILITY.md records which features passed against independent implementations (OpENer, cpppo, pycomm3, libplctag and others, in [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)). The tool has an interop suite of its own for one feature: ten independent clients read the simulated controller of `adapter --project`, and nine of them write it ([TESTING.md](TESTING.md#independent-clients-and-the-simulated-controller)).
 - **L5X files.** The reader is go-ethernetip's, tested with a small number of public exports of Studio 5000 34 to 36 and with files written by hand. No comparison with a physical controller is recorded.
 - **Real devices.** No run against a real device or controller is recorded for the tool, Logix controllers included.
 - **Certified.** Nothing is. Neither the tool nor go-ethernetip is conformance tested by ODVA.
@@ -416,6 +416,8 @@ ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --scenario sce
 The adapter answers sessions, ListIdentity (TCP and UDP), explicit messages (unconnected, routed to slot 0, Class 3), Forward_Open and Forward_Close, and exchanges I/O data on its assemblies. Every event (connections, assembly and tag writes, resets, and with `--requests` every request) is written to stdout. Up to 1024 events wait for stdout; while stdout does not keep up the adapter goes on serving, and a `dropped` event counts the events left out. The model (identity, assemblies with initial data, echo pairs, Logix templates and tags) is described in [docs/adapter-config.md](docs/adapter-config.md); [testdata/adapter.yaml](testdata/adapter.yaml) is an example.
 
 With `--project` the adapter has the tags, data types, access and values of an L5X file. It is a simulation: no logic runs, the layout of its structures is calculated from published examples and recordings, and what has no evidence is left out and listed by `--check`. That a client works with it does not show that it works with a controller. A scenario file sets values at given times and makes requests fail, to see what a client does then. See [docs/adapter-config.md](docs/adapter-config.md#a-logix-project).
+
+The container image `ghcr.io/otfabric/ethernetipctl` (linux/amd64 and linux/arm64) has the same tool for test environments: [In a container](docs/adapter-config.md#in-a-container).
 
 ---
 

@@ -1,0 +1,33 @@
+# Called by pr.yml on every pull request that is not documentation only; dispatch it to run
+# it on a branch without a pull request.
+#
+# The container image, built from the commit, as a simulated Logix controller against
+# independent clients: the images of otfabric/ethernetip-interop, pinned by digest in
+# interop/interop_test.go. On a native runner of each architecture of the image.
+name: Interop
+run-name: "Interop (${{ github.event_name }}) on ${{ github.ref_name }} by @${{ github.actor }}"
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  interop:
+    name: Image and independent clients (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make interop
