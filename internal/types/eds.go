@@ -163,7 +163,7 @@ func (r *EDSValidateResult) TableRows() [][]string {
 // FileResult is the result of a command that wrote a file (`eds generate`, `eds codegen`
 // with --output).
 type FileResult struct {
-	// Kind is "eds" or "go".
+	// Kind is "eds", "go" or "snapshot".
 	Kind   string `json:"kind"`
 	Output string `json:"output"`
 	Bytes  int    `json:"bytes"`

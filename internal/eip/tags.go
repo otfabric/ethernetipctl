@@ -58,24 +58,11 @@ func (e Env) TagReadMany(ctx context.Context, host string, tags []string, cfg co
 	r := &types.TagReadManyResult{Messaging: messaging(s, cfg), Count: len(rs), Tags: make([]types.TagReadItem, 0, len(rs)), RTTMs: ms(time.Since(start))}
 	answered := false
 	for _, x := range rs {
-		it := types.TagReadItem{Tag: x.Tag, Outcome: outcomeRead}
-		if x.Err == nil && x.Value.Count == 0 {
-			x.Err = err // the exchange ended before this tag had an answer
-		}
-		if x.Err != nil {
+		it, ok := readItem(x, err)
+		if it.Outcome != outcomeRead {
 			r.Failed++
-			it.Outcome = outcomeFailed
-			if _, ok := errors.AsType[*ethernetip.CIPError](x.Err); ok {
-				it.Outcome, answered = outcomeRefused, true
-			}
-			it.Error = types.InfoOf(WrapError(x.Err))
-		} else {
-			answered = true
-			it.Type, it.Handle = typeName(x.Value)
-			if it.Values = valuesOf(x.Value); it.Values == nil {
-				it.Data = Hex(x.Value.Data)
-			}
 		}
+		answered = answered || ok
 		r.Tags = append(r.Tags, it)
 	}
 	if err != nil {
@@ -85,6 +72,29 @@ func (e Env) TagReadMany(ctx context.Context, host string, tags []string, cfg co
 		r.ExchangeError = types.InfoOf(WrapError(err))
 	}
 	return r, nil
+}
+
+// readItem renders the outcome of one tag of an exchange that ended with end, and reports
+// whether the controller answered for it.
+func readItem(x logix.Result, end error) (types.TagReadItem, bool) {
+	it := types.TagReadItem{Tag: x.Tag, Outcome: outcomeRead}
+	if x.Err == nil && x.Value.Count == 0 {
+		x.Err = end // the exchange ended before this tag had an answer
+	}
+	if x.Err != nil {
+		it.Error = types.InfoOf(WrapError(x.Err))
+		if _, ok := errors.AsType[*ethernetip.CIPError](x.Err); ok {
+			it.Outcome = outcomeRefused
+			return it, true
+		}
+		it.Outcome = outcomeFailed
+		return it, false
+	}
+	it.Type, it.Handle = typeName(x.Value)
+	if it.Values = valuesOf(x.Value); it.Values == nil {
+		it.Data = Hex(x.Value.Data)
+	}
+	return it, true
 }
 
 // CheckTagWriteMany validates `tag write-many` before anything is sent: all

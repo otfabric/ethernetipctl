@@ -355,6 +355,43 @@ Usage: `ethernetipctl session <host[:port]> [flags]`
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
 | `--size uint16` |  | Connection size of the Class 3 connection in octets (0 = 500, 4000 with --large) |
 
+## `ethernetipctl snapshot`
+
+Usage: `ethernetipctl snapshot [flags]`
+
+No flags of its own.
+
+Subcommands: `compare`, `inspect`, `take`
+
+## `ethernetipctl snapshot compare`
+
+Usage: `ethernetipctl snapshot compare <before.json> (<after.json> | --controller <host[:port]>) [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--controller string` |  | Take the later snapshot now, of the same tags, from this controller, host[:port], in place of a second file; it is only read |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+| `--schema-only` |  | The exit code is for the types alone, 0 when they are compatible; the report stays the same |
+
+## `ethernetipctl snapshot inspect`
+
+Usage: `ethernetipctl snapshot inspect <file.json> [flags]`
+
+No flags of its own.
+
+## `ethernetipctl snapshot take`
+
+Usage: `ethernetipctl snapshot take <host[:port]> <tag> [<tag>...] --output <file> [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--force` |  | Replace an existing --output file, or a symbolic link to one; write into a device or a pipe |
+| `--output string` |  | File to write (required; - = stdout) |
+| `--project string` |  | L5X file to note in the snapshot: its fingerprint, and how the declaration of each tag compares with the controller |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+
 ## `ethernetipctl status`
 
 Usage: `ethernetipctl status <host[:port]> [flags]`
@@ -367,7 +404,7 @@ Usage: `ethernetipctl tag [flags]`
 
 No flags of its own.
 
-Subcommands: `decode`, `list`, `read`, `read-many`, `types`, `write`, `write-many`
+Subcommands: `decode`, `list`, `read`, `read-many`, `types`, `watch`, `write`, `write-many`
 
 ## `ethernetipctl tag decode`
 
@@ -416,6 +453,19 @@ Usage: `ethernetipctl tag types <host[:port]> <template-id> [flags]`
 | Flag | Short | Meaning |
 |---|---|---|
 | `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+
+## `ethernetipctl tag watch`
+
+Usage: `ethernetipctl tag watch <host[:port]> <tag> [<tag>...] [flags]`
+
+| Flag | Short | Meaning |
+|---|---|---|
+| `--changes` |  | After the first round, only write the tags whose value or outcome is another than in the round before |
+| `--connected` |  | Send the requests over a connected (Class 3) messaging connection, opened with Forward_Open, instead of as unconnected messages [env: ETHERNETIPCTL_CONNECTED] |
+| `--count uint32` |  | Stop after this many rounds (0 = until interrupted) |
+| `--duration duration` |  | Begin no round after this long (0 = until interrupted); one that began is finished |
+| `--interval duration` |  | Time between the starts of two rounds, 100ms or more; a round that would begin late is left out and counted (default 1s) |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
 
 ## `ethernetipctl tag write`

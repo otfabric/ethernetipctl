@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Written by hand for the interop suite of ethernetipctl: values that lose something in a careless format. Studio 5000 Logix Designer did not export this file. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="Values" TargetType="Controller" ContainsContext="false">
+<Controller Use="Target" Name="Values" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+<DataTypes>
+<DataType Name="Limits" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Low" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="High" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+<DataType Name="Pump" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Counts" DataType="DINT" Dimension="3" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="ZZZZZZZZZZPump1" DataType="SINT" Dimension="0" Hidden="true" ExternalAccess="Read/Write"/>
+<Member Name="Running" DataType="BIT" Dimension="0" Hidden="false" Target="ZZZZZZZZZZPump1" BitNumber="0" ExternalAccess="Read/Write"/>
+<Member Name="Limit" DataType="Limits" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Tags>
+<Tag Name="Big" TagType="Base" DataType="LINT" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Double" TagType="Base" DataType="LREAL" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Reals" TagType="Base" DataType="REAL" Dimensions="6" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Grid" TagType="Base" DataType="DINT" Dimensions="2 3" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Bits" TagType="Base" DataType="BOOL" Dimensions="64" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Pumps" TagType="Base" DataType="Pump" Dimensions="2" Constant="false" ExternalAccess="Read/Write"/>
+<Tag Name="Text" TagType="Base" DataType="STRING" Constant="false" ExternalAccess="Read/Write"/>
+</Tags>
+<Programs/>
+</Controller>
+</RSLogix5000Content>

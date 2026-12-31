@@ -178,6 +178,30 @@ type TagListConfig struct {
 	System  bool   `desc:"Include system tags and programs in the list" flag:"system"`
 }
 
+// TagWatchConfig drives `tag watch`.
+type TagWatchConfig struct {
+	MessagingConfig
+	Interval time.Duration `desc:"Time between the starts of two rounds, 100ms or more; a round that would begin late is left out and counted" flag:"interval"`
+	Count    uint32        `desc:"Stop after this many rounds (0 = until interrupted)" flag:"count"`
+	Duration time.Duration `desc:"Begin no round after this long (0 = until interrupted); one that began is finished" flag:"duration"`
+	Changes  bool          `desc:"After the first round, only write the tags whose value or outcome is another than in the round before" flag:"changes"`
+}
+
+// SnapshotTakeConfig drives `snapshot take`.
+type SnapshotTakeConfig struct {
+	MessagingConfig
+	Project string `desc:"L5X file to note in the snapshot: its fingerprint, and how the declaration of each tag compares with the controller" flag:"project"`
+	Output  string `desc:"File to write (required; - = stdout)" flag:"output"`
+	Force   bool   `desc:"Replace an existing --output file, or a symbolic link to one; write into a device or a pipe" flag:"force"`
+}
+
+// SnapshotCompareConfig drives `snapshot compare`.
+type SnapshotCompareConfig struct {
+	MessagingConfig
+	Controller string `desc:"Take the later snapshot now, of the same tags, from this controller, host[:port], in place of a second file; it is only read" flag:"controller"`
+	SchemaOnly bool   `desc:"The exit code is for the types alone, 0 when they are compatible; the report stays the same" flag:"schema-only"`
+}
+
 // EDSGenerateConfig drives `eds generate`.
 type EDSGenerateConfig struct {
 	FromDevice  string   `desc:"Read the identity from this device (host[:port]) instead of the identity flags" flag:"from-device"`

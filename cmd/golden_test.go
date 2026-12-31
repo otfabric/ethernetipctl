@@ -19,7 +19,7 @@ var update = flag.Bool("update", false, "rewrite the golden files of the JSON ou
 var dynamicKeys = map[string]bool{
 	"duration_ms": true, "rtt_ms": true, "held_ms": true, "session": true, "local": true,
 	"ot_connection_id": true, "to_connection_id": true, "connection_serial": true, "originator_serial": true,
-	"received_at": true, "timestamp": true,
+	"received_at": true, "timestamp": true, "started_at": true,
 }
 
 // normalize makes a JSON document deterministic: dynamic fields become "<dynamic>" and the
@@ -112,6 +112,9 @@ func TestGoldenJSON(t *testing.T) {
 	golden(t, "project-validate-unresolved", run(t, "project", "validate", lineL5X, "--accept", "type-not-described", "--format", "json").want(t, 1), "")
 	golden(t, "project-compare", run(t, "project", "compare", lineL5X, adapterL5X, "--format", "json").want(t, 1), "")
 	golden(t, "project-compare-controller", j("project", "compare", adapterL5X, "--controller", "ADDR", "--accept", "constant").want(t, 1), f.addr)
+	golden(t, "snapshot-inspect", run(t, "snapshot", "inspect", beforeJSON, "--format", "json").want(t, 0), "")
+	golden(t, "snapshot-compare", run(t, "snapshot", "compare", beforeJSON, "../testdata/snapshot-after.json", "--format", "json").want(t, 1), "")
+	golden(t, "tag-watch", j("tag", "watch", "ADDR", "Count", "Nope", "--count", "1").want(t, 7), f.addr)
 	golden(t, "adapter-check", run(t, "adapter", "--project", lineL5X, "--scenario", "../testdata/scenario.yaml", "--check", "--allow-client", "127.0.0.1", "--allow-client", "192.168.1.0/24", "--format", "json").want(t, 1), "")
 	golden(t, "error-invalid-l5x", run(t, "project", "validate", "../testdata/garbage.eds", "--format", "json").want(t, 3), "")
 	golden(t, "error-refused", j("read", "ADDR", "@1/1/99").want(t, 6), f.addr)

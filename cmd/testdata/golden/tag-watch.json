@@ -1,0 +1,27 @@
+{
+  "controller_changed": false,
+  "failed": 1,
+  "missed": 0,
+  "round": 1,
+  "started_at": "<dynamic>",
+  "tags": [
+    {
+      "outcome": "read",
+      "tag": "Count",
+      "type": "DINT",
+      "values": [
+        42
+      ]
+    },
+    {
+      "error": {
+        "cip_status": 5,
+        "code": "path_destination_unknown",
+        "kind": "refused",
+        "message": "the target refused the request: Read_Tag [symbol Nope]: path destination unknown (0x05)"
+      },
+      "outcome": "refused",
+      "tag": "Nope"
+    }
+  ]
+}

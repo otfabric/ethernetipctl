@@ -49,6 +49,23 @@ func writeFile(path string, data []byte, force bool) error {
 	}
 }
 
+// checkNew refuses an output that exists, or that has no directory, before anything is done
+// for it. writeFile looks again when it writes.
+func checkNew(path string, force bool) error {
+	if _, err := os.Lstat(path); !force && err == nil {
+		return errExists(path, os.ErrExist)
+	}
+	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		return errs.Output(errs.CodeOutputFileCreateFailed, fmt.Errorf("%s is a directory", path))
+	}
+	if st, err := os.Stat(filepath.Dir(path)); err != nil {
+		return errs.Output(errs.CodeOutputFileCreateFailed, err)
+	} else if !st.IsDir() {
+		return errs.Output(errs.CodeOutputFileCreateFailed, fmt.Errorf("%s is no directory", filepath.Dir(path)))
+	}
+	return nil
+}
+
 func errExists(path string, err error) error {
 	return errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", path), err)
 }

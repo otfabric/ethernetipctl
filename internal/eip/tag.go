@@ -21,6 +21,9 @@ import (
 // TagTypes are the types `tag write` encodes.
 var TagTypes = []string{"BOOL", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT", "REAL", "LREAL", "BYTE", "WORD", "DWORD", "LWORD", "STRING"}
 
+// connectedMaxData is the data of a request that fits a Class 3 connection of 4000 octets.
+const connectedMaxData = 3960
+
 // openLogix opens a session and a Logix client over it.
 func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfig, opts ...logix.ClientOption) (*Session, *logix.Client, error) {
 	t, err := e.ParseTarget(host)
@@ -35,7 +38,7 @@ func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfi
 	if m.Connected {
 		// Logix tools use a large Class 3 connection: 4000 octets.
 		co = client.ConnectionOptions{Large: true, Size: 4000}
-		opts = append(opts, logix.WithMaxData(3960))
+		opts = append(opts, logix.WithMaxData(connectedMaxData))
 	}
 	s, err := e.openTarget(ctx, t, route, m.Connected, co)
 	if err != nil {

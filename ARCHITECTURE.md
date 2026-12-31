@@ -13,12 +13,16 @@ ethernetipctl is a command line over [go-ethernetip](https://github.com/otfabric
 
 ## Concurrency
 
-The tool starts at most three goroutines of its own, all in the adapter; the rest belong to go-ethernetip, which the tool closes once per object.
+The tool starts at most three goroutines of its own in the adapter, and one at a time in `tag watch`; the rest belong to go-ethernetip, which the tool closes once per object.
 
 - **The adapter's emitter** (`internal/adapter/run.go`) writes events to stdout. The server's callbacks never wait for it: `emit` queues up to 1024 events and counts the rest. At the end it gets 1 s to drain, then is left to finish with the output.
 - **The adapter's `Serve`** runs on a goroutine that `Run` joins after `Server.Close`. Close waits at most 5 s for goroutines in the tool's code; the count of those it stopped waiting for is reported as the `abandoned` event.
 - **The scenario** of `adapter --project` is played on a goroutine that `Run` ends and joins before the events are drained.
 - **`io`** receives inputs on the scanner's delivery goroutine. The sampler copies each input (the data is the scanner's, valid only during the call) into a bounded queue that the command's goroutine writes out.
+
+- **`tag watch`** writes each record on a goroutine that it waits for. Only when the watch is to end does it stop waiting, after 1 s, for an output that nobody reads.
+
+The first SIGINT or SIGTERM ends the context of the command; a second one ends the process.
 
 Every test package that starts goroutines checks that none outlives its tests (`internal/leakcheck`).
 
