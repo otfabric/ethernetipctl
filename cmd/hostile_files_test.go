@@ -96,24 +96,23 @@ func TestHostileEDSFiles(t *testing.T) {
 	// Files that are not regular files, or cannot be read.
 	wantFileRefused(t, "eds", "validate", dir)
 	wantFileRefused(t, "eds", "validate", filepath.Join(dir, "missing.eds"))
-	if runtime.GOOS != "windows" {
-		must(t, os.Symlink(filepath.Join(dir, "nowhere.eds"), filepath.Join(dir, "dangling.eds")))
+	if symlink(t, filepath.Join(dir, "nowhere.eds"), filepath.Join(dir, "dangling.eds")) {
 		wantFileRefused(t, "eds", "inspect", filepath.Join(dir, "dangling.eds"))
 		loop := filepath.Join(dir, "loop.eds")
-		must(t, os.Symlink(loop, loop))
+		symlink(t, loop, loop)
 		wantFileRefused(t, "eds", "inspect", loop)
 		// A symlink to a good file is that file.
 		abs, err := filepath.Abs(adapterEDS)
 		must(t, err)
-		must(t, os.Symlink(abs, filepath.Join(dir, "link.eds")))
+		symlink(t, abs, filepath.Join(dir, "link.eds"))
 		run(t, "eds", "validate", filepath.Join(dir, "link.eds")).want(t, 0)
-		if os.Getuid() != 0 {
-			locked := writeFile(t, dir, "locked.eds", valid)
-			must(t, os.Chmod(locked, 0))
-			r := wantFileRefused(t, "eds", "validate", locked)
-			if _, code := r.errorCode(t); code != "input_file_open_failed" {
-				t.Errorf("unreadable: %s", code)
-			}
+	}
+	if runtime.GOOS != "windows" && os.Getuid() != 0 { // no file modes, or root
+		locked := writeFile(t, dir, "locked.eds", valid)
+		must(t, os.Chmod(locked, 0))
+		r := wantFileRefused(t, "eds", "validate", locked)
+		if _, code := r.errorCode(t); code != "input_file_open_failed" {
+			t.Errorf("unreadable: %s", code)
 		}
 	}
 	if _, err := os.Stat(os.DevNull); err == nil {
@@ -190,14 +189,13 @@ func TestHostileAdapterModelFiles(t *testing.T) {
 		})
 	}
 	wantFileRefused(t, "adapter", "--config", dir, "--listen", "127.0.0.1:0", "--duration", "1ms")
-	if runtime.GOOS != "windows" {
-		must(t, os.Symlink(filepath.Join(dir, "nowhere.yaml"), filepath.Join(dir, "dangling.yaml")))
+	if symlink(t, filepath.Join(dir, "nowhere.yaml"), filepath.Join(dir, "dangling.yaml")) {
 		wantFileRefused(t, "adapter", "--config", filepath.Join(dir, "dangling.yaml"), "--listen", "127.0.0.1:0", "--duration", "1ms")
-		if os.Getuid() != 0 {
-			locked := writeFile(t, dir, "locked.yaml", []byte(id))
-			must(t, os.Chmod(locked, 0))
-			wantFileRefused(t, "adapter", "--config", locked, "--listen", "127.0.0.1:0", "--duration", "1ms")
-		}
+	}
+	if runtime.GOOS != "windows" && os.Getuid() != 0 { // no file modes, or root
+		locked := writeFile(t, dir, "locked.yaml", []byte(id))
+		must(t, os.Chmod(locked, 0))
+		wantFileRefused(t, "adapter", "--config", locked, "--listen", "127.0.0.1:0", "--duration", "1ms")
 	}
 }
 
@@ -237,13 +235,8 @@ func TestOutputDoesNotReplaceWithoutForce(t *testing.T) {
 	dir := t.TempDir()
 	existing := writeFile(t, dir, "existing.eds", []byte("keep me"))
 	paths := []string{existing, dir}
-	var target string
-	if runtime.GOOS != "windows" {
-		target = filepath.Join(dir, "target.eds")
-		dangling := filepath.Join(dir, "dangling.eds")
-		must(t, os.Symlink(target, dangling))
-		live := filepath.Join(dir, "live.eds")
-		must(t, os.Symlink(existing, live))
+	target, dangling, live := filepath.Join(dir, "target.eds"), filepath.Join(dir, "dangling.eds"), filepath.Join(dir, "live.eds")
+	if symlink(t, target, dangling) && symlink(t, existing, live) {
 		paths = append(paths, dangling, live)
 	}
 	for _, p := range paths {
@@ -255,10 +248,8 @@ func TestOutputDoesNotReplaceWithoutForce(t *testing.T) {
 	if b, _ := os.ReadFile(existing); string(b) != "keep me" {
 		t.Errorf("the existing file was changed: %q", b)
 	}
-	if target != "" {
-		if _, err := os.Lstat(target); err == nil {
-			t.Error("the dangling symlink was followed and its target created")
-		}
+	if _, err := os.Lstat(target); err == nil {
+		t.Error("the dangling symlink was followed and its target created")
 	}
 	// --force into a directory cannot work: an output error (10).
 	r := run(t, append(genFlags, "--output", dir, "--force", "--format", "json")...)

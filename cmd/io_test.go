@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"net"
 	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -295,9 +296,17 @@ func TestIOMulticastInterface(t *testing.T) {
 
 // loopbackMulticast returns the loopback interface where multicast works on it: a group
 // joined there receives what an endpoint bound to 127.0.0.1 sends to it. Skips the test
-// elsewhere (Linux runners often have no multicast on lo).
+// elsewhere (Linux runners often have no multicast on lo), or fails it with
+// ETHERNETIPCTL_REQUIRE_MULTICAST=1, set in CI where the runners have it.
 func loopbackMulticast(t *testing.T) *net.Interface {
 	t.Helper()
+	skip := func(why string) {
+		t.Helper()
+		if os.Getenv("ETHERNETIPCTL_REQUIRE_MULTICAST") == "1" {
+			t.Fatal("ETHERNETIPCTL_REQUIRE_MULTICAST=1: " + why)
+		}
+		t.Skip(why + " (ETHERNETIPCTL_REQUIRE_MULTICAST=1 makes this a failure)")
+	}
 	var lo *net.Interface
 	ifs, _ := net.Interfaces()
 	for i := range ifs {
@@ -307,12 +316,12 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 		}
 	}
 	if lo == nil {
-		t.Skip("no loopback interface")
+		skip("no loopback interface")
 	}
 	group := netip.MustParseAddr("239.192.254.77")
 	rx, err := implicit.Listen("0.0.0.0:0", implicit.WithMulticastInterface(lo))
 	if err != nil {
-		t.Skipf("loopback multicast: %v", err)
+		skip("loopback multicast: " + err.Error())
 	}
 	defer func() { _ = rx.Close() }()
 	tx, err := implicit.Listen("127.0.0.1:0")
@@ -328,7 +337,7 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 		}
 	}})
 	if err != nil {
-		t.Skipf("loopback multicast: %v", err)
+		skip("loopback multicast: " + err.Error())
 	}
 	defer in.Close()
 	out, err := tx.Open(implicit.Config{ProducedID: 1, ProduceRPI: 10 * time.Millisecond,
@@ -341,7 +350,7 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 	case <-got:
 		return lo
 	case <-time.After(time.Second):
-		t.Skip("multicast is not delivered on the loopback interface here")
+		skip("multicast is not delivered on the loopback interface here")
 		return nil
 	}
 }

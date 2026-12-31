@@ -1,143 +1,34 @@
 // SPDX-License-Identifier: MIT
 
-//go:build e2e && !windows
+//go:build e2e
 
 package e2e
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
-	"errors"
 	"net"
 	"os"
-	"os/exec"
 	"strings"
-	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
 
-// Signals sent to the built binary: Ctrl-C (SIGINT) and SIGTERM end a stream normally
-// (0) and a one-shot command with 130, as docs/exitcodes.md says. The process must end
-// promptly, and its stdout must stay valid JSON.
+// Interrupting the built binary: Ctrl-C and SIGTERM, and Ctrl-Break on Windows, end a
+// stream normally (0) and a one-shot command with 130, as docs/exitcodes.md says. The
+// process must end promptly, and its stdout must stay valid JSON.
 
-// proc is a running ethernetipctl.
-type proc struct {
-	cmd    *exec.Cmd
-	mu     sync.Mutex
-	stdout bytes.Buffer
-	stderr bytes.Buffer
-	lines  chan string
-	done   chan struct{}
-}
-
-func start(t *testing.T, args ...string) *proc {
-	t.Helper()
-	bin := os.Getenv("ETHERNETIPCTL_E2E_BIN")
-	if bin == "" {
-		t.Fatal("ETHERNETIPCTL_E2E_BIN is not set; run make e2e")
-	}
-	p := &proc{cmd: exec.Command(bin, args...), lines: make(chan string, 1024), done: make(chan struct{})}
-	out, err := p.cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.cmd.Stderr = &lockedWriter{mu: &p.mu, w: &p.stderr}
-	if err := p.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		defer close(p.done)
-		sc := bufio.NewScanner(out)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			p.mu.Lock()
-			p.stdout.WriteString(sc.Text() + "\n")
-			p.mu.Unlock()
-			select {
-			case p.lines <- sc.Text():
-			default:
-			}
-		}
-	}()
-	t.Cleanup(func() { _ = p.cmd.Process.Kill(); _ = p.cmd.Wait() })
-	return p
-}
-
-type lockedWriter struct {
-	mu *sync.Mutex
-	w  *bytes.Buffer
-}
-
-func (l *lockedWriter) Write(b []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(b)
-}
-
-// waitLine waits for a stdout line containing sub.
-func (p *proc) waitLine(t *testing.T, sub string) string {
-	t.Helper()
-	timeout := time.After(10 * time.Second)
-	for {
-		select {
-		case l := <-p.lines:
-			if strings.Contains(l, sub) {
-				return l
-			}
-		case <-timeout:
-			t.Fatalf("no line with %q\nstdout:\n%s\nstderr:\n%s", sub, p.out(), p.errOut())
-		}
-	}
-}
-
-func (p *proc) out() string    { p.mu.Lock(); defer p.mu.Unlock(); return p.stdout.String() }
-func (p *proc) errOut() string { p.mu.Lock(); defer p.mu.Unlock(); return p.stderr.String() }
-
-// signal sends sig and returns the exit code, failing if the process does not end in 5 s.
-func (p *proc) signal(t *testing.T, sig os.Signal) int {
-	t.Helper()
-	if err := p.cmd.Process.Signal(sig); err != nil {
-		t.Fatal(err)
-	}
-	exited := make(chan error, 1)
-	go func() { <-p.done; exited <- p.cmd.Wait() }()
-	select {
-	case err := <-exited:
-		var ee *exec.ExitError
-		switch {
-		case err == nil:
-			return 0
-		case errors.As(err, &ee):
-			return ee.ExitCode()
-		default:
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%v did not end within 5s of %v\nstderr:\n%s", p.cmd.Args, sig, p.errOut())
-	}
-	return -1
-}
-
-// startAdapter runs the binary's adapter on loopback and returns it and its address.
-func startAdapter(t *testing.T, extra ...string) (*proc, string) {
-	t.Helper()
-	a := start(t, append([]string{"adapter", "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--format", "json"}, extra...)...)
-	var ev struct{ Address string }
-	if err := json.Unmarshal([]byte(a.waitLine(t, `"listening"`)), &ev); err != nil || ev.Address == "" {
-		t.Fatalf("listening event: %v", err)
-	}
-	return a, ev.Address
+// interrupt is a way to ask a process of start to end.
+type interrupt struct {
+	name string
+	send func(*os.Process) error
 }
 
 func TestSignalAdapter(t *testing.T) {
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(sig.String(), func(t *testing.T) {
+	for _, by := range interrupts {
+		t.Run(by.name, func(t *testing.T) {
 			a, _ := startAdapter(t)
-			if code := a.signal(t, sig); code != 0 {
-				t.Errorf("adapter after %v: exit %d, want 0\n%s", sig, code, a.errOut())
+			if code := a.stop(t, by); code != 0 {
+				t.Errorf("adapter after %s: exit %d, want 0\n%s", by.name, code, a.errOut())
 			}
 			out := a.out()
 			if !strings.Contains(out, `"stopping"`) {
@@ -150,13 +41,13 @@ func TestSignalAdapter(t *testing.T) {
 
 func TestSignalIO(t *testing.T) {
 	_, addr := startAdapter(t)
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(sig.String(), func(t *testing.T) {
+	for _, by := range interrupts {
+		t.Run(by.name, func(t *testing.T) {
 			io := start(t, "io", addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
 				"--rpi", "10ms", "--io-address", "127.0.0.1:0", "--format", "json")
 			io.waitLine(t, `"seq":1`)
-			if code := io.signal(t, sig); code != 0 {
-				t.Errorf("io after %v: exit %d, want 0\n%s", sig, code, io.errOut())
+			if code := io.stop(t, by); code != 0 {
+				t.Errorf("io after %s: exit %d, want 0\n%s", by.name, code, io.errOut())
 			}
 			jsonLines(t, io.out())
 			if !strings.Contains(io.errOut(), "sample(s) written") {
@@ -167,8 +58,8 @@ func TestSignalIO(t *testing.T) {
 }
 
 func TestSignalDiscover(t *testing.T) {
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(sig.String(), func(t *testing.T) {
+	for _, by := range interrupts {
+		t.Run(by.name, func(t *testing.T) {
 			silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -180,8 +71,8 @@ func TestSignalDiscover(t *testing.T) {
 			if _, _, err := silent.ReadFrom(make([]byte, 64)); err != nil {
 				t.Fatalf("no ListIdentity request: %v", err)
 			}
-			if code := d.signal(t, sig); code != 130 {
-				t.Errorf("discover after %v: exit %d, want 130\n%s", sig, code, d.errOut())
+			if code := d.stop(t, by); code != 130 {
+				t.Errorf("discover after %s: exit %d, want 130\n%s", by.name, code, d.errOut())
 			}
 			var env struct{ Error struct{ Kind, Code string } }
 			if err := json.Unmarshal([]byte(d.out()), &env); err != nil || env.Error.Kind != "interrupted" || env.Error.Code != "context_canceled" {
@@ -212,8 +103,8 @@ func TestSignalOneShotWaitingForDevice(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("identify did not connect")
 	}
-	if code := p.signal(t, syscall.SIGINT); code != 130 {
-		t.Errorf("identify after SIGINT: exit %d, want 130\n%s", code, p.errOut())
+	if code := p.stop(t, interrupts[0]); code != 130 {
+		t.Errorf("identify after %s: exit %d, want 130\n%s", interrupts[0].name, code, p.errOut())
 	}
 	var env struct{ Error struct{ Kind string } }
 	if err := json.Unmarshal([]byte(p.out()), &env); err != nil || env.Error.Kind != "interrupted" {
@@ -243,37 +134,6 @@ func TestBoundsExitCodes(t *testing.T) {
 		var env struct{ Error struct{ Kind, Code string } }
 		if err := json.Unmarshal([]byte(output), &env); err != nil || env.Error.Code == "" {
 			t.Errorf("%v: stdout is not a JSON error object: %v\n%s", c.args, err, output)
-		}
-	}
-}
-
-// runStdout runs the binary and returns its stdout alone.
-func runStdout(t *testing.T, args ...string) (string, int) {
-	t.Helper()
-	var out bytes.Buffer
-	cmd := exec.Command(os.Getenv("ETHERNETIPCTL_E2E_BIN"), args...)
-	cmd.Stdout = &out
-	err := cmd.Run()
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return out.String(), 0
-	case errors.As(err, &ee):
-		return out.String(), ee.ExitCode()
-	}
-	t.Fatal(err)
-	return "", -1
-}
-
-func jsonLines(t *testing.T, s string) {
-	t.Helper()
-	for line := range strings.SplitSeq(strings.TrimSpace(s), "\n") {
-		if line == "" {
-			continue
-		}
-		var m map[string]any
-		if err := json.Unmarshal([]byte(line), &m); err != nil {
-			t.Fatalf("stdout line is not JSON: %v\n%s", err, line)
 		}
 	}
 }

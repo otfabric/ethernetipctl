@@ -41,6 +41,7 @@ jobs:
     env:
       ETHERNETIPCTL_REQUIRE_UDP: "1"
       ETHERNETIPCTL_REQUIRE_FIFO: "1"
+      ETHERNETIPCTL_REQUIRE_LINKS: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -70,3 +71,42 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make e2e
+
+  # Windows amd64 and arm64 are release targets: the tests and the built executable run
+  # there natively, the simulated controller and the comparison with it included. The
+  # ETHERNETIPCTL_REQUIRE_* switches turn a missing prerequisite into a failure.
+  windows:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, arch: amd64, race: "-race" }
+          # Go's race detector does not support windows/arm64.
+          - { os: windows-11-arm, arch: arm64, race: "" }
+    env:
+      ETHERNETIPCTL_REQUIRE_UDP: "1"
+      ETHERNETIPCTL_REQUIRE_LINKS: "1"
+      ETHERNETIPCTL_REQUIRE_MULTICAST: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Unit and command tests
+        run: go test -count=1 ${{ matrix.race }} ./...
+      - name: Build the executable
+        run: |
+          go build -ldflags "-s -w" -o bin/ethernetipctl.exe .
+          v=$(bin/ethernetipctl.exe version)
+          echo "$v"
+          [[ "$v" == *" windows/${{ matrix.arch }})" ]]
+      - name: End-to-end tests of the built binary
+        run: |
+          export ETHERNETIPCTL_E2E_BIN="$(pwd -W)/bin/ethernetipctl.exe" ETHERNETIPCTL_E2E_VERSION=
+          go test -count=1 -tags=e2e ./e2e/...

@@ -29,9 +29,10 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 ## Files written with `--output`
 
 - **Hard links are used where there are any.** Without `--force` a complete file gets its name in one step. On a file system without hard links (FAT) the file is created under its name and is visible before it is complete; it never replaces another one.
-- **`--force` replaces the name.** A symbolic link to a file, to a directory or to nothing is replaced and not followed: what it leads to stays as it is. The directory must be writable.
-- **A device or a pipe is written into**, also through a symbolic link, and is not replaced. This needs `--force` too, since the name exists.
+- **`--force` replaces the name.** A symbolic link to a file, to a directory or to nothing is replaced and not followed: what it leads to stays as it is. The directory must be writable. Windows does not replace a symbolic link to a directory: the command ends with exit code 10, and the link and the directory stay.
+- **A device or a pipe is written into**, also through a symbolic link, and is not replaced. On Windows a symbolic link to a device is replaced like any other. This needs `--force` too, since the name exists.
 - **The L5X project itself is refused** as the `--output` of `generate go`, with `--force` as well, by whatever name, symbolic or hard link.
+- **Private files (`0600`) are a matter of Unix.** On Windows a new file has the permissions that its folder gives it.
 
 ## Adapter simulator
 

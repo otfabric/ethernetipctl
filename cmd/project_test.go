@@ -553,10 +553,10 @@ func TestGenerateGoFile(t *testing.T) {
 	outs := []string{own, filepath.Join(filepath.Dir(own), ".", filepath.Base(own))}
 	if hard := filepath.Join(filepath.Dir(own), "hard.go"); os.Link(own, hard) == nil {
 		outs = append(outs, hard)
+	} else if os.Getenv("ETHERNETIPCTL_REQUIRE_LINKS") == "1" {
+		t.Fatal("ETHERNETIPCTL_REQUIRE_LINKS=1: no hard links here")
 	}
-	if runtime.GOOS != "windows" {
-		link := filepath.Join(dir, "link.go")
-		must(t, os.Symlink(own, link))
+	if link := filepath.Join(dir, "link.go"); symlink(t, own, link) {
 		outs = append(outs, link)
 	}
 	before, err = os.ReadFile(own)

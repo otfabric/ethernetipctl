@@ -39,6 +39,16 @@ func onlyFiles(t *testing.T, dir string, want ...string) {
 	}
 }
 
+// skipLinks skips a test on a machine that cannot make links (Windows wants a privilege
+// for symbolic ones), or fails it with ETHERNETIPCTL_REQUIRE_LINKS=1, which CI sets.
+func skipLinks(t *testing.T, err error) {
+	t.Helper()
+	if os.Getenv("ETHERNETIPCTL_REQUIRE_LINKS") == "1" {
+		t.Fatalf("ETHERNETIPCTL_REQUIRE_LINKS=1: %v", err)
+	}
+	t.Skipf("no links here: %v (ETHERNETIPCTL_REQUIRE_LINKS=1 makes this a failure)", err)
+}
+
 // A file that is replaced is replaced by name: another name of it, by a hard or a symbolic
 // link, keeps the old content.
 func TestWriteFileReplacesTheNameOnly(t *testing.T) {
@@ -48,11 +58,13 @@ func TestWriteFileReplacesTheNameOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Link(project, hard); err != nil {
-		t.Skipf("no hard links here: %v", err)
+		skipLinks(t, err)
 	}
 	outs := []string{hard}
 	if err := os.Symlink(project, soft); err == nil {
 		outs = append(outs, soft)
+	} else if os.Getenv("ETHERNETIPCTL_REQUIRE_LINKS") == "1" {
+		t.Fatalf("ETHERNETIPCTL_REQUIRE_LINKS=1: %v", err)
 	}
 	for _, out := range outs {
 		if !sameFile(project, out) {
@@ -141,28 +153,34 @@ func TestWriteFileFails(t *testing.T) {
 
 // With --force, a symbolic link to a directory or to nothing is replaced as one to a file
 // is, and what it leads to stays; one to a device is written through.
+// On Windows a link to a directory is refused and stays, and one to a device is replaced.
 func TestWriteFileLinks(t *testing.T) {
+	windows, device := runtime.GOOS == "windows", os.DevNull
+	if windows {
+		device = `\\.\NUL` // "NUL" in a link is a file beside it, not the device
+	}
 	dir := t.TempDir()
 	target := filepath.Join(dir, "a-dir")
 	if err := os.MkdirAll(filepath.Join(target, "kept"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	toDir, toNothing, toDevice := filepath.Join(dir, "b"), filepath.Join(dir, "c"), filepath.Join(dir, "d")
-	for link, to := range map[string]string{toDir: target, toNothing: filepath.Join(dir, "nothing"), toDevice: os.DevNull} {
+	for link, to := range map[string]string{toDir: target, toNothing: filepath.Join(dir, "nothing"), toDevice: device} {
 		if err := os.Symlink(to, link); err != nil {
-			t.Skipf("no symbolic links here: %v", err)
+			skipLinks(t, err)
 		}
 		if err := writeFile(link, []byte("x"), false); codeOf(err) != errs.CodeOutputFileCreateFailed {
 			t.Errorf("%s without force: %v", to, err)
 		}
-		if err := writeFile(link, []byte("x"), true); err != nil {
+		refused, through := windows && link == toDir, !windows && link == toDevice
+		if err := writeFile(link, []byte("x"), true); refused != (err != nil) || refused && codeOf(err) != errs.CodeOutputFileCreateFailed {
 			t.Errorf("%s: %v", to, err)
 		}
 		st, err := os.Lstat(link)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if replaced := st.Mode().IsRegular(); replaced != (link != toDevice) {
+		if replaced := st.Mode().IsRegular(); replaced != (!refused && !through) {
 			t.Errorf("a link to %s: %v", to, st.Mode())
 		}
 	}

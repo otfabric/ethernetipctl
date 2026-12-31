@@ -93,6 +93,7 @@ jobs:
     env:
       ETHERNETIPCTL_REQUIRE_UDP: "1"
       ETHERNETIPCTL_REQUIRE_FIFO: "1"
+      ETHERNETIPCTL_REQUIRE_LINKS: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

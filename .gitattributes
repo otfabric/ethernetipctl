@@ -1,0 +1,3 @@
+# Golden files, fixtures and generated output are compared byte for byte, and gofmt
+# writes LF: keep LF endings on every platform.
+* text=auto eol=lf

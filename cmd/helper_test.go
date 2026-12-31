@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -286,6 +287,17 @@ func (f *fixture) requireUDP(t testing.TB) {
 		t.Fatal("ETHERNETIPCTL_REQUIRE_UDP=1: the UDP port of the fixture is taken")
 	}
 	t.Skip("the UDP port of the fixture is taken (ETHERNETIPCTL_REQUIRE_UDP=1 makes this a failure)")
+}
+
+// symlink makes a symbolic link, or reports that this machine cannot: Windows wants a
+// privilege for it. ETHERNETIPCTL_REQUIRE_LINKS=1 (set in CI) makes that a failure.
+func symlink(t testing.TB, to, link string) bool {
+	t.Helper()
+	err := os.Symlink(to, link)
+	if err != nil && (runtime.GOOS != "windows" || os.Getenv("ETHERNETIPCTL_REQUIRE_LINKS") == "1") {
+		t.Fatalf("symbolic link: %v", err)
+	}
+	return err == nil
 }
 
 // cli runs ethernetipctl with the fixture's address after the command words: the words
