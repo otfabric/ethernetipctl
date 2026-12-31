@@ -41,9 +41,14 @@ var errWatched = errors.New("watched")
 
 // watcher turns the rounds of a poll into records.
 type watcher struct {
-	cfg    config.TagWatchConfig
-	write  func(*types.TagWatchRound) error
-	lc     *logix.Client
+	cfg   config.TagWatchConfig
+	write func(*types.TagWatchRound) error
+	// The controller and the clock: a test has its own.
+	read  func(context.Context, []logix.TagRead) ([]logix.Result, error)
+	check func(context.Context) (bool, error)
+	now   func() time.Time
+	wait  func(context.Context, time.Duration) error
+
 	told   bool // the controller tells changes of its tags
 	last   []string
 	start  time.Time
@@ -72,7 +77,7 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 		return 0, err
 	}
 	defer s.Close()
-	w := &watcher{cfg: cfg, write: write, lc: lc, told: true, last: make([]string, len(tags))}
+	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, told: true, last: make([]string, len(tags))}
 	reads := make([]logix.TagRead, len(tags))
 	for i, t := range tags {
 		reads[i] = logix.TagRead{Tag: strings.TrimSpace(t), Count: 1}
@@ -82,8 +87,7 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 		_, _ = fmt.Fprintln(e.Stderr, "The controller does not tell whether its tags change: a download is not reported.")
 	}
 	if err == nil {
-		w.start = time.Now()
-		err = lc.Poll(ctx, cfg.Interval, reads, func(r logix.Round) error { return w.next(ctx, r) })
+		err = w.poll(ctx, reads)
 	}
 	_, _ = fmt.Fprintf(e.Stderr, "%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
 	switch {
@@ -146,17 +150,64 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 	switch {
 	case end != nil:
 		return end
-	case w.cfg.Count > 0 && w.round >= uint64(w.cfg.Count), w.cfg.Duration > 0 && w.nextRound() >= w.cfg.Duration:
+	case w.cfg.Count > 0 && w.round >= uint64(w.cfg.Count):
 		return errWatched
 	}
 	return nil
 }
 
-// nextRound is when the next round begins, from the start of the watch: --duration keeps that
-// round from beginning, and never cuts one short. A controller that stops to answer is an
-// error then, and not the end of the time.
-func (w *watcher) nextRound() time.Duration {
-	return (time.Since(w.start)/w.cfg.Interval + 1) * w.cfg.Interval
+// poll reads the tags at once and then at every multiple of the interval, until ctx ends or
+// next returns an error. It is the loop of logix.Client.Poll with a deadline: a round is let
+// in by the same look at the clock that is its start, so that none begins after --duration,
+// however long the process stood still before. One that was let in is never cut short: a
+// controller that stops to answer is an error, and not the end of the time.
+func (w *watcher) poll(ctx context.Context, tags []logix.TagRead) error {
+	var due time.Duration // when the next round is to begin, from the start of the first
+	missed := 0
+	for {
+		began := w.now()
+		if w.round == 0 {
+			w.start = began
+		}
+		if w.over(began.Sub(w.start)) {
+			return errWatched
+		}
+		r := logix.Round{Time: began, Missed: missed}
+		r.Results, r.Err = w.read(ctx, tags)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := w.next(ctx, r); err != nil {
+			return err
+		}
+		// The next multiple of the interval that is still to come.
+		due, missed = due+w.cfg.Interval, 0
+		if late := w.now().Sub(w.start) - due; late > 0 {
+			n := (late + w.cfg.Interval - 1) / w.cfg.Interval
+			due, missed = due+n*w.cfg.Interval, int(n)
+		}
+		if w.over(due) {
+			return errWatched
+		}
+		if err := w.wait(ctx, due-w.now().Sub(w.start)); err != nil {
+			return err
+		}
+	}
+}
+
+// over tells whether a time from the start is not before the end that --duration sets.
+func (w *watcher) over(at time.Duration) bool { return w.cfg.Duration > 0 && at >= w.cfg.Duration }
+
+// wait waits for d, or for the end of ctx.
+func wait(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return ctx.Err()
+	}
 }
 
 // put writes a record. An output that nobody reads holds the watch, but not its end: when a
@@ -166,7 +217,7 @@ func (w *watcher) put(ctx context.Context, rec *types.TagWatchRound) error {
 	go func() { done <- w.write(rec) }()
 	var over <-chan time.Time
 	if w.cfg.Duration > 0 {
-		t := time.NewTimer(max(0, w.cfg.Duration-time.Since(w.start)) + writeGrace)
+		t := time.NewTimer(max(0, w.cfg.Duration-w.now().Sub(w.start)) + writeGrace)
 		defer t.Stop()
 		over = t.C
 	}
@@ -192,7 +243,7 @@ func (w *watcher) put(ctx context.Context, rec *types.TagWatchRound) error {
 // tell any more, as during a download, that is reported once.
 func (w *watcher) changed(ctx context.Context) (bool, error) {
 	was := w.told
-	changed, err := w.lc.CheckChanges(ctx)
+	changed, err := w.check(ctx)
 	if w.told = !errors.Is(err, logix.ErrNoChangeMark); !w.told {
 		return was, nil
 	}
