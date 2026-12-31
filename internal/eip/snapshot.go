@@ -65,7 +65,9 @@ func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg c
 		return nil, nil, snapshotErr("", err)
 	}
 	r := &types.SnapshotTakeResult{Messaging: *m, SnapshotInfo: snapshotInfo(s)}
-	r.Tags, r.Failed = snapshotTags(s)
+	if r.Tags, r.Failed, err = snapshotTags(s); err != nil {
+		return nil, nil, err
+	}
 	return b.Bytes(), r, nil
 }
 
@@ -157,7 +159,9 @@ func SnapshotInspect(path string) (*types.SnapshotInspectResult, error) {
 		return nil, err
 	}
 	r := &types.SnapshotInspectResult{SnapshotFile: *f, SnapshotInfo: snapshotInfo(s)}
-	r.Tags, r.Failed = snapshotTags(s)
+	if r.Tags, r.Failed, err = snapshotTags(s); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -179,10 +183,13 @@ func snapshotInfo(s *logixsnapshot.Snapshot) types.SnapshotInfo {
 }
 
 // snapshotTags lists the tags of a snapshot, and counts those that were not read in full.
-func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int) {
+func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int, error) {
 	out, failed := make([]types.SnapshotTag, 0, len(s.Tags)), 0
 	// Beside itself, a snapshot differs only in what it could not read.
-	self := logixsnapshot.Compare(s, s)
+	self, err := logixsnapshot.Compare(s, s)
+	if err != nil {
+		return nil, 0, snapshotErr("", err)
+	}
 	for i := range s.Tags {
 		t := &s.Tags[i]
 		x := types.SnapshotTag{Name: t.Name, Type: t.Type, Dims: ints(t.Dims), Access: logixAccessName(t.Access), State: string(t.State()),
@@ -200,7 +207,7 @@ func snapshotTags(s *logixsnapshot.Snapshot) ([]types.SnapshotTag, int) {
 		}
 		out = append(out, x)
 	}
-	return out, failed
+	return out, failed, nil
 }
 
 func logixAccessName(a logix.ExternalAccess) string { return accessWord(a.String()) }
@@ -244,7 +251,10 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 		}
 	}
 	r.After.SnapshotInfo = snapshotInfo(after)
-	c := logixsnapshot.Compare(before, after)
+	c, err := logixsnapshot.Compare(before, after)
+	if err != nil {
+		return nil, snapshotErr("", err)
+	}
 	r.Outcome, r.Schema, r.Values = string(c.Outcome), c.Schema.String(), c.Values.String()
 	r.Identity, r.Project = c.Identity.String(), c.Project.String()
 	r.Types = make([]types.SnapshotTypeDiff, 0, len(c.Types))
