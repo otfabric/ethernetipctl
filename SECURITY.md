@@ -58,7 +58,10 @@ Requests are never repeated: after a timeout (exit 5) a write may or may not hav
 ### Running the Adapter
 
 - `adapter` listens on **127.0.0.1** (loopback) by default, and accepts **any client** that reaches it. `--listen 0.0.0.0` serves every interface, an interface address one network: do that only on a network you trust, or behind a host firewall. Before v0.12.0 the default was every interface
+- With `--project` the adapter lets in only the clients that `--allow-client` names, an address or a network, and does not start without a name. All others lose their TCP connection before a request is read (event `client-refused`) and get no answer to ListIdentity over UDP. `--allow-any-client` turns this off; neither flag has an environment variable. An address is no authentication: anyone who can use it on the network is let in, and behind address translation several computers share one
+- A scenario file is read once, before the adapter listens. No client can set a fault or change the scenario
 - The adapter accepts every write, I/O connection and Reset it is sent; Reset does nothing but log an event
+- An L5X file and a scenario file are read with the permissions of the user running the adapter, within the bounds in [LIMITATIONS.md](LIMITATIONS.md#bounds)
 - A model file is read with the permissions of the user running the adapter. A model holds at most 4096 assemblies, 4096 tags and 4096 templates, and 64 MiB of assembly and tag data together; a larger one is refused (exit 3) before anything is built
 - Up to 1024 events wait for stdout. While stdout does not keep up, the adapter goes on serving, the events beyond those are left out, and a `dropped` event counts them
 

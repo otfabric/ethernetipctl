@@ -262,6 +262,7 @@ type AdapterEvent struct {
 	// Event is "listening", "connected", "disconnected", "request",
 	// "connection-opened", "connection-closed", "assembly-write", "tag-write",
 	// "tag-refused" (a read or write the tag's access refuses: Service and Status), "reset",
+	// "project", "client-refused", "scenario-ended" and "fault" (with --project),
 	// "stopping", "dropped" (events left out while stdout did not keep up; Detail
 	// gives their number), "abandoned" (after "stopping": goroutines of the server still
 	// in the tool's code when it closed; Detail gives their number), or "log-dropped"

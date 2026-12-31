@@ -24,6 +24,8 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **A controller does not tell everything.** Constants, usage, produced and consumed tags, the target of an alias, the access of a member, and tags without external access are indeterminate with `--controller`. A fingerprint does not identify the project a controller runs.
 - **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix tag server.
 - **`adapter --logix` gives every tag as Read/Write** in its tag list, so a project with another access is incompatible with it.
+- **`adapter --project` is a simulation.** No logic runs, there are no modules and no I/O assemblies, and the layout of structures is calculated: it agrees with the published examples and recordings there are, and was not compared with a controller for any other type. A type with a member that nothing shows (LINT, LREAL, unsigned types, arrays of structures), and every tag of it, is left out. `--check` lists that and exits with 1. That a client works with it does not show that it works with a controller.
+- **Faults are for reads and writes of tags**, not for sessions, tag lists or templates.
 - **`--accept <code>=<name>` does not tell kinds apart.** It is for every declaration of that name: a data type and a tag can share one, and both are covered where they have that code. Programs and their tags have names of their own (`Program:Main`, `Program:Main.Step`).
 
 ## Files written with `--output`
@@ -44,7 +46,9 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 
 | What | Bound | Where |
 |---|---|---|
-| Adapter model file | 16 MiB | `adapter.MaxModelSize` |
+| Adapter model file, scenario file | 16 MiB each | `adapter.MaxModelSize` |
+| Scenario | 65536 values, 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxFaults` |
+| Tags of `adapter --project` | 16 MiB for one, 64 MiB together; what is above is left out | go-ethernetip `logixsim` |
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
 | L5X file | 128 MiB, and limits on the declarations, values and nesting in it | go-ethernetip `l5x.DefaultLimits` |
 | I/O data of one connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |

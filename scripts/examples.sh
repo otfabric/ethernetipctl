@@ -110,6 +110,7 @@ run "The same, when the caller answers for it" project validate testdata/line.L5
 run "Compare two projects" project compare testdata/adapter.L5X testdata/line.L5X --format table
 run "Compare a project with a controller" project compare testdata/adapter.L5X --controller 127.0.0.1
 run "The same, accepting what no controller tells" project compare testdata/adapter.L5X --controller 127.0.0.1 --accept constant --accept member-access --format table
+run "What a simulated controller of a project has, before it serves it" adapter --project testdata/line.L5X --scenario testdata/scenario.yaml --allow-client 127.0.0.1 --check
 run "Generate Go code for two tags: an alias gets no write" generate go --project testdata/line.L5X --tag Range --tag PumpSpeed --package line
 
 section "The simulated adapter's events" "What the adapter printed while the examples above ran (its stdout, one line per event; --format json writes JSON Lines), without the connected and disconnected events of each command's session."

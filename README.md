@@ -131,7 +131,7 @@ Every command of this README, run for real with its output, is in
 | Logix tags | Rockwell Logix (vendor specific): read, write (also single bits), several tags in one command with one outcome each, list (controller and program scope), structure templates, and structures decoded with their templates. |
 | EDS | Inspect, validate (exit code for CI), generate from a device or from flags, and generate Go code (identity, parameters, assembly structs, scanner configurations). |
 | Logix projects | Rockwell L5X exports (vendor specific): inspect types, tags, aliases, access and exclusions; validate what a file leaves open; compare a project with another one or with a controller, without writing; generate Go types and checked tag bindings. |
-| Adapter simulator | A simulated adapter from flags or a YAML/JSON model: identity, assemblies, echo, Logix tags; every connection, write and request streamed as an event. |
+| Adapter simulator | A simulated adapter from flags or a YAML/JSON model: identity, assemblies, echo, Logix tags; every connection, write and request streamed as an event. Or a Logix project (L5X) as a simulated controller, with values set at given times and faults, for named clients only. |
 | Script-friendly | `--format text\|json\|table`, a single JSON error object on failure (with the CIP status), stable exit codes, `ETHERNETIPCTL_*` environment variables. |
 
 ### What is verified
@@ -202,6 +202,7 @@ Results go to stdout; progress, connection state, summaries and the debug trace 
 | `project compare <required.L5X> (<actual.L5X> \| --controller <host>)` | Compare a project with another one, or with a controller | no |
 | `generate go --project <file.L5X> [--tag T ...]` | Go types and checked tag bindings of a Logix project | no |
 | `adapter [--config model.yaml]` (alias `server`) | Simulated adapter | — |
+| `adapter --project <file.L5X> --allow-client <address> [--scenario file.yaml] [--check]` | A Logix project as a simulated controller | — |
 | `version [--json]`, `completion bash\|zsh\|fish\|powershell` | The version on one line (or JSON); shell completion | |
 
 `--route 1/0` (Unconnected_Send through a backplane; `1/0,2/192.168.1.10` for several hops) works with every explicit command; `--connected` (a Class 3 connection) with `identify`, `read`, `write`, `objects`, `object`, `connections`, `assembly` and `tag`.
@@ -406,9 +407,15 @@ ethernetipctl adapter --listen 127.0.0.1 --logix --format json
 
 # From a model
 ethernetipctl adapter --config adapter.yaml --duration 10m
+
+# A Logix project as a simulated controller, for this computer only; --check first
+ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --check
+ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --scenario scenario.yaml
 ```
 
 The adapter answers sessions, ListIdentity (TCP and UDP), explicit messages (unconnected, routed to slot 0, Class 3), Forward_Open and Forward_Close, and exchanges I/O data on its assemblies. Every event (connections, assembly and tag writes, resets, and with `--requests` every request) is written to stdout. Up to 1024 events wait for stdout; while stdout does not keep up the adapter goes on serving, and a `dropped` event counts the events left out. The model (identity, assemblies with initial data, echo pairs, Logix templates and tags) is described in [docs/adapter-config.md](docs/adapter-config.md); [testdata/adapter.yaml](testdata/adapter.yaml) is an example.
+
+With `--project` the adapter has the tags, data types, access and values of an L5X file. It is a simulation: no logic runs, the layout of its structures is calculated from published examples and recordings, and what has no evidence is left out and listed by `--check`. That a client works with it does not show that it works with a controller. A scenario file sets values at given times and makes requests fail, to see what a client does then. See [docs/adapter-config.md](docs/adapter-config.md#a-logix-project).
 
 ---
 
@@ -420,7 +427,7 @@ The adapter answers sessions, ListIdentity (TCP and UDP), explicit messages (unc
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
-- **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust.
+- **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust. With `--project` it lets in only the clients that `--allow-client` names, unless `--allow-any-client` says otherwise.
 
 See [SECURITY.md](SECURITY.md) for the details.
 
@@ -473,6 +480,8 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 | `ETHERNETIPCTL_IO_ADDRESS` | `io --io-address`, `adapter --io-address` |
 | `ETHERNETIPCTL_ADAPTER_CONFIG` | `adapter --config` |
 | `ETHERNETIPCTL_LISTEN` | `adapter --listen` |
+| `ETHERNETIPCTL_ADAPTER_PROJECT` | `adapter --project` |
+| `ETHERNETIPCTL_ADAPTER_SCENARIO` | `adapter --scenario` |
 
 A flag on the command line wins over its variable. A command that changes the device takes its route only from `--route`: with `ETHERNETIPCTL_ROUTE` set and no `--route`, it goes to the host on the command line and prints `ETHERNETIPCTL_ROUTE=1/0 is not used: a change takes its route only from --route` on stderr. A malformed value (`ETHERNETIPCTL_PORT=banana`) is an error (exit 3) before anything runs.
 

@@ -1,5 +1,27 @@
 # ethernetipctl Releases
 
+## v0.16.0
+
+**Status:** draft
+**Date:** 2026-12-31
+**Previous release:** v0.15.0
+
+## Summary
+
+A Rockwell Logix project as a simulated controller, for tests of clients without a controller. Needs go-ethernetip v0.24.0, which is not released yet. `adapter` without `--project` is unchanged.
+
+## Changes
+
+### Added
+
+- **`adapter --project <file.L5X>`** serves the tags, data types, aliases, external access, constants and values of a project. No logic runs; what cannot be simulated is left out and listed.
+- **`adapter --check`** reports what of the project is served and what is not, checks the scenario and the clients, and does not listen. It exits 0 for `ready` and 1 for `incomplete`.
+- **`adapter --scenario <file>`** sets values at given times, and makes reads and writes of tags fail: refused, late, the answer or the connection lost. See [docs/adapter-config.md](docs/adapter-config.md#the-scenario).
+- **`adapter --allow-client <address or network>`**: with `--project` only the clients that are named are let in, and the adapter does not start without a name. `--allow-any-client` lets everyone in.
+- **Events** `project`, `client-refused`, `scenario-ended` and `fault`, with `--project` only.
+
+---
+
 ## v0.15.0
 
 **Date:** 2026-12-30

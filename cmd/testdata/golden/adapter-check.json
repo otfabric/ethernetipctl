@@ -1,0 +1,135 @@
+{
+  "any_client": false,
+  "clients": [
+    "127.0.0.1",
+    "192.168.1.0/24"
+  ],
+  "complete": true,
+  "faults": 2,
+  "file": "../testdata/line.L5X",
+  "findings": [
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 26,
+      "message": "the start value is not given",
+      "name": "LineSpeed"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 27,
+      "message": "the start value is not given",
+      "name": "MaxSpeed"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 28,
+      "message": "the start value is not given",
+      "name": "Produced"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 29,
+      "message": "the start value is not given",
+      "name": "Secret"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 30,
+      "message": "the start value is not given",
+      "name": "Range"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 31,
+      "message": "the start value is not given",
+      "name": "Pump1"
+    },
+    {
+      "code": "alias",
+      "kind": "tag",
+      "left_out": true,
+      "line": 34,
+      "message": "the project does not describe Local:1:I.Data.0",
+      "name": "Input"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 35,
+      "message": "the start value is not given",
+      "name": "Delay"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 41,
+      "message": "the start value is not given",
+      "name": "Program:Main.LineSpeed"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 42,
+      "message": "the start value is not given",
+      "name": "Program:Main.Request"
+    },
+    {
+      "code": "value",
+      "kind": "tag",
+      "left_out": false,
+      "line": 43,
+      "message": "the start value is not given",
+      "name": "Program:Main.Step"
+    },
+    {
+      "code": "excluded",
+      "kind": "tag",
+      "left_out": true,
+      "line": 36,
+      "message": "a safety tag",
+      "name": "Stop"
+    },
+    {
+      "code": "excluded",
+      "kind": "program",
+      "left_out": true,
+      "line": 46,
+      "message": "a safety program",
+      "name": "Program:Guard"
+    }
+  ],
+  "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
+  "left_out": 3,
+  "outcome": "incomplete",
+  "served": [
+    "LineSpeed",
+    "MaxSpeed",
+    "Produced",
+    "Secret",
+    "Range",
+    "Pump1",
+    "PumpSpeed",
+    "PumpFaulted",
+    "Delay",
+    "Program:Main.LineSpeed",
+    "Program:Main.Request",
+    "Program:Main.Step"
+  ],
+  "sha256": "53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea",
+  "steps": 2
+}

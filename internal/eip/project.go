@@ -62,6 +62,9 @@ func projectErr(path string, err error) error {
 	return e
 }
 
+// ProjectSourceOf names a project in a report.
+func ProjectSourceOf(path string, p *l5x.Project) types.ProjectSource { return projectSource(path, p) }
+
 func projectSource(path string, p *l5x.Project) types.ProjectSource {
 	return types.ProjectSource{File: path, SHA256: p.Source.SHA256, Fingerprint: logixproject.Fingerprint(p), Complete: p.Complete()}
 }

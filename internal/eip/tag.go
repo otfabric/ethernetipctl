@@ -216,6 +216,12 @@ func fieldsOf(fs []logix.Field) []types.TagField {
 	return out
 }
 
+// TagValue encodes a value as `tag write` takes it.
+func TagValue(typ, value string) (logix.Value, error) {
+	v, _, err := tagValue(typ, value)
+	return v, err
+}
+
 // tagValue encodes the values of `tag write`.
 func tagValue(typ, value string) (logix.Value, []any, error) {
 	name := strings.ToUpper(strings.TrimSpace(typ))
