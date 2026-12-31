@@ -589,7 +589,7 @@ tag         Program:Main.Local  indeterminate  constant       a controller does 
 
 ```console
 $ ethernetipctl adapter --project testdata/line.L5X --scenario testdata/scenario.yaml --allow-client 127.0.0.1 --check
-testdata/line.L5X: whole project, incomplete: 12 tag(s) served, 3 left out, 10 note(s)
+testdata/line.L5X: whole project, incomplete: 12 tag(s) served, 3 left out (2 safety), 10 note(s)
   lets in 127.0.0.1; 2 step(s), 2 fault(s)
   note     line 26     value      tag LineSpeed: the start value is not given
   note     line 27     value      tag MaxSpeed: the start value is not given
@@ -602,8 +602,8 @@ testdata/line.L5X: whole project, incomplete: 12 tag(s) served, 3 left out, 10 n
   note     line 41     value      tag Program:Main.LineSpeed: the start value is not given
   note     line 42     value      tag Program:Main.Request: the start value is not given
   note     line 43     value      tag Program:Main.Step: the start value is not given
-  left-out line 36     excluded   tag Stop: a safety tag
-  left-out line 46     excluded   program Program:Guard: a safety program
+  left-out line 36     safety     tag Stop: a safety tag
+  left-out line 46     safety     program Program:Guard: a safety program
 $ echo $?
 1
 ```

@@ -24,7 +24,7 @@ Usage: `ethernetipctl adapter [flags]`
 | Flag | Short | Meaning |
 |---|---|---|
 | `--allow-any-client` |  | With --project: let every client in |
-| `--allow-client strings` |  | With --project: IP address or network (CIDR) of a client to let in, repeatable; all others are refused |
+| `--allow-client strings` |  | With --project: IPv4 address or network (CIDR) of a client to let in, repeatable; all others are refused. A filter, not authentication |
 | `--assembly strings` |  | Assembly as instance:kind[:size], repeatable, kinds input, output, config, input-only, listen-only; without a size it holds no data, as the heartbeat points input-only and listen-only (replaces the default set) |
 | `--check` |  | With --project: read and check everything, report what is served and what is left out, and do not listen |
 | `--config string` |  | Adapter model file (YAML or JSON); without it the flags describe the adapter [env: ETHERNETIPCTL_ADAPTER_CONFIG] |

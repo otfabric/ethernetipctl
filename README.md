@@ -429,7 +429,7 @@ The container image `ghcr.io/otfabric/ethernetipctl` (linux/amd64 and linux/arm6
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
-- **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust. With `--project` it lets in only the clients that `--allow-client` names, unless `--allow-any-client` says otherwise.
+- **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust. With `--project` it lets in only the clients that `--allow-client` names, unless `--allow-any-client` says otherwise. That compares addresses: it is no authentication, and address translation hides who the client is.
 
 See [SECURITY.md](SECURITY.md) for the details.
 

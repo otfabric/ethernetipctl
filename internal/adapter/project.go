@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/l5x"
 	"github.com/otfabric/go-ethernetip/logix"
 	"github.com/otfabric/go-ethernetip/logixsim"
 	"github.com/otfabric/go-ethernetip/server"
@@ -71,6 +72,7 @@ type simulation struct {
 	scenario   *Scenario        // nil without --scenario
 	faults     []*logixsim.Injected
 	clients    []netip.Prefix // nil: every client
+	excluded   []l5x.Exclusion
 }
 
 // simulationConflict returns the first flag given that describes an adapter without a project.
@@ -121,7 +123,8 @@ func checkProjectFlags(cfg *config.AdapterConfig) error {
 	return nil
 }
 
-// parseClients parses the values of --allow-client: an address, or a network in CIDR form.
+// parseClients parses the values of --allow-client: an IPv4 address, or a network in CIDR
+// form. The server listens on IPv4 only: an IPv6 address would let in nobody.
 func parseClients(values []string) ([]netip.Prefix, error) {
 	out := make([]netip.Prefix, 0, len(values))
 	for _, v := range values {
@@ -130,9 +133,12 @@ func parseClients(values []string) ([]netip.Prefix, error) {
 		if err != nil {
 			a, aerr := netip.ParseAddr(v)
 			if aerr != nil || a.Zone() != "" {
-				return nil, errs.InvalidInput(errs.CodeInvalidAddress, fmt.Sprintf("invalid --allow-client %q: an IP address, or a network such as 192.168.1.0/24", v), err)
+				return nil, errs.InvalidInput(errs.CodeInvalidAddress, fmt.Sprintf("invalid --allow-client %q: an IPv4 address, or a network such as 192.168.1.0/24", v), err)
 			}
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		if p.Addr().Is6() && !p.Addr().Is4In6() {
+			return nil, errs.InvalidInput(errs.CodeInvalidAddress, fmt.Sprintf("invalid --allow-client %q: the adapter serves IPv4 only, no client has an IPv6 address there", v), nil)
 		}
 		if p.Addr().Is4In6() || p != p.Masked() {
 			return nil, errs.InvalidInput(errs.CodeInvalidAddress, fmt.Sprintf("invalid --allow-client %q: %s is no network address", v, p.Addr()), nil)
@@ -190,7 +196,7 @@ func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.source = eip.ProjectSourceOf(cfg.Project, p)
+	s.source, s.excluded = eip.ProjectSourceOf(cfg.Project, p), p.Excluded
 	if s.controller, err = logixsim.New(p); err != nil {
 		return nil, errs.InvalidInput(errs.CodeInvalidL5X, fmt.Sprintf("%s: %v", cfg.Project, err), err)
 	}
@@ -313,12 +319,16 @@ func (s *simulation) check() *types.AdapterCheckResult {
 	out := &types.AdapterCheckResult{ProjectSource: s.source, Outcome: types.AdapterReady, Served: append([]string{}, r.Served...),
 		Findings: []types.AdapterFinding{}, Clients: []string{}, AnyClient: s.clients == nil}
 	for _, f := range r.Findings {
-		out.Findings = append(out.Findings, types.AdapterFinding{Kind: f.Kind.String(), Name: f.Name, Code: f.Code, LeftOut: f.LeftOut, Message: f.Msg, Line: f.Line})
-		if f.LeftOut {
+		code := s.code(f)
+		out.Findings = append(out.Findings, types.AdapterFinding{Kind: f.Kind.String(), Name: f.Name, Code: code, LeftOut: f.LeftOut, Message: f.Msg, Line: f.Line})
+		switch {
+		case !f.LeftOut:
+		case code == l5x.ExcludedSafety:
 			out.LeftOut++
-			if f.Code != logixsim.CodeExcluded {
-				out.Outcome = types.AdapterIncomplete
-			}
+			out.Safety++
+		default:
+			out.LeftOut++
+			out.Outcome = types.AdapterIncomplete
 		}
 	}
 	for _, c := range s.clients {
@@ -328,6 +338,20 @@ func (s *simulation) check() *types.AdapterCheckResult {
 		out.Steps, out.Faults = len(s.scenario.Steps), len(s.scenario.Faults)
 	}
 	return out
+}
+
+// code is the code of a finding; for what the project reader excluded, the reader's own: a
+// safety part is excluded on purpose, a tag of an unknown class because nothing says what
+// it is.
+func (s *simulation) code(f logixsim.Finding) string {
+	if f.Code == logixsim.CodeExcluded {
+		for _, x := range s.excluded {
+			if x.Name == f.Name && x.Line == f.Line {
+				return x.Code
+			}
+		}
+	}
+	return f.Code
 }
 
 func clientText(p netip.Prefix) string {
@@ -347,7 +371,7 @@ func Check(cfg *config.AdapterConfig) (*types.AdapterCheckResult, error) {
 }
 
 // CheckExit is the exit code of `adapter --check`: 1 when something of the project is not
-// served that the project reader did not exclude on purpose.
+// served, safety parts aside.
 func CheckExit(v any) int {
 	if r, ok := v.(*types.AdapterCheckResult); ok && r.Outcome == types.AdapterReady {
 		return errs.ExitOK
@@ -380,7 +404,7 @@ func (s *simulation) play(ctx context.Context, e *emitter) {
 // describe is the "project" event.
 func (s *simulation) describe() types.AdapterEvent {
 	c := s.check()
-	d := fmt.Sprintf("simulated controller: %d tag(s) served, %d left out", len(c.Served), c.LeftOut)
+	d := fmt.Sprintf("simulated controller: %d tag(s) served, %s", len(c.Served), c.LeftOutText())
 	if len(c.Findings) > 0 {
 		d += " (--check lists them)"
 	}

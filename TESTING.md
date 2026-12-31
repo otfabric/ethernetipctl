@@ -36,13 +36,23 @@ The images of [ethernetip-interop](https://github.com/otfabric/ethernetip-intero
 | Client | Read | Tag list | Write | Refused where the project says so | Only when named | What it does after a lost answer to a write |
 |---|---|---|---|---|---|---|
 | pycomm3, pylogix, gologix, eip-rs, node-ethernet-ip, cB-Sigma enip | yes | yes | yes | yes | yes | reports a failure; the write was done |
-| libplctag | yes | yes | yes | yes | yes | **sends the write again by itself** and reports success; it was done twice |
+| libplctag | yes | yes | yes | yes | yes | **sends the write again by itself** and reports success; it was done twice ([known difference](#known-difference-libplctag-repeats-a-write)) |
 | cpppo, etherip | yes | has none | yes | yes | yes | reports a failure; the write was done |
 | go-ethernet-ip (loki-os) | yes | yes | its image has no write | yes (read) | yes | not tested |
 
 The code of `generate go` for the same project reads and writes the same simulated controller, and each client sees what it wrote, and it what they wrote.
 
+This suite is a required check of every pull request that changes code, on amd64 and arm64, with the image of that architecture. `TestGeneratedCode` in it, the generated code and the independent clients on one controller, stays: it is what shows that the code we generate and other implementations agree.
+
 Read and written are tags of the controller and of a program, a member of a structure, and an alias. This shows that these clients work with the simulated controller, and not that it behaves as a real one, which is not tested.
+
+#### Known difference: libplctag repeats a write
+
+`TestLostAnswer`: the controller does a write, and its answer does not arrive. libplctag 2.7.3 closes the connection after 2 s without an answer, opens another, sends the request again and reports the result of the second one. The controller did the write twice (two `tag-write` events, over two connections) and the caller is told of one success. For a value that is set this is harmless; for a write that is not the same when done twice it is not.
+
+- **Deliberate, and there is no option for it.** The request goes back to the queue whether it reads or writes ([`session.c` of v2.7.4](https://github.com/libplctag/libplctag/blob/7e02de4638ae9f2e41dad425a5f74154d1583371/src/libplctag/protocols/ab/session.c#L2187-L2202)), since v2.6.6. Read in the source, not tested: a timeout of `plc_tag_write` below 2 s ends the write before it is sent again. The caller then does not know whether the first one was done.
+- **Documented for the creation of a tag** ([wiki](https://github.com/libplctag/libplctag/wiki/Tag-Creation)), not for `plc_tag_write`.
+- The test expects this of libplctag and the contrary of every other client. When a new version changes it, the test fails, and this section is due.
 
 ## Failures on main
 

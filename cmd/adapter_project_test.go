@@ -63,7 +63,7 @@ faults:
 	if got := strings.Join(a.detail(t, "fault"), "\n"); got != "fault 0, lost-answer: applied to 1 request(s)\nfault 1, refuse: applied to 1 request(s)" {
 		t.Errorf("faults:\n%s", got)
 	}
-	if d := a.detail(t, "project"); len(d) != 1 || !strings.Contains(d[0], "12 tag(s) served, 3 left out") || !strings.Contains(d[0], "clients 127.0.0.1") {
+	if d := a.detail(t, "project"); len(d) != 1 || !strings.Contains(d[0], "12 tag(s) served, 3 left out (2 safety)") || !strings.Contains(d[0], "clients 127.0.0.1") {
 		t.Errorf("project: %q", d)
 	}
 }
@@ -94,8 +94,42 @@ func TestAdapterProjectAdmission(t *testing.T) {
 func TestAdapterCheck(t *testing.T) {
 	run(t, "adapter", "--project", adapterL5X, "--allow-client", "127.0.0.1", "--check").want(t, 0).has(t, "whole project, ready: 7 tag(s) served, 0 left out", "lets in 127.0.0.1;")
 	run(t, "adapter", "--project", lineL5X, "--scenario", scenarioYAML, "--allow-any-client", "--check").want(t, 1).
-		has(t, "incomplete: 12 tag(s) served, 3 left out", "lets in every client; 2 step(s), 2 fault(s)", "left-out line 34", "Local:1:I.Data.0")
+		has(t, "incomplete: 12 tag(s) served, 3 left out (2 safety)", "lets in every client; 2 step(s), 2 fault(s)", "left-out line 34", "Local:1:I.Data.0")
 	run(t, "adapter", "--project", lineL5X, "--allow-any-client", "--check", "--format", "table").want(t, 1).has(t, "LEVEL", "left-out")
+}
+
+// What is left out because it is safety is listed and counted by itself, in each format and
+// by the adapter that runs, although the check is clean. A tag of a class that is not
+// known is no safety part: the check is not clean.
+func TestAdapterCheckSafety(t *testing.T) {
+	data, err := os.ReadFile(adapterL5X)
+	must(t, err)
+	project := func(class string) string {
+		p := filepath.Join(t.TempDir(), "p.L5X")
+		tag := `<Tag Name="Stop" TagType="Base" DataType="BOOL" Class="` + class + `" Constant="false" ExternalAccess="Read/Write"/>`
+		text := strings.Replace(string(data), "<Tags>", "<Tags>"+tag, 1)
+		if text == string(data) {
+			t.Fatal("no tags in the project")
+		}
+		must(t, os.WriteFile(p, []byte(text), 0o600))
+		return p
+	}
+	safety := project("Safety")
+	check := func(p string, more ...string) result {
+		return run(t, append([]string{"adapter", "--project", p, "--allow-client", "127.0.0.1", "--check"}, more...)...)
+	}
+	check(safety).want(t, 0).has(t, "ready: 7 tag(s) served, 1 left out (1 safety)", "left-out", "safety", "Stop: a safety tag")
+	check(safety, "--format", "table").want(t, 0).has(t, "left-out", "safety", "Stop")
+	check(safety, "--format", "json").want(t, 0).has(t, `"outcome": "ready"`, `"left_out": 1`, `"safety_left_out": 1`, `"code": "safety"`, `"name": "Stop"`)
+	check(project("Unheard")).want(t, 1).has(t, "incomplete: 7 tag(s) served, 1 left out,", "class-unknown", "Stop")
+
+	a := startAdapter(t, "--project", safety, "--allow-client", "127.0.0.1")
+	if d := a.detail(t, "project"); len(d) != 1 || !strings.Contains(d[0], "1 left out (1 safety)") {
+		t.Errorf("project: %q", d)
+	}
+	if r := run(t, "tag", "read", a.addr, "Stop"); r.code == 0 {
+		t.Errorf("a safety tag was served: %s", r.stdout)
+	}
 }
 
 // Flags that contradict each other, and files that do not fit the project, are refused
@@ -126,6 +160,15 @@ func TestAdapterProjectInvalid(t *testing.T) {
 		{"any client alone", []string{"--allow-any-client"}, code, "--project"},
 		{"a host name", []string{"--project", adapterL5X, "--allow-client", "localhost"}, address, "localhost"},
 		{"an address with a mask", []string{"--project", adapterL5X, "--allow-client", "10.0.0.7/24"}, address, "no network"},
+		{"a mapped network", []string{"--project", adapterL5X, "--allow-client", "::ffff:10.0.0.0/104"}, address, "::ffff:10.0.0.0"},
+		{"IPv6, which the adapter does not serve", []string{"--project", adapterL5X, "--allow-client", "::1"}, address, "IPv4 only"},
+		{"an IPv6 network beside an address", with("--allow-client", "2001:db8::/32"), address, "IPv4 only"},
+		{"an address with a zone", []string{"--project", adapterL5X, "--allow-client", "fe80::1%en0"}, address, "fe80::1%en0"},
+		{"an address with a port", []string{"--project", adapterL5X, "--allow-client", "10.0.0.7:44818"}, address, "10.0.0.7:44818"},
+		{"a mask too long", []string{"--project", adapterL5X, "--allow-client", "10.0.0.0/33"}, address, "10.0.0.0/33"},
+		{"half an address", []string{"--project", adapterL5X, "--allow-client", "10.0"}, address, "10.0"},
+		{"two in one", []string{"--project", adapterL5X, "--allow-client", "10.0.0.1 10.0.0.2"}, address, "10.0.0.2"},
+		{"one of two is wrong", with("--allow-client", "nobody"), address, "nobody"},
 		{"an empty client", []string{"--project", adapterL5X, "--allow-client", ""}, code, "--allow-client"},
 		{"no L5X", []string{"--project", "../testdata/garbage.eds", "--allow-any-client"}, "invalid_l5x", ""},
 		{"no file", []string{"--project", "none.L5X", "--allow-any-client"}, "input_file_open_failed", ""},
@@ -179,6 +222,20 @@ faults:
 	if code := a.stop(t); code != 0 || a.events(t)["scenario-ended"] != 0 {
 		t.Errorf("exit %d: %s", code, a.stdout.String())
 	}
+}
+
+// The scenario is what the file said at the start: whoever changes the file later changes
+// nothing in the adapter, and no request does.
+func TestAdapterScenarioReadOnce(t *testing.T) {
+	p := scenarioFile(t, "faults: [{kind: refuse, tag: Speed, status: 0x02}]")
+	a := startAdapter(t, "--project", adapterL5X, "--allow-client", "127.0.0.1", "--scenario", p)
+	run(t, "tag", "read", a.addr, "Speed").want(t, 6)
+	must(t, os.WriteFile(p, []byte("faults: [{kind: refuse, tag: Count, status: 0x02}]"), 0o600))
+	run(t, "tag", "read", a.addr, "Speed").want(t, 6)
+	run(t, "tag", "read", a.addr, "Count").want(t, 0)
+	must(t, os.Remove(p))
+	run(t, "tag", "read", a.addr, "Speed").want(t, 6)
+	run(t, "tag", "read", a.addr, "Count").want(t, 0)
 }
 
 // Without a project nobody has to be named, as before.

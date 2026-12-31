@@ -230,7 +230,7 @@ type AdapterConfig struct {
 	Project        string   `env:"ETHERNETIPCTL_ADAPTER_PROJECT" desc:"Logix project (L5X) to serve as a simulated controller, in place of a model; needs --allow-client or --allow-any-client" flag:"project"`
 	Scenario       string   `env:"ETHERNETIPCTL_ADAPTER_SCENARIO" desc:"With --project: file (YAML or JSON) with values to set at given times, and faults" flag:"scenario"`
 	Check          bool     `desc:"With --project: read and check everything, report what is served and what is left out, and do not listen" flag:"check"`
-	AllowClients   []string `desc:"With --project: IP address or network (CIDR) of a client to let in, repeatable; all others are refused" flag:"allow-client"`
+	AllowClients   []string `desc:"With --project: IPv4 address or network (CIDR) of a client to let in, repeatable; all others are refused. A filter, not authentication" flag:"allow-client"`
 	AllowAnyClient bool     `desc:"With --project: let every client in" flag:"allow-any-client"`
 
 	Listen      string        `env:"ETHERNETIPCTL_LISTEN" desc:"TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port" flag:"listen"`

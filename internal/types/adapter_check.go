@@ -10,7 +10,7 @@ import (
 
 // Outcomes of AdapterCheckResult.
 const (
-	// AdapterReady: everything that the project reader took is served.
+	// AdapterReady: everything is served but safety parts, which never are.
 	AdapterReady = "ready"
 	// AdapterIncomplete: the adapter can serve the project, but not all of it.
 	AdapterIncomplete = "incomplete"
@@ -24,7 +24,10 @@ type AdapterCheckResult struct {
 	// Served are the full names of the tags, those that no client may access included.
 	Served []string `json:"served"`
 	// LeftOut counts the findings that a client does not find.
-	LeftOut  int              `json:"left_out"`
+	LeftOut int `json:"left_out"`
+	// Safety counts those of them that are safety parts: they do not make the outcome
+	// "incomplete".
+	Safety   int              `json:"safety_left_out"`
 	Findings []AdapterFinding `json:"findings"`
 	// Clients are the addresses and networks let in; AnyClient says that all are.
 	Clients   []string `json:"clients"`
@@ -44,6 +47,15 @@ type AdapterFinding struct {
 	Line    int    `json:"line,omitempty"`
 }
 
+// LeftOutText says how much is left out, and how much of it because it is safety.
+func (r *AdapterCheckResult) LeftOutText() string {
+	s := strconv.Itoa(r.LeftOut) + " left out"
+	if r.Safety > 0 {
+		s += fmt.Sprintf(" (%d safety)", r.Safety)
+	}
+	return s
+}
+
 func (f *AdapterFinding) level() string {
 	if f.LeftOut {
 		return "left-out"
@@ -58,7 +70,7 @@ func (r *AdapterCheckResult) MarshalTextOutput() (string, error) {
 	if r.AnyClient {
 		clients = "every client"
 	}
-	_, _ = fmt.Fprintf(&b, "%s: %s, %s: %d tag(s) served, %d left out, %d note(s)\n", r.File, extent(r.Complete), r.Outcome, len(r.Served), r.LeftOut, len(r.Findings)-r.LeftOut)
+	_, _ = fmt.Fprintf(&b, "%s: %s, %s: %d tag(s) served, %s, %d note(s)\n", r.File, extent(r.Complete), r.Outcome, len(r.Served), r.LeftOutText(), len(r.Findings)-r.LeftOut)
 	_, _ = fmt.Fprintf(&b, "  lets in %s; %d step(s), %d fault(s)\n", clients, r.Steps, r.Faults)
 	for i := range r.Findings {
 		f := &r.Findings[i]

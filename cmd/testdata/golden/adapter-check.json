@@ -97,7 +97,7 @@
       "name": "Program:Main.Step"
     },
     {
-      "code": "excluded",
+      "code": "safety",
       "kind": "tag",
       "left_out": true,
       "line": 36,
@@ -105,7 +105,7 @@
       "name": "Stop"
     },
     {
-      "code": "excluded",
+      "code": "safety",
       "kind": "program",
       "left_out": true,
       "line": 46,
@@ -116,6 +116,7 @@
   "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
   "left_out": 3,
   "outcome": "incomplete",
+  "safety_left_out": 2,
   "served": [
     "LineSpeed",
     "MaxSpeed",

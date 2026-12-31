@@ -38,11 +38,15 @@ type peer struct {
 	name, digest string
 	// noList and noWrite say why the client has no tag list or no write of an element.
 	noList, noWrite string
+	// resends says why a write whose answer is lost is done again: a known difference of
+	// the client, checked as such.
+	resends string
 }
 
 var peers = []peer{
 	{name: "pycomm3", digest: "sha256:6ce41f9aa299dd348698d877affef158bda721b1148b3a58e09fff5db5422f77"},
-	{name: "libplctag", digest: "sha256:491cf5d9c86a4187c26eca2914f0191d4e3bd5a12b3e987108d2d4d45126802c"},
+	{name: "libplctag", digest: "sha256:491cf5d9c86a4187c26eca2914f0191d4e3bd5a12b3e987108d2d4d45126802c",
+		resends: "libplctag 2.7.3 puts a request without an answer back in its queue after 2 s and sends it again over a new connection (session.c, exchange_step and requeue_batch)"},
 	{name: "gologix", digest: "sha256:e25f54e901db8efb916a89dfc5ad7b49d70af978820c87b8b037884053a4b8b1"},
 	{name: "pylogix", digest: "sha256:c2a7a5338a8d9e7187e1837212668a5b9531ca43c15e094a9fccd49e2e139bce"},
 	{name: "eiprs", digest: "sha256:1b2c90beb1f74b2f62acc3c6d1f39f1502183e4d1d02d5e63c77345670dcd74a"},
@@ -318,7 +322,10 @@ func TestAdmission(t *testing.T) {
 	}
 }
 
-// A write whose answer is lost was done, whatever the client says of it.
+// A write whose answer is lost was done. A client reports that it does not know, and does
+// not send the write again: for a write that is not the same when done twice, a pulse or an
+// increment, that would be a second one. The clients that do are known by name, and what
+// they do is checked: a client that starts to, or stops, fails the test.
 func TestLostAnswer(t *testing.T) {
 	for _, p := range peers {
 		if p.noWrite != "" {
@@ -328,9 +335,13 @@ func TestLostAnswer(t *testing.T) {
 			t.Parallel()
 			c := start(t, "--allow-any-client", "--scenario", "faults.yaml")
 			r := p.write(t, c, "LineSpeed", "702")
-			n := c.count(t, "tag-write")
-			t.Logf("%s says done: %v, after %d write(s) in the controller", p.name, r.done(), n)
-			if n == 0 || (r.done() && n < 2) {
+			n, conns := c.count(t, "tag-write"), c.count(t, `connected`)
+			t.Logf("%s says done: %v, after %d write(s) in the controller over %d connection(s)", p.name, r.done(), n, conns)
+			if p.resends != "" {
+				if !r.done() || n != 2 || conns != 2 {
+					t.Errorf("known difference changed (%s): %d write(s) over %d connection(s), and the client got: %s", p.resends, n, conns, r.raw)
+				}
+			} else if r.done() || n != 1 {
 				t.Errorf("%d write(s), and the client got: %s", n, r.raw)
 			}
 			if got := tool(t, c, "LineSpeed"); !strings.Contains(got, "702") {

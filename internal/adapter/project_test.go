@@ -20,7 +20,7 @@ import (
 )
 
 func TestAdmitted(t *testing.T) {
-	clients, err := parseClients([]string{"192.0.2.7", "10.1.0.0/16", "2001:db8::/32", "::1", "::ffff:198.51.100.9"})
+	clients, err := parseClients([]string{"192.0.2.7", "10.1.0.0/16", "::ffff:198.51.100.9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestAdmitted(t *testing.T) {
 	}
 	for a, want := range map[string]bool{
 		"192.0.2.7": true, "::ffff:192.0.2.7": true, "192.0.2.8": false, "10.1.255.1": true, "10.2.0.1": false,
-		"2001:db8::5": true, "2001:db9::5": false, "::1": true, "fe80::1%eth0": false, "127.0.0.1": false, "198.51.100.9": true,
+		"2001:db8::5": false, "::1": false, "::": false, "::ffff:10.1.2.3": true, "::ffff:10.2.0.1": false, "fe80::1%eth0": false, "127.0.0.1": false, "198.51.100.9": true,
 	} {
 		udp := net.UDPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr(a), 5000))
 		if s.admitted(tcp(a)) != want || s.admitted(udp) != want {
