@@ -26,6 +26,9 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **A change can go unseen** when it ends as it began while the tags are read, and always with a controller that does not tell of changes (`"changes": "not-told"`).
 - **No form for every type.** Time types of newer firmware, elements of an array of BOOL and single bits are not read; more than 65535 elements are read element by element. The limits are 4096 tags, 262144 values and 32 MiB.
 - **`snapshot compare` has no tolerance.** Values are equal when their bits are.
+- **What is not known does not agree.** A controller that does not tell the external access of its tags, as older firmware, gives `"schema": "indeterminate"` and exit code 1, also when both snapshots are of it and every value is equal. The access of a single member is never known, and not part of the answer.
+- **A snapshot file is not protected.** Its strict form finds mistakes and no manipulation. Sign it or keep its checksum when that matters: `snapshot inspect` and `snapshot compare` show the SHA-256.
+- **No image of memory.** The values of supported types keep every bit; padding and other octets without a name are left out.
 - **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix emulation and the simulated controller of this tool.
 
 ## Logix projects
