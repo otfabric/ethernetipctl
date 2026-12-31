@@ -52,6 +52,14 @@ ethernetipctl completion powershell | Out-String | Invoke-Expression
 
 ---
 
+## Guides
+
+Complete runs with a sample project, against a simulated controller:
+
+- [Test a PLC client without a controller](docs/guides/test-a-client.md)
+- [Go code from a Logix project](docs/guides/go-code-from-a-project.md)
+- [Compare a running controller with a project](docs/guides/compare-a-controller.md)
+
 ## Quick start
 
 [Install](#install) ethernetipctl. No device at hand? Start the simulated adapter in one terminal:
@@ -196,11 +204,14 @@ Results go to stdout; progress, connection state, summaries and the debug trace 
 | `io <host> --config --output --input --output-size --input-size --rpi [--duration] [--output-data HEX --yes]` | Stream the inputs of an I/O connection | **yes** with output data |
 | `assembly read <host> <instance>` / `assembly write <host> <instance> --data HEX --yes` | Assembly data (attribute 3 of class 4) | write: **yes** |
 | `diagnose <host>` | Structured checks with timing | no |
-| `tag read\|read-many\|write\|write-many\|list\|types\|decode …` | Rockwell Logix tags (vendor specific) | write: **yes** |
+| `tag read\|read-many\|watch\|write\|write-many\|list\|types\|decode …` | Rockwell Logix tags (vendor specific) | write: **yes** |
 | `eds inspect\|validate\|generate\|codegen …` | Electronic Data Sheets | no |
 | `project inspect\|validate <file.L5X>` | Logix project: declarations, and what it leaves open or out | no |
 | `project compare <required.L5X> (<actual.L5X> \| --controller <host>)` | Compare a project with another one, or with a controller | no |
 | `generate go --project <file.L5X> [--tag T ...]` | Go types and checked tag bindings of a Logix project | no |
+| `snapshot take <host> <tag> [<tag>...] --output file.json` | Save the values of Logix tags, with their types, in a file | no |
+| `snapshot compare <before.json> (<after.json> \| --controller <host>)` | What differs between two snapshots, or a snapshot and a controller | no |
+| `snapshot inspect <file.json>` | Check a snapshot, and show what is in it | no |
 | `adapter [--config model.yaml]` (alias `server`) | Simulated adapter | — |
 | `adapter --project <file.L5X> --allow-client <address> [--scenario file.yaml] [--check]` | A Logix project as a simulated controller | — |
 | `version [--json]`, `completion bash\|zsh\|fish\|powershell` | The version on one line (or JSON); shell completion | |
@@ -329,12 +340,15 @@ ethernetipctl tag read 192.168.1.10 'Local:1:I.Data[0]' --route 1/0   # an I/O m
 ethernetipctl tag write 192.168.1.10 Setpoint --type REAL --value 12.5 --route 1/0 --yes
 ethernetipctl tag write 192.168.1.10 Flags.3 --type DINT --value 1 --route 1/0 --yes
 ethernetipctl tag read-many 192.168.1.10 Count Speed Values[2] --route 1/0
+ethernetipctl tag watch 192.168.1.10 Count Speed --route 1/0 --interval 500ms --changes
 ethernetipctl tag write-many 192.168.1.10 Count=DINT:42 Speed=REAL:12.5 --route 1/0 --yes
 ethernetipctl tag types 192.168.1.10 0x123 --route 1/0
 ethernetipctl tag decode 192.168.1.10 Motors[1] --route 1/0 --connected
 ```
 
 `tag read-many` and `tag write-many` give one outcome for each tag and exit `7` when one of them failed. They are not transactions: a refused tag does not hold back the others. A write is never sent twice; one without an answer is reported as `unknown`: read the tag and decide.
+
+`tag watch` reads the tags you name (at most 100) at an interval of 100 ms or more and writes a record per round, or with `--changes` only what changed. It polls: a value that changes and changes back between two rounds is not seen.
 
 Against the simulated adapter's tag database (`adapter --logix`):
 
@@ -393,6 +407,28 @@ ethernetipctl generate go --project line1.L5X --tag LineSpeed --tag Program:Main
 L5X is the XML that Studio 5000 Logix Designer exports; ACD files are not read. A comparison is **compatible**, **incompatible** (a difference is certain), **indeterminate** (it cannot be verified) or **excluded** (safety parts). Everything but compatible exits `1`. A controller does not tell which tags are constants, what an alias stands for or the access of a member, so a comparison with one is indeterminate unless `--accept` names what you answer for; that is an assumption, which the report shows as such. Give a name with the code where you can (`type-not-described=TIMER`): the code alone covers every declaration, a type that is missing by mistake included. A name covers all that have it, and a data type and a tag can share one.
 
 The generated code can write a tag only when the project declares Read/Write for all of it and says that it is no constant, and the controller agrees at run time. An alias is only read. See `ethernetipctl generate go --help` for the rules and go-ethernetip's [L5X guide](https://github.com/otfabric/go-ethernetip/blob/main/docs/L5X.md) for the background.
+
+### Snapshots of Logix tags
+
+```console
+# Save the values and types of the tags you name. An existing file needs --force
+ethernetipctl snapshot take 192.168.1.10 LineSpeed Pump Program:Main.Step --route 1/0 --output before.json
+
+# What is in it?
+ethernetipctl snapshot inspect before.json
+
+# What is different now? Exit 0 only when every tag is equal, 1 otherwise
+ethernetipctl snapshot compare before.json --controller 192.168.1.10 --route 1/0
+
+# Only the types count for the exit code: values change while a process runs
+ethernetipctl snapshot compare before.json after.json --schema-only
+```
+
+Values keep every bit: 64-bit integers, NaN and infinity, arrays and nested structures. A tag, or a member, that cannot be read has the reason in its place, and `snapshot take` then exits `7`. When the tags of the controller change during the reading there is no file.
+
+The comparison answers two questions, each by itself: do the types agree, and do the values? It tells changed, incompatible, missing, added, unreadable and indeterminate tags apart. The identity of the device and the fingerprint of the project are shown beside that and decide nothing: equal values do not show that it is the same controller or the same project.
+
+A snapshot is not of one instant and is no backup, and nothing writes one back to a controller. The format is in go-ethernetip's [snapshot guide](https://github.com/otfabric/go-ethernetip/blob/main/docs/SNAPSHOT.md).
 
 ---
 
@@ -453,13 +489,13 @@ Every command writes `--format json`: one indented document, or JSON Lines for t
 | Exit code | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | Findings, after the report: `diagnose` with a failed or skipped check, `project compare` that is not compatible, `project validate` with an unresolved declaration |
+| 1 | Findings, after the report: `diagnose` with a failed or skipped check, `project compare` that is not compatible, `project validate` with an unresolved declaration, `snapshot compare` with a tag that is not equal |
 | 2 | Usage: unknown command or flag, missing argument, a change without `--yes` (`confirmation_required`) |
-| 3 | Invalid input (nothing sent), `eds validate` of a file with errors, a file that is no valid L5X |
+| 3 | Invalid input (nothing sent), `eds validate` of a file with errors, a file that is no valid L5X or no snapshot |
 | 4 | Transport: connection refused or lost, cannot listen |
 | 5 | Timeout: no answer, or an I/O connection timed out |
 | 6 | Refused by the target (CIP status) or protocol error |
-| 7 | Partial: `tag read-many` or `tag write-many` with a tag that failed |
+| 7 | Partial: `tag read-many`, `tag write-many`, `tag watch` or `snapshot take` with a tag that failed |
 | 8 | Unsupported by the peer |
 | 10 | Output or internal error |
 | 130 | Interrupted before a result |
@@ -502,6 +538,7 @@ cmd/device/            Commands on one device: discover, identify, status, servi
 cmd/tag/               Rockwell Logix tag commands
 cmd/eds/               EDS commands
 cmd/project/           Logix projects: inspect, validate, compare
+cmd/snapshot/          Snapshots of tags: take, inspect, compare
 cmd/generate/          Go code from a Logix project
 cmd/adapter/           The simulated adapter
 internal/eip/          What the commands do with go-ethernetip, and error classification
@@ -512,8 +549,9 @@ internal/types/        Output data models
 internal/runner/       Command wiring, formatted and streaming runs, fatal rendering
 internal/errs/         Typed errors, stable codes, exit-code mapping
 internal/cli/          Shared Cobra helpers
-docs/                  Exit codes, JSON output contract, adapter model reference
-testdata/              EDS and L5X files and the example adapter model
+docs/                  Exit codes, JSON output contract, adapter model reference, guides
+interop/               Tests with clients of other authors and the published image (Docker)
+testdata/              EDS and L5X files, snapshots and the example adapter model
 ```
 
 ## Development

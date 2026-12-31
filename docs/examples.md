@@ -34,7 +34,7 @@ ADDRESS          PRODUCT                VENDOR  DEVICE_TYPE             PRODUCT_
 
 ```console
 $ ethernetipctl identify 127.0.0.1
-Identity of 127.0.0.1:44818 (in 2 ms)
+Identity of 127.0.0.1:44818 (in 1 ms)
 ListIdentity:
   protocol version: 1
   socket:         127.0.0.1:44818
@@ -60,7 +60,7 @@ Identity object (Get_Attributes_All @1/1):
 
 ```console
 $ ethernetipctl status 127.0.0.1
-127.0.0.1:44818: ok  state 3 operational  status 0x0000 -  "ethernetipctl adapter" (vendor 65535 -, Communications Adapter, product 1, rev 1.1, serial 0x00000001)  (0.2 ms)
+127.0.0.1:44818: ok  state 3 operational  status 0x0000 -  "ethernetipctl adapter" (vendor 65535 -, Communications Adapter, product 1, rev 1.1, serial 0x00000001)  (0.1 ms)
 ```
 
 ### Services
@@ -192,11 +192,11 @@ Forward_Open tests, an input-only connection streaming inputs, an exclusive owne
 
 ```console
 $ ethernetipctl forward-open 127.0.0.1 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 10ms
-Forward_Open to 127.0.0.1:44818 accepted in 0.1 ms (class 1 cyclic, O->T 38 octets, T->O 34 octets)
+Forward_Open to 127.0.0.1:44818 accepted in 0.2 ms (class 1 cyclic, O->T 38 octets, T->O 34 octets)
   class:          1
-  O->T conn ID:   0x1FC95A4B
-  T->O conn ID:   0xA773B2F5
-  triad:          serial 14039 vendor 65535 originator 800507845
+  O->T conn ID:   0xC3DACA1B
+  T->O conn ID:   0xC3C5A6D3
+  triad:          serial 33917 vendor 65535 originator 1976136839
   API:            O->T 10 ms, T->O 10 ms
   path:           [class 0x04] [instance 151] [point 150] [point 100]
 closed again with Forward_Close
@@ -215,8 +215,8 @@ $ echo $?
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
-I/O connection to 127.0.0.1:44818 open: O->T 0x5A56E1F6, T->O 0xA29EC4DB, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
-2026-12-31T10:34:16.613Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+I/O connection to 127.0.0.1:44818 open: O->T 0x6A9F7B61, T->O 0x3B7A5D97, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
+2026-12-31T15:10:17.037Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
 ```
 
@@ -224,9 +224,9 @@ I/O connection to 127.0.0.1:44818 open: O->T 0x5A56E1F6, T->O 0xA29EC4DB, API 10
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 100ms --duration 250ms --output-data aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899 --yes --format json
-I/O connection to 127.0.0.1:44818 open: O->T 0xD5CAEF71, T->O 0xC106F2A3, API 100ms/100ms, path [class 0x04] [instance 151] [point 150] [point 100]
-{"received_at":"2026-12-31T10:34:16.999Z","seq":1,"run":true,"size":32,"data":"0102030405060708091011121314151617181920212223242526272829303132"}
-{"received_at":"2026-12-31T10:34:17.101Z","seq":2,"run":true,"size":32,"data":"aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"}
+I/O connection to 127.0.0.1:44818 open: O->T 0x62328181, T->O 0x16B788B5, API 100ms/100ms, path [class 0x04] [instance 151] [point 150] [point 100]
+{"received_at":"2026-12-31T15:10:17.408Z","seq":1,"run":true,"size":32,"data":"0102030405060708091011121314151617181920212223242526272829303132"}
+{"received_at":"2026-12-31T15:10:17.510Z","seq":2,"run":true,"size":32,"data":"aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"}
 2 sample(s) written; sent 3, received 3, dropped 0, duplicates 1; state connected
 ```
 
@@ -253,14 +253,14 @@ Connection Manager counters:
 ```console
 $ ethernetipctl diagnose 127.0.0.1
 Diagnosis of 127.0.0.1:44818: 8 passed, 0 failed, 0 skipped in 2 ms
-  OK      tcp-connect               0.3 ms  address=127.0.0.1:44818
-  OK      register-session          0.1 ms  session=0x620FC68D
+  OK      tcp-connect               0.2 ms  address=127.0.0.1:44818
+  OK      register-session          0.1 ms  session=0x2C469D17
   OK      list-identity             0.1 ms  product_name=ethernetipctl adapter revision=1.1 state=operational status=0x0000 vendor_id=65535
   OK      list-services             0.1 ms  services=Communications
   OK      identity                  0.1 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
   OK      tcpip-interface           0.2 ms  gateway=0.0.0.0 ip=127.0.0.1 mask=0.0.0.0 status=1
-  OK      ethernet-link             0.3 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
-  OK      connection-manager        0.6 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
+  OK      ethernet-link             0.2 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
+  OK      connection-manager        0.5 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
 ```
 
 ## Logix tags (Rockwell, vendor specific)
@@ -284,7 +284,7 @@ Tags of controller scope at 127.0.0.1:44818: 6 (project "OTFabric")
 
 ```console
 $ ethernetipctl tag read 127.0.0.1 Count
-Count = DINT[1] at 127.0.0.1:44818 in 0.2 ms
+Count = DINT[1] at 127.0.0.1:44818 in 0.1 ms
   [0] 42
 ```
 
@@ -309,7 +309,7 @@ $ ethernetipctl tag read 127.0.0.1 Count --format json
   "values": [
     42
   ],
-  "rtt_ms": 0.107
+  "rtt_ms": 0.115
 }
 ```
 
@@ -317,7 +317,7 @@ $ ethernetipctl tag read 127.0.0.1 Count --format json
 
 ```console
 $ ethernetipctl tag read 127.0.0.1 Values\[2\] --count 4
-Values[2] = INT[4] at 127.0.0.1:44818 in 0.2 ms
+Values[2] = INT[4] at 127.0.0.1:44818 in 0.1 ms
   [0] 2
   [1] 3
   [2] 4
@@ -328,14 +328,14 @@ Values[2] = INT[4] at 127.0.0.1:44818 in 0.2 ms
 
 ```console
 $ ethernetipctl tag write 127.0.0.1 Flags.3 --type DINT --value 1 --yes
-Wrote Flags.3 = DINT[1] {1} at 127.0.0.1:44818 in 0.1 ms
+Wrote Flags.3 = DINT[1] {1} at 127.0.0.1:44818 in 0.2 ms
 ```
 
 ### A STRING
 
 ```console
 $ ethernetipctl tag read 127.0.0.1 Name
-Name = STRING[1] at 127.0.0.1:44818 in 0.1 ms
+Name = STRING[1] at 127.0.0.1:44818 in 0.2 ms
   [0] "line 1"
 ```
 
@@ -355,11 +355,27 @@ $ echo $?
 
 ```console
 $ ethernetipctl tag read-many 127.0.0.1 Count Speed Values\[2\] Name
-4 of 4 tags read at 127.0.0.1:44818 in 0.1 ms
+4 of 4 tags read at 127.0.0.1:44818 in 0.2 ms
   Count                    read     DINT     7
   Speed                    read     REAL     2.5
   Values[2]                read     INT      2
   Name                     read     STRING   "line 1"
+```
+
+### Watch tags: three rounds
+
+```console
+$ ethernetipctl tag watch 127.0.0.1 Count Speed --interval 100ms --count 3
+2026-12-31T15:10:17.854Z round 1
+  Count                    read     DINT     7
+  Speed                    read     REAL     2.5
+2026-12-31T15:10:17.956Z round 2
+  Count                    read     DINT     7
+  Speed                    read     REAL     2.5
+2026-12-31T15:10:18.056Z round 3
+  Count                    read     DINT     7
+  Speed                    read     REAL     2.5
+3 round(s), 0 read(s) without a value
 ```
 
 ### A structure's template
@@ -652,25 +668,106 @@ func BindRange(ctx context.Context, c *logix.Client) (*logix.Binding[Limits], er
 }
 ```
 
+## Snapshots of Logix tags
+
+The values of chosen tags in a file, and what differs later.
+
+### Save tags
+
+```console
+$ ethernetipctl snapshot take 127.0.0.1 Count Speed Values Motors --output before.json
+4 of 4 tags read in full at 127.0.0.1:44818
+Read     2026-12-31T15:10:18.246122Z to 2026-12-31T15:10:18.246912Z
+Device   ethernetipctl adapter, revision 1.1, vendor 65535, product code 1, serial 0x00000001
+  Count                    read       DINT         read-write
+  Motors                   read       Motor[2]     read-write
+  Speed                    read       REAL         read-write
+  Values                   read       INT[10]      read-write
+wrote before.json (snapshot, 1686 octets, sha256 a8b5b534dbae295183fbbcb1b8b825a2a4829c9ff5a72f6f9da161a2120ba596)
+```
+
+### What is in a snapshot
+
+```console
+$ ethernetipctl snapshot inspect before.json --format table
+TAG     STATE  TYPE      ACCESS      FROM                         TO
+---     -----  ----      ------      ----                         --
+Count   read   DINT      read-write  2026-12-31T15:10:18.246608Z  2026-12-31T15:10:18.246748Z
+Motors  read   Motor[2]  read-write  2026-12-31T15:10:18.246608Z  2026-12-31T15:10:18.246748Z
+Speed   read   REAL      read-write  2026-12-31T15:10:18.246608Z  2026-12-31T15:10:18.246748Z
+Values  read   INT[10]   read-write  2026-12-31T15:10:18.246608Z  2026-12-31T15:10:18.246748Z
+```
+
+### Change a value
+
+```console
+$ ethernetipctl tag write 127.0.0.1 Values\[2\] --type INT --value -5 --yes
+Wrote Values[2] = INT[1] {-5} at 127.0.0.1:44818 in 0.1 ms
+```
+
+### Compare with the controller
+
+```console
+$ ethernetipctl snapshot compare before.json --controller 127.0.0.1
+Before   before.json, read 2026-12-31T15:10:18.246122Z
+After    127.0.0.1:44818, read 2026-12-31T15:10:18.297194Z
+Outcome  different: types compatible, values changed
+Beside   device identity same, project fingerprint unknown (not part of the outcome)
+  Count                    equal
+  Motors                   equal
+  Speed                    equal
+  Values                   changed
+      value       Values[2]: 2 -> -5
+$ echo $?
+1
+```
+
+### The same, when only the types count for the exit code
+
+```console
+$ ethernetipctl snapshot compare before.json --controller 127.0.0.1 --schema-only --format table
+TAG     OUTCOME  SCHEMA      VALUES   DIFFERENCE  NAME       BEFORE  AFTER
+---     -------  ------      ------   ----------  ----       ------  -----
+Count   equal    compatible  equal    -           -          -       -
+Motors  equal    compatible  equal    -           -          -       -
+Speed   equal    compatible  equal    -           -          -       -
+Values  changed  compatible  changed  value       Values[2]  2       -5
+```
+
+### Save tags: one is not there
+
+```console
+$ ethernetipctl snapshot take 127.0.0.1 Count Nope --output partial.json
+1 of 2 tags read in full at 127.0.0.1:44818
+Read     2026-12-31T15:10:18.328557Z to 2026-12-31T15:10:18.329099Z
+Device   ethernetipctl adapter, revision 1.1, vendor 65535, product code 1, serial 0x00000001
+  Count                    read       DINT         read-write
+  Nope                     not-listed -            unknown
+wrote partial.json (snapshot, 741 octets, sha256 ba452747632c0b8ae0a464b0c9f1ea666078f2d8095f832a67e6f5cf01720de0)
+$ echo $?
+7
+```
+
 ## The simulated adapter's events
 
 What the adapter printed while the examples above ran (its stdout, one line per event; --format json writes JSON Lines), without the connected and disconnected events of each command's session.
 
 ```console
 $ ethernetipctl adapter --listen 127.0.0.1 --io-address 127.0.0.1:2223 --echo --logix
-2026-12-31T10:34:15.325Z  listening           address=127.0.0.1:44818  detail=io 127.0.0.1:2223 udp 127.0.0.1:44818
-2026-12-31T10:34:16.478Z  connection-opened   remote=127.0.0.1:56057  connection=class3 ot=0xA0F96307 to=0x5F7DF989 serial=48191 path=@2/1
-2026-12-31T10:34:16.478Z  connection-closed   remote=127.0.0.1  connection=class3 ot=0xA0F96307 to=0x5F7DF989 serial=48191 path=@2/1
-2026-12-31T10:34:16.563Z  assembly-write      instance=150  size=32  data=0102030405060708091011121314151617181920212223242526272829303132  run=true
-2026-12-31T10:34:16.589Z  connection-opened   remote=127.0.0.1:56065  connection=class1 ot=0x1FC95A4B to=0xA773B2F5 serial=14039 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-31T10:34:16.589Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x1FC95A4B to=0xA773B2F5 serial=14039 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-31T10:34:16.613Z  connection-opened   remote=127.0.0.1:56067  connection=class1 ot=0x5A56E1F6 to=0xA29EC4DB serial=19608 path=[class 0x04] [instance 151] [point 152] [point 100]
-2026-12-31T10:34:16.966Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x5A56E1F6 to=0xA29EC4DB serial=19608 path=[class 0x04] [instance 151] [point 152] [point 100]
-2026-12-31T10:34:16.999Z  connection-opened   remote=127.0.0.1:56068  connection=class1 ot=0xD5CAEF71 to=0xC106F2A3 serial=6407 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-31T10:34:16.999Z  assembly-write      instance=150  size=32  data=aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899  run=true
-2026-12-31T10:34:17.252Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0xD5CAEF71 to=0xC106F2A3 serial=6407 path=[class 0x04] [instance 151] [point 150] [point 100]
-2026-12-31T10:34:17.323Z  tag-write           tag=Count
-2026-12-31T10:34:17.364Z  tag-write           tag=Flags
-2026-12-31T10:34:17.390Z  tag-write           tag=Count
-2026-12-31T10:34:17.390Z  tag-write           tag=Speed
+2026-12-31T15:10:15.736Z  listening           address=127.0.0.1:44818  detail=io 127.0.0.1:2223 udp 127.0.0.1:44818
+2026-12-31T15:10:16.855Z  connection-opened   remote=127.0.0.1:57611  connection=class3 ot=0x1647428C to=0xEA06B0B5 serial=49235 path=@2/1
+2026-12-31T15:10:16.856Z  connection-closed   remote=127.0.0.1  connection=class3 ot=0x1647428C to=0xEA06B0B5 serial=49235 path=@2/1
+2026-12-31T15:10:16.961Z  assembly-write      instance=150  size=32  data=0102030405060708091011121314151617181920212223242526272829303132  run=true
+2026-12-31T15:10:17.002Z  connection-opened   remote=127.0.0.1:57619  connection=class1 ot=0xC3DACA1B to=0xC3C5A6D3 serial=33917 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-31T15:10:17.002Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0xC3DACA1B to=0xC3C5A6D3 serial=33917 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-31T15:10:17.037Z  connection-opened   remote=127.0.0.1:57621  connection=class1 ot=0x6A9F7B61 to=0x3B7A5D97 serial=12671 path=[class 0x04] [instance 151] [point 152] [point 100]
+2026-12-31T15:10:17.390Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x6A9F7B61 to=0x3B7A5D97 serial=12671 path=[class 0x04] [instance 151] [point 152] [point 100]
+2026-12-31T15:10:17.408Z  connection-opened   remote=127.0.0.1:57623  connection=class1 ot=0x62328181 to=0x16B788B5 serial=14913 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-31T15:10:17.408Z  assembly-write      instance=150  size=32  data=aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899  run=true
+2026-12-31T15:10:17.661Z  connection-closed   remote=127.0.0.1  connection=class1 ot=0x62328181 to=0x16B788B5 serial=14913 path=[class 0x04] [instance 151] [point 150] [point 100]
+2026-12-31T15:10:17.741Z  tag-write           tag=Count
+2026-12-31T15:10:17.790Z  tag-write           tag=Flags
+2026-12-31T15:10:17.822Z  tag-write           tag=Count
+2026-12-31T15:10:17.822Z  tag-write           tag=Speed
+2026-12-31T15:10:18.281Z  tag-write           tag=Values
 ```

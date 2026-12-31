@@ -62,6 +62,9 @@ func TestDeviceStringsEscaped(t *testing.T) {
 	const odd = "x\x1b]0;t\x07\r\n\x7f\xc2\x85\xe2\x80\xa8\xff"
 	id := Identity{ProductName: odd}
 	h := uint16(0x0BEE)
+	oddInfo := SnapshotInfo{Controller: &SnapshotController{Name: odd}, Project: &SnapshotProject{Fingerprint: "l5x1:0"}}
+	oddTags := []SnapshotTag{{Name: odd, Type: odd, Dims: []int{2}, Project: &SnapshotTagProject{Outcome: "o", Codes: []string{"c"}}, Unreadable: []SnapshotUnreadable{{Name: odd, Reason: odd}}}}
+	oddDiffs := []SnapshotDifference{{Code: "value", Name: odd, Before: odd, After: odd}, {Code: "type", Name: odd, Before: odd}}
 	for name, v := range map[string]textTable{
 		"identify":  &IdentifyResult{Target: "t", Identity: &id},
 		"status":    &StatusResult{Target: "t", Identity: id},
@@ -83,6 +86,12 @@ func TestDeviceStringsEscaped(t *testing.T) {
 		"project validate": &ProjectValidateResult{Accepted: &Accepted{Accept: []Acceptance{{Code: "type-not-described", Name: odd}}}, Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
 		"project compare": &ProjectCompareResult{Actual: &ProjectSource{}, Additional: []ProjectName{{Kind: "tag", Name: odd}},
 			Declarations: []ProjectDeclaration{{ProjectName: ProjectName{Kind: "type", Name: odd}, Reasons: []ProjectReason{{Message: odd}}}, {ProjectName: ProjectName{Kind: "tag", Name: odd}, Needs: []ProjectName{{Name: odd}}}}},
+		"tag watch": &TagWatchRound{ControllerChanged: true, ExchangeError: &ErrorInfo{Message: odd},
+			Tags: []TagReadItem{{Tag: "T", Outcome: "read", Type: "STRING", Values: []any{odd}}, {Tag: "U", Outcome: "failed", Error: &ErrorInfo{Message: odd}}}},
+		"snapshot take":    &SnapshotTakeResult{SnapshotInfo: oddInfo, Tags: oddTags},
+		"snapshot inspect": &SnapshotInspectResult{SnapshotInfo: oddInfo, Tags: oddTags},
+		"snapshot compare": &SnapshotCompareResult{Before: SnapshotSource{SnapshotFile: &SnapshotFile{}}, After: SnapshotSource{Messaging: &Messaging{}},
+			Types: []SnapshotTypeDiff{{Name: odd, Differences: oddDiffs}}, Tags: []SnapshotTagDiff{{Name: odd, Differences: oddDiffs}, {Name: odd}}},
 		"diagnose": &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},
 	} {
 		text, err := v.MarshalTextOutput()

@@ -5,6 +5,7 @@ package tag
 
 import (
 	"context"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -12,7 +13,9 @@ import (
 	"github.com/otfabric/ethernetipctl/internal/cli"
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/eip"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/runner"
+	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 const vendorNote = `These are Rockwell Automation Logix services (ControlLogix, CompactLogix and compatible
@@ -24,7 +27,7 @@ func NewCmd(g *config.Global) *cobra.Command {
 		Use:   "tag",
 		Args:  cli.GroupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
-		Short: "Rockwell Logix (vendor-specific): read, write and list controller tags",
+		Short: "Rockwell Logix (vendor-specific): read, watch, write and list controller tags",
 		Long: `Read, write and list the tags of a Logix controller by name, and read its structure
 templates (UDTs).
 
@@ -37,7 +40,7 @@ are controller-scoped (Count), program-scoped (Program:Main.Count), array elemen
 (Values[3], Grid[1,2]), structure members (Motor.Speed), bits of an integer (Flags.5) or the
 tags of I/O modules (Local:1:I.Data[0], one controller-scoped name with colons).`,
 	}
-	cmd.AddCommand(newReadCmd(g), newReadManyCmd(g), newWriteCmd(g), newWriteManyCmd(g), newListCmd(g), newTypesCmd(g), newDecodeCmd(g))
+	cmd.AddCommand(newReadCmd(g), newReadManyCmd(g), newWatchCmd(g), newWriteCmd(g), newWriteManyCmd(g), newListCmd(g), newTypesCmd(g), newDecodeCmd(g))
 	return cmd
 }
 
@@ -91,6 +94,53 @@ The values are not of one instant: the controller's program may run between two 
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { return eip.CheckTagReadMany(args[1:]) },
 			func(ctx context.Context) (any, error) { return e.TagReadMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+	}
+	return cmd
+}
+
+func newWatchCmd(g *config.Global) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "watch <host[:port]> <tag> [<tag>...]",
+		Short: "Read chosen tags at an interval and write each round (Rockwell Logix)",
+		Long: `Read one element of each tag at once and then every --interval, and write one record per
+round, until --count, --duration, a signal or the end of the connection. Each tag has its
+own outcome in each round, as in "tag read-many": read, refused or failed.
+
+This is polling: the controller sends nothing on its own, and a value that changed and
+changed back between two rounds is not seen. The values of a round are not of one instant.
+Rounds do not overlap: one that would begin before the last one ended is left out, and
+counted in the next record ("missed"). At most 100 tags, and 100ms or more between rounds.
+There is no "all tags": name the tags.
+
+--changes writes the first round in full, and then only the tags whose value or outcome is
+another than in the round before; a round without any is not written. A record says when the
+controller reports that its tags changed (class 0xAC), such as after a download.
+
+A tag that is refused does not end the watch; the exit code is then 7. When an exchange as a
+whole fails, the watch ends with that error: it does not connect again. Nothing is written
+to the controller. JSON output is one object per line.
+
+` + vendorNote,
+		Example: `
+  ethernetipctl tag watch 192.168.1.10 Count Program:Main.Step --route 1/0 --interval 500ms
+  ethernetipctl tag watch 192.168.1.10 Count --route 1/0 --changes --duration 1m --format json
+`,
+		Args: cobra.MinimumNArgs(2),
+	}
+	cfg := config.TagWatchConfig{Interval: time.Second}
+	runner.RegisterCommandCfg(cmd, &cfg)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		e := device.Env(cmd, g)
+		return runner.RunStream(cmd, g.OutputFormat,
+			func() error {
+				if err := device.CheckGlobal(g); err != nil {
+					return err
+				}
+				return eip.CheckTagWatch(args[1:], cfg)
+			},
+			func(ctx context.Context, out *format.StreamWriter) (int, error) {
+				return e.TagWatch(ctx, args[0], args[1:], cfg, func(r *types.TagWatchRound) error { return out.Write(r) })
+			})
 	}
 	return cmd
 }

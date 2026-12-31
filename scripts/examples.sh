@@ -40,7 +40,7 @@ run() {
         printf '\n%s\n' "${out}"
         [[ ${code} -ne 0 ]] && printf '$ echo $?\n%d\n' "${code}"
         printf '```\n\n'
-    } >>"${OUT}"
+    } | sed "s|${WORK}/||g" >>"${OUT}"
 }
 
 section() { printf '## %s\n\n%s\n\n' "$1" "$2" >>"${OUT}"; }
@@ -96,6 +96,7 @@ run "Set one bit" tag write 127.0.0.1 Flags.3 --type DINT --value 1 --yes
 run "A STRING" tag read 127.0.0.1 Name
 run "Write several tags, one outcome each: one is not there" tag write-many 127.0.0.1 Count=DINT:7 Speed=REAL:2.5 Nope=DINT:1 --yes
 run "Read several tags" tag read-many 127.0.0.1 Count Speed Values[2] Name
+run "Watch tags: three rounds" tag watch 127.0.0.1 Count Speed --interval 100ms --count 3
 run "A structure's template" tag types 127.0.0.1 0x123
 run "A structure, decoded" tag decode 127.0.0.1 Motors[1]
 
@@ -112,6 +113,14 @@ run "Compare a project with a controller" project compare testdata/adapter.L5X -
 run "The same, accepting what no controller tells" project compare testdata/adapter.L5X --controller 127.0.0.1 --accept constant --accept member-access --format table
 run "What a simulated controller of a project has, before it serves it" adapter --project testdata/line.L5X --scenario testdata/scenario.yaml --allow-client 127.0.0.1 --check
 run "Generate Go code for two tags: an alias gets no write" generate go --project testdata/line.L5X --tag Range --tag PumpSpeed --package line
+
+section "Snapshots of Logix tags" "The values of chosen tags in a file, and what differs later."
+run "Save tags" snapshot take 127.0.0.1 Count Speed Values Motors --output "${WORK}/before.json"
+run "What is in a snapshot" snapshot inspect "${WORK}/before.json" --format table
+run "Change a value" tag write 127.0.0.1 Values[2] --type INT --value -5 --yes
+run "Compare with the controller" snapshot compare "${WORK}/before.json" --controller 127.0.0.1
+run "The same, when only the types count for the exit code" snapshot compare "${WORK}/before.json" --controller 127.0.0.1 --schema-only --format table
+run "Save tags: one is not there" snapshot take 127.0.0.1 Count Nope --output "${WORK}/partial.json"
 
 section "The simulated adapter's events" "What the adapter printed while the examples above ran (its stdout, one line per event; --format json writes JSON Lines), without the connected and disconnected events of each command's session."
 {

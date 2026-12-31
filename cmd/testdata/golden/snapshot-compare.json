@@ -1,0 +1,111 @@
+{
+  "after": {
+    "changes": "none",
+    "controller": {
+      "device_type": 12,
+      "name": "ethernetipctl adapter",
+      "product_code": 1,
+      "revision": "1.1",
+      "serial": "0x00000001",
+      "vendor": 65535
+    },
+    "count": 5,
+    "file": "../testdata/snapshot-after.json",
+    "finished": "2026-12-31T15:08:09.822517Z",
+    "project": null,
+    "sha256": "8cc8abbe85ad3253a0183eb82c55edacfcebc7046b40b2f7c9b59fd284803938",
+    "started": "2026-12-31T15:08:09.802099Z",
+    "version": 1
+  },
+  "before": {
+    "changes": "none",
+    "controller": {
+      "device_type": 12,
+      "name": "ethernetipctl adapter",
+      "product_code": 1,
+      "revision": "1.1",
+      "serial": "0x00000001",
+      "vendor": 65535
+    },
+    "count": 6,
+    "file": "../testdata/snapshot.json",
+    "finished": "2026-12-31T15:08:09.732030Z",
+    "project": null,
+    "sha256": "39fb964806310f4b33fd6bbd7fe77f6f73358736e18f8eff01668df9146dae37",
+    "started": "2026-12-31T15:08:09.730749Z",
+    "version": 1
+  },
+  "identity": "same",
+  "outcome": "different",
+  "project": "unknown",
+  "schema": "indeterminate",
+  "summary": {
+    "added": 0,
+    "changed": 1,
+    "equal": 4,
+    "incompatible": 0,
+    "indeterminate": 1,
+    "missing": 0,
+    "unreadable": 0
+  },
+  "tags": [
+    {
+      "differences": [],
+      "name": "Count",
+      "outcome": "equal",
+      "schema": "compatible",
+      "values": "equal"
+    },
+    {
+      "differences": [],
+      "name": "Motors",
+      "outcome": "equal",
+      "schema": "compatible",
+      "values": "equal"
+    },
+    {
+      "differences": [],
+      "name": "Name",
+      "outcome": "equal",
+      "schema": "compatible",
+      "values": "equal"
+    },
+    {
+      "differences": [
+        {
+          "after": "",
+          "before": "not-listed",
+          "code": "selected",
+          "name": "Nope"
+        }
+      ],
+      "name": "Nope",
+      "outcome": "indeterminate",
+      "schema": "indeterminate",
+      "values": "indeterminate"
+    },
+    {
+      "differences": [],
+      "name": "Speed",
+      "outcome": "equal",
+      "schema": "compatible",
+      "values": "equal"
+    },
+    {
+      "differences": [
+        {
+          "after": "-5",
+          "before": "2",
+          "code": "value",
+          "name": "Values[2]"
+        }
+      ],
+      "name": "Values",
+      "outcome": "changed",
+      "schema": "compatible",
+      "values": "changed"
+    }
+  ],
+  "types": [],
+  "values": "changed"
+}

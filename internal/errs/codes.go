@@ -25,6 +25,12 @@ const (
 	CodeTagNotDeclared  = "tag_not_declared"
 	CodeTagNotDescribed = "tag_not_described"
 
+	// A snapshot is not one or not in the form of its version, has a version that is not
+	// read, or would be above a limit of the format.
+	CodeInvalidSnapshot     = "invalid_snapshot"
+	CodeUnsupportedSnapshot = "unsupported_snapshot"
+	CodeSnapshotLimit       = "snapshot_limit_exceeded"
+
 	CodeTransportConnectFailed = "transport_connect_failed"
 	CodeConnectionLost         = "connection_lost"
 	CodeListenFailed           = "listen_failed"

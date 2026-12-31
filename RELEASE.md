@@ -1,5 +1,29 @@
 # ethernetipctl Releases
 
+## v0.17.0
+
+**Status:** draft
+**Previous release:** v0.16.0
+
+## Summary
+
+Snapshots of Rockwell Logix tags, and a watch of chosen tags. Both only read. Built on go-ethernetip v0.25.0 (was v0.24.0). No flag, JSON field or exit code of v0.16.0 changes. Nothing here was compared with a physical controller.
+
+## Changes
+
+### Added
+
+- **`snapshot take <host> <tag>... --output <file>`** saves the values of the tags you name, with their types, external access and times, in a file with a documented format. Every value keeps its bits. A tag that cannot be read has the reason in its place (exit 7); a change of the controller's tags during the reading leaves no file (exit 6). An existing file needs `--force`. `--project` notes the fingerprint of an L5X file and how each declaration compares.
+- **`snapshot compare <before> (<after> | --controller <host>)`** tells changed, incompatible, missing, added, unreadable and indeterminate tags apart, and answers for types and values each by itself. The exit code is 0 only when every tag is equal; with `--schema-only` it is for the types alone. The identity of the device and the fingerprint of the project are shown and decide nothing.
+- **`snapshot inspect <file>`** checks a snapshot and shows what is in it.
+- **`tag watch <host> <tag>...`** reads up to 100 tags at an interval and writes one record per round, or with `--changes` only what changed, until `--count`, `--duration` or an interrupt. It polls and does not connect again.
+- **Guides**: [test a client without a controller, Go code from a project, compare a controller with a project](docs/guides/README.md). The interop suite runs their commands.
+- **Error codes** `invalid_snapshot`, `unsupported_snapshot` and `snapshot_limit_exceeded` (exit 3).
+
+A snapshot is not of one instant, is no backup, and is never written back to a controller. See [LIMITATIONS.md](LIMITATIONS.md#snapshots-of-logix-tags).
+
+---
+
 ## v0.16.0
 
 **Date:** 2026-12-31

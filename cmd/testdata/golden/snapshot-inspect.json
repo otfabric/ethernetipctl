@@ -1,0 +1,90 @@
+{
+  "changes": "none",
+  "controller": {
+    "device_type": 12,
+    "name": "ethernetipctl adapter",
+    "product_code": 1,
+    "revision": "1.1",
+    "serial": "0x00000001",
+    "vendor": 65535
+  },
+  "count": 6,
+  "failed": 1,
+  "file": "../testdata/snapshot.json",
+  "finished": "2026-12-31T15:08:09.732030Z",
+  "project": null,
+  "sha256": "39fb964806310f4b33fd6bbd7fe77f6f73358736e18f8eff01668df9146dae37",
+  "started": "2026-12-31T15:08:09.730749Z",
+  "tags": [
+    {
+      "access": "read-write",
+      "dims": [],
+      "from": "2026-12-31T15:08:09.731559Z",
+      "name": "Count",
+      "state": "read",
+      "to": "2026-12-31T15:08:09.731828Z",
+      "type": "DINT",
+      "unreadable": []
+    },
+    {
+      "access": "read-write",
+      "dims": [
+        2
+      ],
+      "from": "2026-12-31T15:08:09.731559Z",
+      "name": "Motors",
+      "state": "read",
+      "to": "2026-12-31T15:08:09.731828Z",
+      "type": "Motor",
+      "unreadable": []
+    },
+    {
+      "access": "read-write",
+      "dims": [],
+      "from": "2026-12-31T15:08:09.731559Z",
+      "name": "Name",
+      "state": "read",
+      "to": "2026-12-31T15:08:09.731828Z",
+      "type": "STRING",
+      "unreadable": []
+    },
+    {
+      "access": "unknown",
+      "dims": [],
+      "from": "2026-12-31T15:08:09.730749Z",
+      "name": "Nope",
+      "state": "not-listed",
+      "to": "2026-12-31T15:08:09.731553Z",
+      "type": "",
+      "unreadable": [
+        {
+          "name": "Nope",
+          "reason": "not-listed"
+        }
+      ]
+    },
+    {
+      "access": "read-write",
+      "dims": [],
+      "from": "2026-12-31T15:08:09.731559Z",
+      "name": "Speed",
+      "state": "read",
+      "to": "2026-12-31T15:08:09.731828Z",
+      "type": "REAL",
+      "unreadable": []
+    },
+    {
+      "access": "read-write",
+      "dims": [
+        10
+      ],
+      "from": "2026-12-31T15:08:09.731559Z",
+      "name": "Values",
+      "state": "read",
+      "to": "2026-12-31T15:08:09.731828Z",
+      "type": "INT",
+      "unreadable": []
+    }
+  ],
+  "version": 1
+}

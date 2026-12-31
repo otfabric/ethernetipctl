@@ -134,13 +134,19 @@ func start(t *testing.T, args ...string) *controller {
 // startWith is start with options for docker run.
 func startWith(t *testing.T, options []string, args ...string) *controller {
 	t.Helper()
+	return serve(t, image, "plant.L5X", options, args...)
+}
+
+// serve serves a project of testdata with an image.
+func serve(t *testing.T, image, project string, options []string, args ...string) *controller {
+	t.Helper()
 	dir, err := filepath.Abs("testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := &controller{name: fmt.Sprintf("%s-%d", network, started.Add(1))}
 	run := append([]string{"run", "-d", "--name", c.name, "--network", network, "--label", label, "--read-only", "--cap-drop", "ALL", "-v", dir + ":/work:ro"}, options...)
-	run = append(run, image, "adapter", "--project", "plant.L5X", "--listen", "0.0.0.0", "--format", "json")
+	run = append(run, image, "adapter", "--project", project, "--listen", "0.0.0.0", "--format", "json")
 	if _, err := docker(append(run, args...)...); err != nil {
 		t.Fatal(err)
 	}

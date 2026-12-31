@@ -27,7 +27,7 @@ The tests need no hardware: they run the command tree and the built binary again
 
 The chaos tests (`cmd/chaos_test.go`: a proxy that delays or cuts the traffic, an adapter that vanishes during `io`, an interrupt) run in every tier with the other tests.
 
-The interop suite covers one thing: `adapter --project`, in its container image, read and written by clients of other authors. All other interoperability evidence is go-ethernetip's.
+The interop suite covers three things: `adapter --project`, in its container image, read and written by clients of other authors; the snapshot commands and `tag watch` against the published image; and the guides. All other interoperability evidence is go-ethernetip's.
 
 ### Independent clients and the simulated controller
 
@@ -54,6 +54,14 @@ Read and written are tags of the controller and of a program, a member of a stru
 - **A shorter timeout is no solution.** With a timeout of 1 s, `plc_tag_write` of 2.7.4 sent the write once and returned `PLCTAG_ERR_TIMEOUT` (one run against its own `ab_server`). The caller then still does not know whether the write was done, and a controller that needs longer to answer makes it fail.
 - **Documented for the creation of a tag** ([wiki](https://github.com/libplctag/libplctag/wiki/Tag-Creation)), not for `plc_tag_write`.
 - The test expects this of the pinned image of libplctag 2.7.3 only, exactly two writes over two connections, and the contrary of every other client. When a new version changes it, the test fails, and this section is due.
+
+### Snapshots and the published simulator
+
+`TestSnapshots` and `TestSnapshotValues` run `snapshot` and `tag watch` of the image under test against the simulated controller of the released image v0.16.0, by digest, so that a mistake which the two sides of one checkout would share shows. An independent client changes a tag, and the comparison names that tag and its alias and no other; the values that a careless format loses (the largest LINT, `-0`, infinities, the bits of a NaN, a STRING with control characters, two dimensions, nested structures) have the text that is documented. Both are required, and stay. They do not show how a real controller answers.
+
+### The guides
+
+`TestGuides` runs every command of [docs/guides](docs/guides/README.md) as it is written there, against the image that the guides name, and compares what is printed. The tool is that of the checkout; `ETHERNETIPCTL_GUIDES_TOOL` names a released one. It uses port 44818 and a container named `plc`, and does not start when there is one.
 
 ## Failures on main
 

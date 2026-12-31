@@ -16,6 +16,17 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **Multicast.** Groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems.
 - **Logix tags** are Rockwell services, which other devices refuse; the tool is tested against go-ethernetip's Logix tag server, not against a controller.
 - **Several tags are not a transaction.** `tag read-many` and `tag write-many` give each tag its own outcome; the controller's program may run between two of them. They take one element of a tag (read) and no single bits. A tag's external access is not looked up before a write: the controller refuses it.
+- **`tag watch` polls.** It asks at an interval; the controller sends nothing on its own. What changes and changes back between two rounds is not seen, and the values of a round are not of one instant. 100 tags and 100 ms are the bounds. A lost connection ends it: it does not connect again.
+
+## Snapshots of Logix tags
+
+- **Not of one instant.** The controller's program runs while the tags are read; each tag has the times between which its value was read.
+- **No backup and no restore.** A snapshot has the tags you name and no logic or configuration, and no command writes one to a controller.
+- **It does not show which project a controller runs.** The identity of the device and the fingerprint of a project are notes beside the values.
+- **A change can go unseen** when it ends as it began while the tags are read, and always with a controller that does not tell of changes (`"changes": "not-told"`).
+- **No form for every type.** Time types of newer firmware, elements of an array of BOOL and single bits are not read; more than 65535 elements are read element by element. The limits are 4096 tags, 262144 values and 32 MiB.
+- **`snapshot compare` has no tolerance.** Values are equal when their bits are.
+- **Not compared with a physical controller.** The tool is tested against go-ethernetip's Logix emulation and the simulated controller of this tool.
 
 ## Logix projects
 

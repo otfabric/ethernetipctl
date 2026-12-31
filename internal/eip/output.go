@@ -49,6 +49,15 @@ func writeFile(path string, data []byte, force bool) error {
 	}
 }
 
+// checkNew refuses an output that exists before anything is done for it. writeFile looks
+// again when it writes.
+func checkNew(path string, force bool) error {
+	if _, err := os.Lstat(path); !force && err == nil {
+		return errExists(path, os.ErrExist)
+	}
+	return nil
+}
+
 func errExists(path string, err error) error {
 	return errs.InvalidInput(errs.CodeOutputFileCreateFailed, fmt.Sprintf("%s exists: pass --force to overwrite it", path), err)
 }

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Written by hand for the guides of ethernetipctl. Studio 5000 Logix Designer did not export this file. -->
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="Plant1" TargetType="Controller" ContainsContext="false">
+<Controller Use="Target" Name="Plant1" ProcessorType="1756-L85E" MajorRev="35" MinorRev="11">
+<DataTypes>
+<DataType Name="Limits" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Low" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="High" DataType="REAL" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+<DataType Name="Pump" Family="NoFamily" Class="User">
+<Members>
+<Member Name="Speed" DataType="DINT" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+<Member Name="ZZZZZZZZZZPump1" DataType="SINT" Dimension="0" Hidden="true" ExternalAccess="Read/Write"/>
+<Member Name="Running" DataType="BIT" Dimension="0" Hidden="false" Target="ZZZZZZZZZZPump1" BitNumber="0" ExternalAccess="Read/Write"/>
+<Member Name="Limit" DataType="Limits" Dimension="0" Hidden="false" ExternalAccess="Read/Write"/>
+</Members>
+</DataType>
+</DataTypes>
+<Tags>
+<Tag Name="LineSpeed" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="600"/></Data>
+</Tag>
+<Tag Name="MaxSpeed" TagType="Base" DataType="DINT" Constant="true" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="1500"/></Data>
+</Tag>
+<Tag Name="Pump1" TagType="Base" DataType="Pump" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated">
+<Structure DataType="Pump">
+<DataValueMember Name="Speed" DataType="DINT" Radix="Decimal" Value="1450"/>
+<DataValueMember Name="Running" DataType="BOOL" Value="1"/>
+<StructureMember Name="Limit" DataType="Limits">
+<DataValueMember Name="Low" DataType="REAL" Radix="Float" Value="0.5"/>
+<DataValueMember Name="High" DataType="REAL" Radix="Float" Value="12.5"/>
+</StructureMember>
+</Structure>
+</Data>
+</Tag>
+</Tags>
+<Programs>
+<Program Name="Main">
+<Tags>
+<Tag Name="Step" TagType="Base" DataType="DINT" Constant="false" ExternalAccess="Read/Write">
+<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="3"/></Data>
+</Tag>
+</Tags>
+</Program>
+</Programs>
+</Controller>
+</RSLogix5000Content>

@@ -1,0 +1,73 @@
+{
+  "format": "otfabric-logix-snapshot",
+  "version": 1,
+  "started": "2026-12-31T15:08:09.802099Z",
+  "finished": "2026-12-31T15:08:09.822517Z",
+  "changes": "none",
+  "controller": {"vendor": 65535, "device_type": 12, "product_code": 1, "major": 1, "minor": 1, "serial": "0x00000001", "name": "ethernetipctl adapter"},
+  "types": [
+    {"name": "Motor", "members": [
+      {"name": "Speed", "type": "REAL"},
+      {"name": "Count", "type": "DINT", "elements": 4},
+      {"name": "Running", "type": "BOOL"},
+      {"name": "Name", "type": "STRING"}
+    ]}
+  ],
+  "tags": [
+    {
+      "name": "Count",
+      "type": "DINT",
+      "access": "read-write",
+      "from": "2026-12-31T15:08:09.819249Z",
+      "to": "2026-12-31T15:08:09.821715Z",
+      "value": 42
+    },
+    {
+      "name": "Motors",
+      "type": "Motor",
+      "dims": [2],
+      "access": "read-write",
+      "from": "2026-12-31T15:08:09.819249Z",
+      "to": "2026-12-31T15:08:09.821715Z",
+      "value": [
+        {
+          "Speed": "0",
+          "Count": [0, 0, 0, 0],
+          "Running": false,
+          "Name": ""
+        },
+        {
+          "Speed": "0",
+          "Count": [0, 0, 0, 0],
+          "Running": false,
+          "Name": ""
+        }
+      ]
+    },
+    {
+      "name": "Name",
+      "type": "STRING",
+      "access": "read-write",
+      "from": "2026-12-31T15:08:09.819249Z",
+      "to": "2026-12-31T15:08:09.821715Z",
+      "value": "line 1"
+    },
+    {
+      "name": "Speed",
+      "type": "REAL",
+      "access": "read-write",
+      "from": "2026-12-31T15:08:09.819249Z",
+      "to": "2026-12-31T15:08:09.821715Z",
+      "value": "1.5"
+    },
+    {
+      "name": "Values",
+      "type": "INT",
+      "dims": [10],
+      "access": "read-write",
+      "from": "2026-12-31T15:08:09.819249Z",
+      "to": "2026-12-31T15:08:09.821715Z",
+      "value": [0, 1, -5, 3, 4, 5, 6, 7, 8, 9]
+    }
+  ]
+}
