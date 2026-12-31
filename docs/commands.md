@@ -1,6 +1,8 @@
 # Command and flag reference
 
-Every command of `ethernetipctl` with its own flags, taken from `ethernetipctl <command> --help`. The global flags (`--format`, `--timeout`, `--port`, `--debug`) work with every command and are listed once, under the root; `-h`, `--help` prints the help of any command. The [README](../README.md#usage) explains what the commands do; [examples.md](examples.md) shows real runs.
+Every command of `ethernetipctl` with its own flags, taken from `ethernetipctl <command> --help`. The global flags (`--format`, `--timeout`, `--port`, `--debug`) work with every command and are listed once, under the root; `-h`, `--help` prints the help of any command. The [README](../README.md#usage) explains what the commands do; [examples.md](examples.md) shows real runs. A number is decimal or hex with `0x`; a leading zero means nothing, and there is no octal, binary or underscore notation.
+
+`--port` and `ETHERNETIPCTL_PORT` apply to every command that addresses a device, those that write included. `--route` can come from `ETHERNETIPCTL_ROUTE` only where the flag says so.
 
 ## `ethernetipctl` (global flags)
 
@@ -187,7 +189,7 @@ Usage: `ethernetipctl forward-open <host[:port]> --output N --input N --rpi D [-
 | `--originator-vendor uint16` |  | Originator vendor ID (0 = 0xFFFF, unregistered) |
 | `--output uint32` |  | O->T connection point: the output assembly (or a heartbeat point for input-only and listen-only connections) |
 | `--output-size uint16` |  | Size of the output (O->T) data in octets, without sequence count and run/idle header; 0 for a heartbeat |
-| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address [env: ETHERNETIPCTL_ROUTE] |
+| `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address (only from the command line: a change does not take ETHERNETIPCTL_ROUTE) |
 | `--rpi duration` |  | Requested packet interval of both directions, e.g. 10ms |
 | `--timeout-multiplier uint8` |  | The connection times out after RPI x 4 << multiplier (0-7) |
 | `--yes` |  | Confirm that the target writes --config-data to its configuration assembly: without it nothing is sent |

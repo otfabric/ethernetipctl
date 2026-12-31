@@ -66,7 +66,7 @@ func TestDeviceStringsEscaped(t *testing.T) {
 	oddTags := []SnapshotTag{{Name: odd, Type: odd, Dims: []int{2}, Project: &SnapshotTagProject{Outcome: "o", Codes: []string{"c"}}, Unreadable: []SnapshotUnreadable{{Name: odd, Reason: odd}}}}
 	oddDiffs := []SnapshotDifference{{Code: "value", Name: odd, Before: odd, After: odd}, {Code: "type", Name: odd, Before: odd}}
 	for name, v := range map[string]textTable{
-		"identify":  &IdentifyResult{Target: "t", Identity: &id},
+		"identify":  &IdentifyResult{Messaging: Messaging{Target: "t"}, Identity: &id},
 		"status":    &StatusResult{Target: "t", Identity: id},
 		"discover":  &DiscoverResult{Found: 1, Devices: []Device{{Address: "a", Identity: id}}},
 		"services":  &ServicesResult{Target: "t", Count: 1, Services: []Service{{Name: odd}}},

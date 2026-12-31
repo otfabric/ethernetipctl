@@ -71,15 +71,15 @@ type EDSInspectResult struct {
 func (r *EDSInspectResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
 	d := r.Device
-	_, _ = fmt.Fprintf(&b, "%s: %q rev %s, vendor %d (%s), %s (type %d), product code %d\n", r.File, d.ProductName, d.Revision, d.VendorID, orDash(d.VendorName), orDash(d.TypeName), d.DeviceType, d.ProductCode)
+	_, _ = fmt.Fprintf(&b, "%s: %q rev %s, vendor %d (%s), %s (type %d), product code %d\n", r.File, d.ProductName, d.Revision, d.VendorID, orDash(printable(d.VendorName)), orDash(printable(d.TypeName)), d.DeviceType, d.ProductCode)
 	if d.Catalog != "" {
-		kv(&b, "  ", "catalog", d.Catalog)
+		kv(&b, "  ", "catalog", printable(d.Catalog))
 	}
-	kv(&b, "  ", "sections", strings.Join(r.Sections, ", "))
+	kv(&b, "  ", "sections", printable(strings.Join(r.Sections, ", ")))
 	kv(&b, "  ", "validation", fmt.Sprintf("%d error(s), %d warning(s)", r.Errors, r.Warnings))
 	_, _ = fmt.Fprintf(&b, "Parameters (%d):\n", len(r.Params))
 	for _, p := range r.Params {
-		_, _ = fmt.Fprintf(&b, "  Param%-3d %-24s %-6s %s..%s default %s %s\n", p.Number, strconv.Quote(p.Name), p.Type, orDash(p.Min), orDash(p.Max), orDash(p.Default), p.Units)
+		_, _ = fmt.Fprintf(&b, "  Param%-3d %-24s %-6s %s..%s default %s %s\n", p.Number, strconv.Quote(p.Name), printable(p.Type), orDash(printable(p.Min)), orDash(printable(p.Max)), orDash(printable(p.Default)), printable(p.Units))
 	}
 	_, _ = fmt.Fprintf(&b, "Assemblies (%d):\n", len(r.Assemblies))
 	for _, a := range r.Assemblies {
@@ -87,7 +87,7 @@ func (r *EDSInspectResult) MarshalTextOutput() (string, error) {
 	}
 	_, _ = fmt.Fprintf(&b, "Connections (%d):\n", len(r.Connections))
 	for _, c := range r.Connections {
-		_, _ = fmt.Fprintf(&b, "  Connection%-2d %-24s class %d  O->T %s octets, T->O %s octets  RPI %s  path %s\n", c.Number, strconv.Quote(c.Name), c.Class, orDash(c.OTSize), orDash(c.TOSize), orDash(c.OTRPI), c.Path)
+		_, _ = fmt.Fprintf(&b, "  Connection%-2d %-24s class %d  O->T %s octets, T->O %s octets  RPI %s  path %s\n", c.Number, strconv.Quote(c.Name), c.Class, orDash(printable(c.OTSize)), orDash(printable(c.TOSize)), orDash(printable(c.OTRPI)), printable(c.Path))
 	}
 	return b.String(), nil
 }
@@ -100,15 +100,15 @@ func (r *EDSInspectResult) TableHeaders() []string {
 // TableRows implements format.TableMarshaler.
 func (r *EDSInspectResult) TableRows() [][]string {
 	d := r.Device
-	rows := [][]string{{"device", "-", d.ProductName, fmt.Sprintf("vendor %d product %d rev %s", d.VendorID, d.ProductCode, d.Revision)}}
+	rows := [][]string{{"device", "-", printable(d.ProductName), fmt.Sprintf("vendor %d product %d rev %s", d.VendorID, d.ProductCode, d.Revision)}}
 	for _, p := range r.Params {
-		rows = append(rows, []string{"param", strconv.Itoa(p.Number), p.Name, fmt.Sprintf("%s %s..%s", p.Type, p.Min, p.Max)})
+		rows = append(rows, []string{"param", strconv.Itoa(p.Number), printable(p.Name), printable(fmt.Sprintf("%s %s..%s", p.Type, p.Min, p.Max))})
 	}
 	for _, a := range r.Assemblies {
-		rows = append(rows, []string{"assembly", strconv.Itoa(a.Number), a.Name, fmt.Sprintf("instance %d size %d", a.Instance, a.Size)})
+		rows = append(rows, []string{"assembly", strconv.Itoa(a.Number), printable(a.Name), fmt.Sprintf("instance %d size %d", a.Instance, a.Size)})
 	}
 	for _, c := range r.Connections {
-		rows = append(rows, []string{"connection", strconv.Itoa(c.Number), c.Name, fmt.Sprintf("class %d path %s", c.Class, c.Path)})
+		rows = append(rows, []string{"connection", strconv.Itoa(c.Number), printable(c.Name), printable(fmt.Sprintf("class %d path %s", c.Class, c.Path))})
 	}
 	return rows
 }
@@ -141,7 +141,7 @@ func (r *EDSValidateResult) MarshalTextOutput() (string, error) {
 	}
 	_, _ = fmt.Fprintf(&b, "%s: %s, %d error(s), %d warning(s)\n", r.File, verdict, r.Errors, r.Warnings)
 	for _, i := range r.Issues {
-		_, _ = fmt.Fprintf(&b, "  %-7s line %-4d [%s] %s\n", i.Severity, i.Line, i.Section, i.Message)
+		_, _ = fmt.Fprintf(&b, "  %-7s line %-4d [%s] %s\n", i.Severity, i.Line, printable(i.Section), printable(i.Message))
 	}
 	return b.String(), nil
 }
@@ -155,7 +155,7 @@ func (r *EDSValidateResult) TableHeaders() []string {
 func (r *EDSValidateResult) TableRows() [][]string {
 	rows := make([][]string, 0, len(r.Issues))
 	for _, i := range r.Issues {
-		rows = append(rows, []string{i.Severity, strconv.Itoa(i.Line), i.Section, i.Message})
+		rows = append(rows, []string{i.Severity, strconv.Itoa(i.Line), printable(i.Section), printable(i.Message)})
 	}
 	return rows
 }

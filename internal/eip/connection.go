@@ -19,6 +19,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -51,13 +52,14 @@ func (e Env) Session(ctx context.Context, host string, cfg config.SessionConfig)
 		return nil, err
 	}
 	defer s.Close()
-	r := &types.SessionResult{Target: t.String(), Route: strings.TrimSpace(cfg.Route), Session: s.Client.Session(), DurationMs: ms(time.Since(start))}
+	r := &types.SessionResult{Target: t.String(), Session: s.Client.Session(), DurationMs: ms(time.Since(start))}
 	if a := s.Client.LocalAddr(); a != nil {
 		r.Local = a.String()
 	}
 	if s.Conn != nil {
 		c := ConnectionOf(s.Conn.Info())
 		r.Connection = &c
+		r.Route = strings.TrimSpace(cfg.Route) // a session alone has none
 	}
 	if cfg.Hold > 0 {
 		held := time.Now()
@@ -110,7 +112,7 @@ func electronicKey(c config.IOConnConfig) (*cip.KeySegment, error) {
 	}
 	var ids [3]uint16
 	for i, what := range []string{"vendor", "device type", "product code"} {
-		n, err := strconv.ParseUint(strings.TrimSpace(parts[i]), 0, 16)
+		n, err := number.Uint(strings.TrimSpace(parts[i]), 16)
 		if err != nil {
 			return nil, bad(what + " is not a number from 0 to 65535")
 		}
@@ -284,11 +286,21 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 	if !cfg.Keep {
 		fc := cip.ForwardClose{Triad: tr, Path: path, PriorityTick: fo.PriorityTick, TimeoutTicks: fo.TimeoutTicks}
 		if err := c.ForwardClose(ctx, fc); err != nil {
-			return nil, WrapError(fmt.Errorf("the connection was opened, but Forward_Close failed: %w", err))
+			return nil, leftOpen(err, tr)
 		}
 		r.Closed = true
 	}
 	return r, nil
+}
+
+// leftOpen is the error of a Forward_Close that did not close the connection forward-open had
+// opened: err, with what is still there and how to close it.
+func leftOpen(err error, t cip.Triad) error {
+	e, _ := errs.As(WrapError(err))
+	left := *e
+	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --connection-serial %d --originator-vendor %d --originator-serial %d, with the same path flags, closes it)",
+		e.Message, t.Serial, t.VendorID, t.OriginatorSerial)
+	return &left
 }
 
 // CheckForwardClose validates `forward-close` before anything is sent.

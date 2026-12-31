@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -414,8 +413,8 @@ func CompareExit(v any) int {
 // ProjectGo runs `generate go --project`: Go source for the data types and tags of a
 // project, and the result that --output writes about it.
 func ProjectGo(cfg config.GenerateGoConfig) ([]byte, *types.ProjectGoResult, error) {
-	if !token.IsIdentifier(cfg.Package) || !validIdent(cfg.Package) || cfg.Package == "_" {
-		return nil, nil, invalid(errs.CodeInvalidValue, "invalid --package %q: a Go package name", cfg.Package)
+	if err := checkPackage(cfg.Package); err != nil {
+		return nil, nil, err
 	}
 	if sameFile(cfg.Project, cfg.Output) {
 		return nil, nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the project itself: --force does not replace it", cfg.Output)

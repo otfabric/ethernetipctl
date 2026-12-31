@@ -12,6 +12,7 @@ import (
 	"github.com/otfabric/go-ethernetip/cip"
 
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
 // ValueTypes are the CIP data types read and write decode and encode, in the order help
@@ -209,13 +210,13 @@ func encodeOne(b []byte, t cip.DataType, s string) ([]byte, error) {
 		}
 		return cip.AppendFloat64(b, f), nil
 	case signedBits[t] > 0:
-		v, err := strconv.ParseInt(s, 0, signedBits[t])
+		v, err := number.Int(s, signedBits[t])
 		if err != nil {
 			return nil, bad(err)
 		}
 		return appendLE(b, twos(v), signedBits[t]), nil
 	case unsignedBits[t] > 0:
-		v, err := strconv.ParseUint(s, 0, unsignedBits[t])
+		v, err := number.Uint(s, unsignedBits[t])
 		if err != nil {
 			return nil, bad(err)
 		}

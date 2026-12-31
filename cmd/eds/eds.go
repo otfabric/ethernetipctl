@@ -101,7 +101,7 @@ parameter), Assembly and Connection Manager sections.
 
 The identity comes from the device itself with --from-device (Get_Attributes_All of its
 Identity object), or from the identity flags (--vendor-id, --product-name, --device-type,
---product-code, --revision). The assemblies (--assembly instance:size[:name]) and I/O
+--product-code, --revision), not from both. The assemblies (--assembly instance:size[:name]) and I/O
 connections (--connection config:output:input:output-size:input-size[:rpi[:name]]) come
 from flags: CIP has no way to list a device's assemblies. The connections are Class 1
 cyclic point-to-point with fixed sizes: review them against the device.
@@ -126,6 +126,13 @@ creation date, for reproducible files.`,
 		}
 		if _, err := runner.AttachOutputFormat(cmd, g.OutputFormat); err != nil {
 			return err
+		}
+		if cfg.FromDevice != "" {
+			for _, f := range []string{"vendor-id", "device-type", "product-code", "revision", "product-name"} {
+				if cmd.Flags().Changed(f) {
+					return errs.InvalidInput(errs.CodeInvalidFlagCombination, "--"+f+" and --from-device exclude each other: the identity comes from the device", nil)
+				}
+			}
 		}
 		if _, err := eip.CheckEDSGenerate(cfg); err != nil {
 			return err

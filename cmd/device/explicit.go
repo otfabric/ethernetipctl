@@ -197,6 +197,7 @@ The value is --data, hex octets as the device encodes them, or --value encoded a
 	runner.RegisterCommandCfg(cmd, &cfg, typeCompletion, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		cli.NoteEnvRouteNotUsed(cmd)
+		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, _, _, err := eip.CheckWrite(args[1], cfg); return err },
 			func(ctx context.Context) (any, error) { return e.Write(ctx, args[0], args[1], cfg) })

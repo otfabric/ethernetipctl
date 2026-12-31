@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
 // LoadFromEnv populates tagged fields from the process environment.
@@ -81,7 +83,7 @@ func loadFromEnvStruct(v reflect.Value) error {
 		case reflect.String:
 			field.SetString(envValue)
 		case reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uint:
-			val, err := strconv.ParseUint(envValue, 10, 64)
+			val, err := number.Uint(envValue, 64)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s=%q: %w", tag, envValue, err))
 				continue
@@ -92,7 +94,7 @@ func loadFromEnvStruct(v reflect.Value) error {
 			}
 			field.SetUint(val)
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			val, err := strconv.ParseInt(envValue, 10, 64)
+			val, err := number.Int(envValue, 64)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s=%q: %w", tag, envValue, err))
 				continue

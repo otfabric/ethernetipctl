@@ -16,6 +16,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -80,8 +81,11 @@ func (e Env) Identify(ctx context.Context, host string, m config.MessagingConfig
 	if err != nil {
 		return nil, WrapError(err)
 	}
-	r := &types.IdentifyResult{Target: s.Target.String(), ListIdentity: listIdentityOf(li)}
+	r := &types.IdentifyResult{Messaging: messaging(s, m), ListIdentity: listIdentityOf(li)}
 	data, err := s.Messenger().GetAttributesAll(ctx, cip.ClassIdentity, 1)
+	if fatal(err) {
+		return nil, WrapError(err)
+	}
 	if err == nil {
 		var id cip.Identity
 		if id, err = cip.DecodeIdentity(data); err == nil {
@@ -190,6 +194,13 @@ func (p AttributePath) String() string {
 // ParseAttributePath parses @class/instance[/attribute] (numbers decimal or 0x hex), or
 // the hex octets of a padded EPATH of logical segments.
 func ParseAttributePath(s string) (AttributePath, error) {
+	if rest, ok := strings.CutPrefix(strings.TrimSpace(s), "@"); ok {
+		for part := range strings.SplitSeq(rest, "/") {
+			if n := strings.TrimSpace(part); number.Ambiguous(n) {
+				return AttributePath{}, invalid(errs.CodeInvalidPath, "invalid path %q: %q is not clear, write it in decimal without a leading zero or as 0x hex", s, n)
+			}
+		}
+	}
 	p, err := cip.ParsePath(strings.TrimSpace(s))
 	if err != nil {
 		return AttributePath{}, invalid(errs.CodeInvalidPath, "invalid path %q: %v (use @class/instance/attribute, e.g. @1/1/7)", s, err)
@@ -262,7 +273,7 @@ func (r *attrResult) decode(t cip.DataType, data []byte) error {
 
 func attributeResult(s *Session, m config.MessagingConfig, service cip.Service, ap AttributePath, data []byte, rtt time.Duration) *attrResult {
 	r := &attrResult{types.AttributeResult{
-		Messaging: types.Messaging{Target: s.Target.String(), Route: strings.TrimSpace(m.Route), Connected: m.Connected},
+		Messaging: messaging(s, m),
 		Service:   service.String(), Path: ap.String(), Class: uint16(ap.Class), ClassName: ap.Class.String(),
 		Instance: ap.Instance, Length: len(data), Data: Hex(data), RTTMs: ms(rtt),
 	}}
@@ -281,15 +292,17 @@ func confirm(yes bool, what string) error {
 	return nil
 }
 
-// WriteData returns the octets of `write`: --data, or --value encoded as --type.
-func WriteData(data, typ, value string) ([]byte, cip.DataType, error) {
+// WriteData returns the octets of `write`: --data, or --value encoded as --type. given
+// tells that --value is on the command line: an empty text is a value of a string type only
+// when somebody wrote it.
+func WriteData(data, typ, value string, given bool) ([]byte, cip.DataType, error) {
 	switch {
 	case data != "" && (typ != "" || value != ""):
 		return nil, 0, invalid(errs.CodeInvalidFlagCombination, "--data and --type/--value are mutually exclusive")
 	case data != "":
 		b, err := ParseHex(data)
 		return b, 0, err
-	case typ == "" || value == "" && !strings.Contains(strings.ToUpper(typ), "STRING"):
+	case typ == "" || value == "" && (!given || !strings.Contains(strings.ToUpper(typ), "STRING")):
 		return nil, 0, invalid(errs.CodeInvalidInput, "nothing to write: give --data HEX, or --type and --value")
 	}
 	t, err := ParseType(typ)
@@ -309,7 +322,7 @@ func CheckWrite(path string, cfg config.WriteConfig) (AttributePath, []byte, cip
 	if !ap.HasAttribute {
 		return AttributePath{}, nil, 0, invalid(errs.CodeInvalidPath, "path %q names no attribute: give @class/instance/attribute", path)
 	}
-	data, t, err := WriteData(cfg.Data, cfg.Type, cfg.Value)
+	data, t, err := WriteData(cfg.Data, cfg.Type, cfg.Value, cfg.ValueGiven)
 	if err != nil {
 		return AttributePath{}, nil, 0, err
 	}
@@ -375,7 +388,7 @@ func messaging(s *Session, m config.MessagingConfig) types.Messaging {
 // of the catalog, case and punctuation ignored ("identity", "tcpip-interface").
 func ParseClass(s string) (cip.Class, error) {
 	s = strings.TrimSpace(s)
-	if n, err := strconv.ParseUint(s, 0, 16); err == nil {
+	if n, err := number.Uint(s, 16); err == nil {
 		return cip.Class(n), nil
 	}
 	want := normalizeName(s)
@@ -423,7 +436,7 @@ func (e Env) Object(ctx context.Context, host, class string, instance string, cf
 	}
 	in := uint64(1)
 	if instance != "" {
-		if in, err = strconv.ParseUint(strings.TrimSpace(instance), 0, 32); err != nil {
+		if in, err = number.Uint(strings.TrimSpace(instance), 32); err != nil {
 			return nil, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 0 to 4294967295", instance)
 		}
 	}
@@ -507,7 +520,7 @@ func (e Env) Reset(ctx context.Context, host string, cfg config.ResetConfig) (*t
 
 // parseInstance parses an assembly instance argument.
 func parseInstance(s string) (uint32, error) {
-	n, err := strconv.ParseUint(strings.TrimSpace(s), 0, 32)
+	n, err := number.Uint(strings.TrimSpace(s), 32)
 	if err != nil || n == 0 {
 		return 0, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 1 to 4294967295", s)
 	}
@@ -561,7 +574,7 @@ func (e Env) Connections(ctx context.Context, host string, cfg config.ObjectConf
 		return nil, err
 	}
 	defer s.Close()
-	r := &types.ConnectionsResult{Target: s.Target.String(), Counters: []types.Counter{}}
+	r := &types.ConnectionsResult{Messaging: messaging(s, cfg.MessagingConfig), Counters: []types.Counter{}}
 	for _, a := range []struct {
 		id  uint16
 		dst **uint64

@@ -85,7 +85,7 @@ func TestIOOutputNeedsYes(t *testing.T) {
 	} {
 		f.run(t, ioArgs("150", "32", extra...)...).want(t, 3)
 	}
-	f.run(t, ioArgs("150", "32", "--yes", "--io-address", "nonsense")...).want(t, 4).errHas(t, "I/O endpoint")
+	f.run(t, ioArgs("150", "32", "--yes", "--io-address", "192.0.2.1:0")...).want(t, 4).errHas(t, "I/O endpoint") // no address of this host
 }
 
 func TestIOOutputEchoed(t *testing.T) {

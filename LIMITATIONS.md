@@ -11,11 +11,11 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 
 ## Originator
 
-- **I/O output data starts as zeros.** go-ethernetip's scanner starts the exchange before the application can set its first output, so an exclusive-owner connection sends zeros until `--output-data` is applied, in run mode unless `--idle` ([SECURITY.md](SECURITY.md#commands-that-change-a-device)).
+- **I/O output data does not change.** `io` sends `--output-data`, or zeros without it, from the first packet to the last, in run mode unless `--idle` ([SECURITY.md](SECURITY.md#commands-that-change-a-device)).
 - **The I/O port is announced, not imposed.** A local I/O port other than UDP 2222 is announced to the device in the Forward_Open, which not every device honours.
 - **Multicast.** Groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems.
 - **Logix tags** are Rockwell services, which other devices refuse; the tool is tested against go-ethernetip's Logix tag server, not against a controller.
-- **Several tags are not a transaction.** `tag read-many` and `tag write-many` give each tag its own outcome; the controller's program may run between two of them. They take one element of a tag (read) and no single bits. A tag's external access is not looked up before a write: the controller refuses it.
+- **Several tags are not a transaction.** `tag read-many` and `tag write-many` give each tag its own outcome; the controller's program may run between two of them. They take one element of a tag (read) and no single bits; `tag read` takes no single bit either: read the tag and look at its bit. A tag's external access is not looked up before a write: the controller refuses it.
 - **`tag watch` polls.** It asks at an interval; the controller sends nothing on its own. What changes and changes back between two rounds is not seen, and the values of a round are not of one instant. 100 tags and 100 ms are the bounds. A lost connection ends it: it does not connect again. An output that is read slowly slows it down, and the rounds left out are counted.
 
 ## Snapshots of Logix tags

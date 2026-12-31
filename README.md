@@ -173,6 +173,8 @@ Claims about the tool stand at one of these levels, as in go-ethernetip's [INTER
 ethernetipctl <command> [arguments] [flags]
 ```
 
+Numbers, in arguments and flags, are decimal or hex with `0x`, and may have a sign. A leading zero means nothing: `0100` is one hundred. There is no octal and no binary notation.
+
 A device is named as `host[:port]`: an IPv4 address or a host name, port 44818 unless `--port` or the host says otherwise. IPv6, prefixes, ranges, lists and wildcards are refused: every command addresses one device.
 
 | Global flag | Meaning |
@@ -272,7 +274,7 @@ $ echo $?
 6
 ```
 
-Paths are `@class/instance/attribute` with decimal or `0x` hex numbers, or the hex octets of a padded EPATH (`"20 01 24 01 30 07"`). Classes in `object` are numbers or names (`identity`, `tcp/ip interface`, `0xF6`).
+Paths are `@class/instance/attribute` with decimal or `0x` hex numbers, or the hex octets of a padded EPATH (`"20 01 24 01 30 07"`). A number with leading zeros is refused in a path and in a route. Classes in `object` are numbers or names (`identity`, `tcp/ip interface`, `0xF6`).
 
 ### Connections and I/O
 
@@ -461,7 +463,7 @@ The container image `ghcr.io/otfabric/ethernetipctl` (linux/amd64 and linux/arm6
 
 - **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
 - **No scanning.** `discover` sends one ListIdentity datagram to the one address you give (a broadcast address reaches one segment); every other command talks to one device. Prefixes, ranges, lists and wildcards are refused.
-- **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write` and `tag write-many` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route`, they send the change to the host on the command line and say on stderr that the variable is not used.
+- **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open` and `io` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route`, they send the change to the host on the command line and say on stderr that the variable is not used. `ETHERNETIPCTL_PORT` does apply to them: it is the port of a host that names none.
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
@@ -511,7 +513,7 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 | `ETHERNETIPCTL_FORMAT` (`ETHERNETIPCTL_OUTPUT_FORMAT` stays accepted) | `--format` |
 | `ETHERNETIPCTL_TIMEOUT` | `--timeout` |
 | `ETHERNETIPCTL_PORT` | `--port` |
-| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`) |
+| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `io`) |
 | `ETHERNETIPCTL_CONNECTED` | `--connected` |
 | `ETHERNETIPCTL_TYPE` | `read --type` |
 | `ETHERNETIPCTL_DISCOVER_ADDRESS` | `discover --address` |
@@ -546,6 +548,7 @@ internal/adapter/      The adapter model and server
 internal/config/       Configuration types, flag and environment binding, host parsing
 internal/format/       Output formatting (text, JSON, table, streaming)
 internal/types/        Output data models
+internal/number/       The one reading of a number: decimal or 0x hex
 internal/runner/       Command wiring, formatted and streaming runs, fatal rendering
 internal/errs/         Typed errors, stable codes, exit-code mapping
 internal/cli/          Shared Cobra helpers

@@ -50,7 +50,9 @@ type WriteConfig struct {
 	Data  string `desc:"Value to write as hex octets, as the target encodes it (0a00, \"0a 00\")" flag:"data"`
 	Type  string `desc:"Data type of --value: BOOL, SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL, BYTE, WORD, DWORD, LWORD, SHORT_STRING, STRING, STRING2" flag:"type"`
 	Value string `desc:"Value to write, with --type; several comma-separated for an array" flag:"value"`
-	Yes   bool   `desc:"Confirm the write: without it nothing is sent" flag:"yes"`
+	// ValueGiven tells that --value is on the command line, with an empty text too.
+	ValueGiven bool
+	Yes        bool `desc:"Confirm the write: without it nothing is sent" flag:"yes"`
 }
 
 // ObjectConfig drives `objects` and `object`.
@@ -162,7 +164,9 @@ type TagWriteConfig struct {
 	MessagingConfig
 	Type  string `desc:"Data type of the value: BOOL, SINT, INT, DINT, LINT, USINT, UINT, UDINT, ULINT, REAL, LREAL, BYTE, WORD, DWORD, LWORD or STRING (Logix STRING)" flag:"type"`
 	Value string `desc:"Value to write; several comma-separated for consecutive array elements" flag:"value"`
-	Yes   bool   `desc:"Confirm the write: without it nothing is sent" flag:"yes"`
+	// ValueGiven tells that --value is on the command line, with an empty text too.
+	ValueGiven bool
+	Yes        bool `desc:"Confirm the write: without it nothing is sent" flag:"yes"`
 }
 
 // TagWriteManyConfig drives `tag write-many`.

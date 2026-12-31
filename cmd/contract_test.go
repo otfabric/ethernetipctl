@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: MIT
+
+package cmd
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/server"
+)
+
+// An output that nobody reads does not keep an I/O connection open: at a signal, at the end
+// of --duration and at the end of the connection the outputs are let go, and that samples
+// are missing is told. With stderr on the same pipe the connection is closed all the same.
+func TestIOStuckOutput(t *testing.T) {
+	for _, name := range []string{"signal", "duration", "one pipe", "connection"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startFixture(t)
+			stopInput := make(chan struct{})
+			inputDone := make(chan struct{})
+			go func() { // a new sample all the time
+				defer close(inputDone)
+				for b := byte(0); ; b++ {
+					select {
+					case <-stopInput:
+						return
+					case <-time.After(5 * time.Millisecond):
+						_ = f.in.SetData([]byte{b, 31: 0})
+					}
+				}
+			}()
+			defer func() { close(stopInput); <-inputDone }()
+			out := &stuck{entered: make(chan struct{}), release: make(chan struct{})}
+			out.takes.Store(1)
+			defer close(out.release)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			args := ioArgs("150", "32", "--yes", "--format", "json", "--timeout", "2s")
+			args[1] = f.addr
+			switch name {
+			case "duration":
+				args = append(args, "--duration", "1s")
+			case "connection":
+				args = append(args, "--timeout-multiplier", "5") // 1.28 s after the last sample
+			}
+			var stderr syncBuffer
+			errOut := io.MultiWriter(&stderr, writerFunc(func(p []byte) (int, error) {
+				if strings.Contains(string(p), "did not take") {
+					if n := len(f.srv.Connections()); n != 0 {
+						t.Errorf("%d connections are open while the message is written", n)
+					}
+					if name == "one pipe" {
+						<-out.release
+					}
+				}
+				return len(p), nil
+			}))
+			done := make(chan int, 1)
+			go func() { done <- Run(ctx, args, out, errOut) }()
+			select {
+			case <-out.entered:
+			case code := <-done:
+				t.Fatalf("ended before the second sample: exit %d: %s", code, stderr.String())
+			case <-time.After(20 * time.Second):
+				t.Fatal("no second sample")
+			}
+			switch name {
+			case "signal", "one pipe":
+				cancel()
+			case "connection":
+				_ = f.srv.Close()
+			}
+			select {
+			case code := <-done:
+				if code != 10 || !strings.Contains(stderr.String(), "did not take a record") || !strings.Contains(stderr.String(), "1 sample(s) written") {
+					t.Errorf("exit %d: %s", code, stderr.String())
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("io waits for its output")
+			}
+			if n := len(f.srv.Connections()); n != 0 {
+				t.Errorf("%d connections are open", n)
+			}
+		})
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
+
+// STRING without --value is no order to empty the string: only --value "" is.
+func TestWriteStringNeedsTheValue(t *testing.T) {
+	f := startFixture(t)
+	for _, args := range [][]string{
+		{"tag", "write", "ADDR", "Name", "--type", "STRING", "--yes"},
+		{"write", "ADDR", "@0xF5/1/6", "--type", "STRING", "--yes"},
+		{"write", "ADDR", "@0xF5/1/6", "--type", "SHORT_STRING", "--yes"},
+	} {
+		f.run(t, args...).want(t, 3)
+	}
+	f.run(t, "tag", "read", "ADDR", "Name").want(t, 0).has(t, `"line 1"`)
+	if n := f.metrics.sets.Load(); n != 0 {
+		t.Errorf("%d writes", n)
+	}
+	f.run(t, "tag", "write", "ADDR", "Name", "--type", "STRING", "--value", "", "--yes").want(t, 0)
+	f.run(t, "tag", "read", "ADDR", "Name").want(t, 0).has(t, `""`)
+	// The fixture's host name is not settable: the refusal shows that the write was sent.
+	f.run(t, "write", "ADDR", "@0xF5/1/6", "--type", "STRING", "--value=", "--yes").want(t, 6)
+	f.run(t, "tag", "write-many", "ADDR", "Name=STRING:", "--yes").want(t, 0)
+}
+
+// identify that got no answer to its second request has no result: a device that does not
+// answer is exit 5, an interrupt 130. A device that refuses the Identity object has one.
+func TestIdentifyWithoutAnswer(t *testing.T) {
+	var asked atomic.Int32
+	device := startFakeDevice(t, func(c net.Conn, h encapHeader, _ []byte) bool {
+		if h.command == cmdListIdentity {
+			_, _ = c.Write(reply(h, listIdentityData()))
+			return true
+		}
+		asked.Add(1)
+		return true // silence
+	})
+	r := run(t, "identify", device.addr, "--timeout", "300ms", "--format", "json").want(t, 5)
+	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
+		t.Errorf("%s %s", kind, code)
+	}
+	asked.Store(0)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for asked.Load() == 0 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	runCtx(t, ctx, "identify", device.addr, "--timeout", "20s").want(t, 130)
+
+	refusing := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+		d := listIdentityData()
+		if h.command == cmdSendRRData {
+			d = rrData(cipReplyTo(data, 0x08, nil))
+		}
+		_, _ = c.Write(reply(h, d))
+		return true
+	})
+	m := run(t, "identify", refusing.addr, "--timeout", "5s", "--format", "json").want(t, 0).json(t)
+	if e := m["identity_error"].(map[string]any); e["code"] != "service_not_supported" || m["identity"] != nil {
+		t.Errorf("%v", m)
+	}
+}
+
+// listIdentityData is the data of a ListIdentity reply of one identity item.
+func listIdentityData() []byte {
+	it := binary.LittleEndian.AppendUint16(nil, 1)
+	it = append(it, 0, 2, 0xAF, 0x12, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+	it = append(it, 1, 0, 12, 0, 42, 0, 3, 7, 0, 0, 1, 0, 0, 0, 1, 'x', 3)
+	d := binary.LittleEndian.AppendUint16(nil, 1)
+	d = binary.LittleEndian.AppendUint16(d, 0x000C)
+	d = binary.LittleEndian.AppendUint16(d, uint16(len(it)))
+	return append(d, it...)
+}
+
+// The route and the way of the requests are in the results of identify and connections.
+func TestIdentifyAndConnectionsNameTheRoute(t *testing.T) {
+	f := startFixture(t)
+	for _, c := range []string{"identify", "connections"} {
+		m := f.run(t, c, "ADDR", "--route", "1/0", "--connected", "--format", "json").want(t, 0).json(t)
+		if m["target"] != f.addr || m["route"] != "1/0" || m["connected"] != true {
+			t.Errorf("%s: %v %v %v", c, m["target"], m["route"], m["connected"])
+		}
+		f.run(t, c, "ADDR", "--route", "1/0").want(t, 0).has(t, "route 1/0")
+	}
+}
+
+// What cannot be decoded, or is not read by itself, is refused before a connection.
+func TestTagReadRefusedBeforeConnecting(t *testing.T) {
+	f := startFixture(t)
+	for _, c := range []struct {
+		args []string
+		code string
+	}{
+		{[]string{"tag", "read", "ADDR", "Motors", "--count", "2", "--decode"}, "invalid_flag_combination"},
+		{[]string{"tag", "read", "ADDR", "Flags.5"}, "invalid_path"},
+		{[]string{"tag", "read-many", "ADDR", "Count", "Flags.5"}, "invalid_path"},
+		{[]string{"tag", "watch", "ADDR", "Flags.5"}, "invalid_path"},
+	} {
+		r := f.run(t, append(c.args, "--format", "json")...).want(t, 3)
+		if _, code := r.errorCode(t); code != c.code || strings.Contains(r.stdout, "WriteBit") || strings.Contains(r.stdout, "with tag read") {
+			t.Errorf("%v: %s", c.args, r.stdout)
+		}
+	}
+	if n := f.metrics.connects.Load(); n != 0 {
+		t.Errorf("%d connections", n)
+	}
+	f.run(t, "tag", "read", "ADDR", "Motors[1]", "--decode").want(t, 0).has(t, "Speed")
+}
+
+// A malformed environment variable is an error in the format that the invocation asks for,
+// though no command was built that could read its flags.
+func TestMalformedEnvironmentHonoursFormat(t *testing.T) {
+	t.Setenv("ETHERNETIPCTL_TIMEOUT", "soon")
+	r := run(t, "identify", "192.0.2.1", "--format", "json").want(t, 3)
+	if kind, code := r.errorCode(t); kind != "invalid_input" || code != "invalid_input" || r.stderr != "" {
+		t.Errorf("%s %s %q", kind, code, r.stderr)
+	}
+	if r := run(t, "identify", "192.0.2.1").want(t, 3).errHas(t, "ETHERNETIPCTL_TIMEOUT"); r.stdout != "" {
+		t.Errorf("text: stdout %q", r.stdout)
+	}
+	t.Setenv("ETHERNETIPCTL_OUTPUT_FORMAT", "json") // the older name
+	run(t, "identify", "192.0.2.1").want(t, 3).errorCode(t)
+	if r := run(t, "identify", "192.0.2.1", "--format", "text").want(t, 3); r.stdout != "" {
+		t.Errorf("--format text: stdout %q", r.stdout)
+	}
+}
+
+// diagnose classifies a connection that cannot be made as every other command does, carries
+// the CIP status of a refusal, and has no report when the user ends it.
+func TestDiagnoseErrors(t *testing.T) {
+	refused := refusedAddr(t)
+	_, code := run(t, "identify", refused, "--format", "json").want(t, 4).errorCode(t)
+	m := run(t, "diagnose", refused, "--format", "json").want(t, 1).json(t)
+	if e := m["checks"].([]any)[0].(map[string]any)["error"].(map[string]any); e["kind"] != "transport" || e["code"] != code {
+		t.Errorf("diagnose %v, identify %s", e, code)
+	}
+
+	f := startFixture(t)
+	f.srv.RegisterObject(server.NewObject(cip.ClassConnectionManager, 1))
+	m = f.run(t, "diagnose", "ADDR", "--format", "json").want(t, 1).json(t)
+	checks := m["checks"].([]any)
+	last := checks[len(checks)-1].(map[string]any)
+	if e := last["error"].(map[string]any); last["name"] != "connection-manager" || e["kind"] != "refused" || e["cip_status"] == nil {
+		t.Errorf("%v", last)
+	}
+
+	for name, h := range map[string]string{"registering": silentListener(t), "asking": startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return true }).addr} {
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(300*time.Millisecond, cancel)
+		r := runCtx(t, ctx, "diagnose", h, "--timeout", "20s", "--format", "json").want(t, 130)
+		if kind, _ := r.errorCode(t); kind != "interrupted" {
+			t.Errorf("%s: %s", name, r.stdout)
+		}
+		cancel()
+	}
+}
+
+// forward-open that cannot close its connection says that it is there and how to close it.
+func TestForwardOpenLeftOpen(t *testing.T) {
+	f := startFixture(t)
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		// The reply to Forward_Close (0x4E) becomes a refusal.
+		if i := strings.Index(string(b), "\xCE\x00\x00\x00"); i >= 40 {
+			b = append([]byte{}, b...)
+			b[i+2] = 0x01
+		}
+		return b, true
+	})
+	r := run(t, "forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
+		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json").want(t, 6)
+	r.has(t, "the connection was opened", "--connection-serial 77 --originator-vendor 65535 --originator-serial 1234", `"cip_status": 1`)
+	if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" {
+		t.Errorf("%s %s", kind, code)
+	}
+}
+
+// forward-open opens a connection on a device: it takes its route from the command line, and
+// says that the variable is not used.
+func TestForwardOpenRouteOnlyFromTheFlag(t *testing.T) {
+	f := startFixture(t)
+	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2") // the fixture refuses it
+	args := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	r := f.run(t, args...).want(t, 0).errHas(t, "ETHERNETIPCTL_ROUTE=1/2 is not used")
+	if strings.Contains(r.stdout, "route") {
+		t.Error(r.stdout)
+	}
+	f.run(t, append(args, "--route", "1/0", "--format", "json")...).want(t, 0).has(t, `"route": "1/0"`)
+	f.run(t, append(args, "--route", "1/2")...).want(t, 6)
+	run(t, "forward-open", "--help").want(t, 0).has(t, "a change does not take ETHERNETIPCTL_ROUTE")
+}
+
+// A flag that would do nothing is refused, and a route that nothing took is not reported.
+func TestFlagsWithoutEffect(t *testing.T) {
+	f := startFixture(t)
+	for _, extra := range [][]string{{"--route", "1/0"}, {"--large"}, {"--size", "100"}} {
+		r := f.run(t, append([]string{"session", "ADDR", "--format", "json"}, extra...)...).want(t, 3)
+		if _, code := r.errorCode(t); code != "invalid_flag_combination" {
+			t.Errorf("session %v: %s", extra, code)
+		}
+	}
+	for _, extra := range [][]string{{"--vendor-id", "1"}, {"--device-type", "12"}, {"--product-code", "1"}, {"--revision", "1.1"}, {"--product-name", "x"}} {
+		r := f.run(t, append([]string{"eds", "generate", "--from-device", "ADDR", "--format", "json"}, extra...)...).want(t, 3)
+		if _, code := r.errorCode(t); code != "invalid_flag_combination" {
+			t.Errorf("eds generate %v: %s", extra, code)
+		}
+	}
+	if n := f.metrics.connects.Load(); n != 0 {
+		t.Errorf("%d connections", n)
+	}
+	f.run(t, "eds", "generate", "--from-device", "ADDR", "--vendor-name", "V", "--description", "d").want(t, 0).has(t, `VendName = "V";`)
+	t.Setenv("ETHERNETIPCTL_ROUTE", "1/0")
+	if m := f.run(t, "session", "ADDR", "--format", "json").want(t, 0).json(t); m["route"] != nil {
+		t.Errorf("a session alone reports the route %v", m["route"])
+	}
+	if m := f.run(t, "session", "ADDR", "--connected", "--format", "json").want(t, 0).json(t); m["route"] != "1/0" {
+		t.Errorf("route %v", m["route"])
+	}
+}
+
+// The text of an EDS file reaches a terminal escaped, whatever is in it.
+func TestEDSTextsArePrintable(t *testing.T) {
+	src, err := os.ReadFile(adapterEDS)
+	must(t, err)
+	text := string(src)
+	esc := "\x1b]0;x\x07"
+	for _, old := range []string{"e2e adapter", "OT Fabric", "OTF-EIP-1", "Speed setpoint", "Configuration", "Exclusive owner", "rpm"} {
+		if !strings.Contains(text, old) {
+			t.Fatalf("%q is not in the EDS", old)
+		}
+		text = strings.ReplaceAll(text, old, old+esc)
+	}
+	p := writeFile(t, t.TempDir(), "odd.eds", []byte(text))
+	bad := writeFile(t, t.TempDir(), "bad.eds", []byte(strings.Replace(text, "[Device]", "[Dev"+esc+"ice]", 1)))
+	for _, f := range []string{"text", "table"} {
+		for _, args := range [][]string{{"eds", "inspect", p}, {"eds", "validate", p}, {"eds", "validate", bad}} {
+			r := run(t, append(args, "--format", f)...)
+			if odd := unprintable(r.stdout + r.stderr); len(odd) > 0 {
+				t.Errorf("%v %s: %v\n%s", args, f, odd, strconv.Quote(r.stdout+r.stderr))
+			}
+		}
+	}
+	run(t, "eds", "inspect", p).want(t, 0).has(t, `x1b`)
+}
+
+// An output that fails is exit 10 for completion and version too, and an unknown format is
+// refused by version as by every command.
+func TestCompletionAndVersionOutput(t *testing.T) {
+	for _, args := range [][]string{{"version"}, {"version", "--json"}, {"completion", "bash"}, {"completion", "zsh"}, {"completion", "fish"}, {"completion", "powershell"}} {
+		var stderr syncBuffer
+		if code := Run(t.Context(), args, failingWriter{}, &stderr); code != 10 || !strings.Contains(stderr.String(), "pipe closed") {
+			t.Errorf("%v: exit %d: %s", args, code, stderr.String())
+		}
+	}
+	run(t, "version", "--format", "xml").want(t, 3).errHas(t, "invalid output format")
+}
+
+// A file of the adapter holds one document: what follows it is not left out in silence.
+func TestAdapterFilesHoldOneDocument(t *testing.T) {
+	dir := t.TempDir()
+	id := `identity: {vendor_id: 1, product_code: 1, revision: "1.1", serial_number: 1, product_name: x}` + "\n"
+	js := `{"identity": {"vendor_id": 1, "product_code": 1, "revision": "1.1", "serial_number": 1, "product_name": "x"}}`
+	for name, content := range map[string]string{
+		"two.yaml": id + "---\nassemblies: [{instance: 1, kind: input, size: 1}]\n", "two.json": js + js, "tail.json": js + " x"} {
+		p := writeFile(t, dir, name, []byte(content))
+		run(t, "adapter", "--config", p, "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--duration", "1ms").want(t, 3).errHas(t, "holds one")
+	}
+	for name, content := range map[string]string{"one.yaml": "---\n" + id + "...\n", "one.json": js + "\n"} {
+		p := writeFile(t, dir, name, []byte(content))
+		run(t, "adapter", "--config", p, "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--duration", "1ms").want(t, 0)
+	}
+	s := writeFile(t, dir, "s.yaml", []byte("steps: []\n---\nsteps: []\n"))
+	run(t, "adapter", "--project", lineL5X, "--allow-any-client", "--check", "--scenario", s).want(t, 3).errHas(t, "holds one")
+}
+
+// The addresses to listen on are checked before a connection, and by --check.
+func TestListenAddressesAreChecked(t *testing.T) {
+	f := startFixture(t)
+	for _, a := range []string{"foo", "127.0.0.1", "127.0.0.1:99999", "[::1]:2222", ":", "10.0.0.0/8:2222"} {
+		args := ioArgs("152", "0", "--format", "json")
+		args = append(args, "--io-address", a)
+		r := f.run(t, args...).want(t, 3)
+		if _, code := r.errorCode(t); code != "invalid_address" {
+			t.Errorf("io --io-address %q: %s", a, code)
+		}
+		run(t, "adapter", "--project", adapterL5X, "--allow-any-client", "--check", "--io-address", a).want(t, 3).errHas(t, "--io-address")
+	}
+	if n := f.metrics.connects.Load(); n != 0 {
+		t.Errorf("%d connections", n)
+	}
+	run(t, "adapter", "--project", adapterL5X, "--allow-any-client", "--check", "--listen", "a b").want(t, 3).errHas(t, "--listen")
+	run(t, "adapter", "--project", adapterL5X, "--allow-any-client", "--check", "--io-address", ":0", "--listen", "0.0.0.0").want(t, 0)
+}
+
+// eds codegen takes no package name that Go refuses, and does not replace its own input.
+func TestEDSCodegenRefuses(t *testing.T) {
+	for _, p := range []string{"_", "type", "func", "9a", "", "a-b"} {
+		for _, args := range [][]string{{"eds", "codegen", adapterEDS}, {"generate", "go", "--project", lineL5X}} {
+			r := run(t, append(args, "--package", p, "--format", "json")...).want(t, 3)
+			if _, code := r.errorCode(t); code != "invalid_value" {
+				t.Errorf("%s --package %q: %s", args[0], p, code)
+			}
+		}
+	}
+	src, err := os.ReadFile(adapterEDS)
+	must(t, err)
+	dir := t.TempDir()
+	p := writeFile(t, dir, "self.eds", src)
+	link := filepath.Join(dir, "link.eds")
+	outs := []string{p}
+	if os.Symlink(p, link) == nil {
+		outs = append(outs, link)
+	}
+	for _, o := range outs {
+		run(t, "eds", "codegen", p, "--output", o, "--force").want(t, 3).errHas(t, "is the EDS file itself")
+	}
+	if b, _ := os.ReadFile(p); string(b) != string(src) {
+		t.Error("the EDS file changed")
+	}
+}

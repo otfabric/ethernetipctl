@@ -11,7 +11,7 @@ These conventions are a **stable contract** for scripting. Field names are snake
 | Paths | `path`: `@class/instance[/attribute]` with decimal numbers (`"@245/1/8"`); other paths as their segments in brackets (`"[class 0x04] [instance 151] [point 150] [point 100]"`) |
 | Classes | `class` (number), `class_name` (`"Identity"`, `"TCP/IP Interface"`, `"Symbol (Rockwell)"`, or `"class 0x1234"` for one the catalog does not name) |
 | Raw data | `data`: the octets as the device encodes them, lower-case hex without separators (`"0c74657374"`); `length` its size |
-| Decoded values | `type` (the CIP type name, `"DINT"`, `"SHORT_STRING"`) and `value`: a number, a boolean (BOOL), a string (string types), or an array when the data holds several values. A REAL is the shortest decimal it holds (`1.1`); NaN and the infinities are the strings `"NaN"`, `"+Inf"`, `"-Inf"` |
+| Decoded values | `type` (the CIP type name, `"DINT"`, `"SHORT_STRING"`) and `value`: a number, a boolean (BOOL), a string (string types), or an array when the data holds several values. An integer is a JSON number of up to 64 bits (LINT, ULINT, LWORD): read it with a parser that keeps 64-bit integers, because one that takes every number as a double (JavaScript, `jq` before 1.7) rounds it above 2^53. `data`, where a result has it, holds the octets. A REAL is the shortest decimal it holds (`1.1`); NaN and the infinities are the strings `"NaN"`, `"+Inf"`, `"-Inf"` |
 | Durations | `duration_ms`, `rtt_ms`, `held_ms`, `ot_rpi_ms`, `to_rpi_ms`, `wait_ms` (numbers, milliseconds with fractions) |
 | Times | RFC 3339 in UTC with milliseconds (`received_at`, `timestamp`) |
 | Repeated rows | `devices`, `services`, `interfaces`, `objects`, `class_attributes`, `counters`, `checks`, `tags`, `members`, `params`, `assemblies`, `connections`, `issues`, `types`, `programs`, `instructions`, `modules`, `problems`, `excluded`, `skipped`, `declarations`, `reasons`, `needs`, `additional`: **arrays of objects**, empty arrays rather than null |
@@ -35,7 +35,7 @@ Used by `identify`, `status` and `discover`.
 | Command | Shape |
 |---------|-------|
 | `discover` | `address` (where the request went), `wait_ms`, `found`, `duration_ms`, `devices`: `address` (the sender of the reply), `socket` (the address the device reports for its TCP port), `protocol_version`, `identity` |
-| `identify` | `target`, `list_identity` (`protocol_version`, `socket`, `identity` with `state`), `identity` (Get_Attributes_All; omitted with `identity_error` when that failed), `duration_ms` |
+| `identify` | `target`, `route`, `connected` (of the request for `identity`; ListIdentity goes to the target itself), `list_identity` (`protocol_version`, `socket`, `identity` with `state`), `identity` (Get_Attributes_All; omitted with `identity_error` when that failed), `duration_ms` |
 | `status` | `target`, `healthy`, `faults` (`"major-recoverable-fault"`, …, `"state standby"`), `identity`, `rtt_ms` |
 | `services` | `target`, `count`, `services`: `name`, `version`, `capabilities`, `tcp`, `udp` |
 | `interfaces` | `target`, `count`, `interfaces`: `type`, `type_name`, `data` |
@@ -43,8 +43,8 @@ Used by `identify`, `status` and `discover`.
 | `objects` | `target`, `route`, `connected`, `count`, `objects`: `class`, `hex` (`"0xF5"`), `name`, `vendor_specific` |
 | `object` | `target`, `route`, `connected`, `class`, `class_name`, `class_attributes` (`attribute`, `name`: `revision`, `max_instance`, `number_of_instances`, `max_class_attribute`, `max_instance_attribute`; `data` and `value`, or `error`), `instance`, `instance_data` or `instance_error` |
 | `reset` | `target`, `route`, `type`, `rtt_ms` |
-| `connections` | `target`, `max_connections` and `active_connections` (omitted where the device lacks them), `counters`: `attribute`, `name` (`open_requests`, `open_format_rejects`, `open_resource_rejects`, `open_other_rejects`, `close_requests`, `close_format_rejects`, `close_other_rejects`, `connection_timeouts`), `value` or `error` |
-| `session` | `target`, `route`, `local`, `session` (the handle), `connection` (with `--connected`), `held_ms`, `duration_ms` |
+| `connections` | `target`, `route`, `connected`, `max_connections` and `active_connections` (omitted where the device lacks them), `counters`: `attribute`, `name` (`open_requests`, `open_format_rejects`, `open_resource_rejects`, `open_other_rejects`, `close_requests`, `close_format_rejects`, `close_other_rejects`, `connection_timeouts`), `value` or `error` |
+| `session` | `target`, `route` (with `--connected`), `local`, `session` (the handle), `connection` (with `--connected`), `held_ms`, `duration_ms` |
 | `forward-open` | `target`, `route`, `service` (`"Forward_Open"`, `"Large_Forward_Open"`), `transport` (`"class 1 cyclic"`), `ot_size`, `to_size` (connection sizes), `connection`, `closed`, `rtt_ms` |
 | `forward-close` | `target`, `route`, `connection_serial`, `originator_vendor`, `originator_serial`, `path`, `rtt_ms` |
 | `diagnose` | `target`, `ok`, `passed`, `failed`, `skipped`, `duration_ms`, `checks`: `name` (`tcp-connect`, `register-session`, `list-identity`, `list-services`, `identity`, `tcpip-interface`, `ethernet-link`, `connection-manager`), `status` (`"ok"`, `"error"`, `"skipped"`), `duration_ms`, `detail` (an object of the check's findings, see below) or `error` |

@@ -65,7 +65,7 @@ func TestRunFormatted(t *testing.T) {
 	}
 
 	// A result that cannot be written is an output error.
-	for f, code := range map[string]string{"table": errs.CodeTableRenderFailed, "text": errs.CodeJSONEncodeFailed} {
+	for f, code := range map[string]string{"table": errs.CodeTableRenderFailed, "text": errs.CodeOutputWriteFailed, "json": errs.CodeJSONEncodeFailed} {
 		cmd, _, _ := command(t)
 		cmd.SetOut(failing{})
 		err := RunFormattedChecked(cmd, f, func() error { return nil }, func(context.Context) (any, error) { return 1, nil })

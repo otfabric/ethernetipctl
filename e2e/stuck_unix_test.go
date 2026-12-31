@@ -7,6 +7,7 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,4 +127,85 @@ func TestSecondSignalEndsTheProcess(t *testing.T) {
 	if st, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || !st.Signaled() || st.Signal() != syscall.SIGINT {
 		t.Errorf("%v, want the end by SIGINT", cmd.ProcessState)
 	}
+}
+
+// ioFlags are those of an I/O connection with outputs, which times out only 5 s after the
+// last packet.
+func ioFlags(addr string, more ...string) []string {
+	return append([]string{"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--yes",
+		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--format", "json"}, more...)
+}
+
+// closedInOrder waits until the adapter says that a connection was closed, and fails when it
+// was not by its originator: a connection that was left alone times out.
+func closedInOrder(t *testing.T, a *proc) {
+	t.Helper()
+	var ev struct {
+		Detail string `json:"detail"`
+	}
+	if l := a.waitLine(t, `"connection-closed"`); json.Unmarshal([]byte(l), &ev) != nil || ev.Detail != "" {
+		t.Errorf("the connection was not closed by Forward_Close: %s", l)
+	}
+}
+
+// io whose output nobody reads ends by a signal and by --duration, and lets go of the
+// outputs.
+func TestIOWithoutReader(t *testing.T) {
+	for name, duration := range map[string]string{"signal": "0", "duration": "1s"} {
+		t.Run(name, func(t *testing.T) {
+			a, addr := startAdapter(t)
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			// The pipe is full before the first sample.
+			_ = w.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+			if _, err := w.Write(make([]byte, 1<<20)); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("filling the pipe: %v", err)
+			}
+			var stderr bytes.Buffer
+			cmd := exec.Command(os.Getenv("ETHERNETIPCTL_E2E_BIN"), ioFlags(addr, "--duration", duration)...)
+			cmd.Stdout, cmd.Stderr = w, &stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			_ = w.Close()
+			a.waitLine(t, `"connection-opened"`)
+			if name == "signal" {
+				time.Sleep(500 * time.Millisecond)
+				_ = cmd.Process.Signal(syscall.SIGTERM)
+			}
+			ends(t, cmd, 20*time.Second)
+			if code := cmd.ProcessState.ExitCode(); code != 10 || !strings.Contains(stderr.String(), "did not take a record") {
+				t.Errorf("exit %d: %s", code, stderr.String())
+			}
+			closedInOrder(t, a)
+		})
+	}
+}
+
+// A reader that went away (io ... | head -1) is an output that fails, exit 10, and not the
+// end of the process: the I/O connection is closed.
+func TestClosedPipe(t *testing.T) {
+	a, addr := startAdapter(t)
+	for _, args := range [][]string{ioFlags(addr), {"identify", addr}} {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Close()
+		var stderr bytes.Buffer
+		cmd := exec.Command(os.Getenv("ETHERNETIPCTL_E2E_BIN"), args...)
+		cmd.Stdout, cmd.Stderr = w, &stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		_ = w.Close()
+		ends(t, cmd, 20*time.Second)
+		if code := cmd.ProcessState.ExitCode(); code != 10 || !strings.Contains(stderr.String(), "broken pipe") {
+			t.Errorf("%s: %v: %s", args[0], cmd.ProcessState, stderr.String())
+		}
+	}
+	closedInOrder(t, a)
 }

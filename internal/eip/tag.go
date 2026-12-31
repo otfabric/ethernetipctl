@@ -15,6 +15,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -71,6 +72,11 @@ func tagNameErrText(err error, name string) string {
 	return s
 }
 
+// bitErr refuses a name that ends in a bit number where a tag is read.
+func bitErr(tag string) error {
+	return invalid(errs.CodeInvalidPath, "%q names a bit, which is not read by itself: read the integer it is in, without the number at the end", strings.TrimSpace(tag))
+}
+
 // typeName renders the type of a value.
 func typeName(v logix.Value) (string, *uint16) {
 	switch {
@@ -117,11 +123,16 @@ func valuesOf(v logix.Value) []any {
 
 // CheckTagRead validates `tag read`.
 func CheckTagRead(tag string, cfg config.TagReadConfig) error {
-	if _, err := checkTag(tag); err != nil {
+	tp, err := checkTag(tag)
+	switch {
+	case err != nil:
 		return err
-	}
-	if cfg.Count < 1 || cfg.Count > 65535 {
+	case tp.Bit >= 0:
+		return bitErr(tag)
+	case cfg.Count < 1 || cfg.Count > 65535:
 		return invalid(errs.CodeInvalidValue, "invalid --count %d: 1 to 65535", cfg.Count)
+	case cfg.Decode && cfg.Count > 1:
+		return invalid(errs.CodeInvalidFlagCombination, "--decode decodes one structure: name the element (%s[1]) and leave --count out", strings.TrimSpace(tag))
 	}
 	return nil
 }
@@ -284,13 +295,13 @@ func tagValue(typ, value string) (logix.Value, []any, error) {
 			}
 			fls = append(fls, f)
 		case t.IsSigned():
-			n, err := strconv.ParseInt(p, 0, 64)
+			n, err := number.Int(p, 64)
 			if err != nil {
 				return logix.Value{}, nil, bad(err)
 			}
 			ints = append(ints, n)
 		default:
-			n, err := strconv.ParseUint(p, 0, 64)
+			n, err := number.Uint(p, 64)
 			if err != nil {
 				return logix.Value{}, nil, bad(err)
 			}
@@ -334,7 +345,7 @@ func CheckTagWrite(tag string, cfg config.TagWriteConfig) (logix.TagPath, logix.
 	if err != nil {
 		return tp, logix.Value{}, nil, err
 	}
-	if cfg.Type == "" || cfg.Value == "" && !strings.EqualFold(strings.TrimSpace(cfg.Type), "STRING") {
+	if cfg.Type == "" || cfg.Value == "" && (!cfg.ValueGiven || !strings.EqualFold(strings.TrimSpace(cfg.Type), "STRING")) {
 		return tp, logix.Value{}, nil, invalid(errs.CodeInvalidInput, "--type and --value are required")
 	}
 	v, vals, err := tagValue(cfg.Type, cfg.Value)
@@ -468,7 +479,7 @@ func memberTypeName(m logix.Member) string {
 
 // TagTemplate runs `tag types`: a structure template and its members.
 func (e Env) TagTemplate(ctx context.Context, host, id string, cfg config.MessagingConfig) (*types.TemplateResult, error) {
-	n, err := strconv.ParseUint(strings.TrimSpace(id), 0, 16)
+	n, err := number.Uint(strings.TrimSpace(id), 16)
 	if err != nil || n == 0 || n > 0x0FFF {
 		return nil, invalid(errs.CodeInvalidValue, "invalid template ID %q: 1 to 0x0FFF (the template of a structure tag in tag list)", id)
 	}

@@ -1,5 +1,65 @@
 # ethernetipctl Releases
 
+## v0.18.0
+
+**Status:** draft
+**Previous release:** v0.17.0
+
+## Summary
+
+Corrections from a review of every command: numbers are read one way, a command that drives outputs ends when it is told to, and what cannot work is refused before a connection. Some invocations that were accepted are refused now, and some exit codes were wrong and changed: see Changed behaviour. The format of snapshots does not change.
+
+## Changed behaviour
+
+### Numbers
+
+- **A leading zero means nothing.** `0100` is one hundred in every argument, flag, adapter model text and EDS specification. It was octal (64), and `tag write --value 0100` wrote 64. Decimal and `0x` hex are the two notations: `0b11`, `0o17` and `1_000` are refused. A path or a route with a leading zero (`@4/0100/3`, `--route 1/01`) is refused, exit 3. A bare number in a YAML file is still YAML's to read ([docs/adapter-config.md](docs/adapter-config.md)).
+- **Environment variables** take `0x` hex too.
+
+### Commands that change a device
+
+- **`forward-open` takes a route only from `--route`**, no longer from `ETHERNETIPCTL_ROUTE`, and says so on stderr.
+- **`write` and `tag write` with a string type need `--value`.** Without it they wrote an empty string. `--value ""` does that now.
+
+### Exit codes and errors
+
+- **`io` ends when nobody reads its output**: after a signal, `--duration` or the end of the connection it waits 1 s, closes the connection and exits 10. It went on sending outputs before.
+- **A reader that goes away** (`| head -1`) is exit 10 after the connections were closed. The process ended by SIGPIPE before (141 in a shell), and left its connections to time out.
+- **`identify`** exits 5, 4 or 130 when its second request had no answer, the connection was lost, or it was interrupted. It exited 0.
+- **`diagnose`** exits 130 without a report on Ctrl-C. A connection that cannot be made has the code of every other command (`transport_connect_failed`), and a refusal by the Connection Manager has its `cip_status`.
+- **A malformed environment variable** follows `--format json`: the error is an object on stdout.
+- **An `--io-address` that is no address** is exit 3 (`invalid_address`) before a connection, for `io` and `adapter`. It was exit 4 in `io`.
+- **`version` and `completion`** exit 10 when they cannot write, and `version --format xml` exits 3. They exited 0.
+- **Text that cannot be written** has the code `output_write_failed`, as a table has had `table_render_failed`. It was `json_encode_failed`. The exit code stays 10.
+
+### Refused before a connection (exit 3)
+
+- `tag read --decode` with `--count` above 1, which decoded only the first element, and a single bit in `tag read` and `tag read-many` (`invalid_path`).
+- `session` with `--route`, `--large` or `--size` and without `--connected`, and `eds generate --from-device` with an identity flag: they had no effect. A route from the environment that `session` does not use is not in its result any more.
+- `eds codegen` onto its own input, with `--force` too, and `eds codegen --package` with `_` or a keyword, which gave code that does not compile.
+- An adapter model or a scenario with a second document, which was left out in silence.
+
+## Changes
+
+### Added
+
+- **`route` and `connected`** in the JSON of `identify` and `connections`, and the way in their text.
+
+### Fixed
+
+- **Text of an EDS file** is escaped on a terminal, as other texts of files and devices are.
+- **`forward-open`** whose Forward_Close is refused says that the connection is open, and gives the three numbers that `forward-close` needs.
+- **`adapter --check`** checks `--io-address`, as it does `--listen`.
+
+### Documentation
+
+- 64-bit integers are JSON numbers: a parser that takes them as doubles rounds them ([docs/json-output.md](docs/json-output.md)).
+- Which refusals leave the exit code at 0, and when exit 3 comes after a read ([docs/exitcodes.md](docs/exitcodes.md)).
+- `ETHERNETIPCTL_PORT` applies to commands that write.
+- `io` sends `--output-data` from the first packet on. SECURITY.md and LIMITATIONS.md said that it began with zeros.
+
+---
+
 ## v0.17.0
 
 **Date:** 2026-12-31

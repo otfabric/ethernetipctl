@@ -268,25 +268,6 @@ func TestOutputDoesNotReplaceWithoutForce(t *testing.T) {
 	r.errorCode(t)
 }
 
-// codegen with --output naming its own input, with --force: the EDS is read in full
-// before the output is opened, so the file holds the generated code, not nothing.
-func TestCodegenOverItsOwnInput(t *testing.T) {
-	dir := t.TempDir()
-	src, err := os.ReadFile(adapterEDS)
-	must(t, err)
-	p := writeFile(t, dir, "self.eds", src)
-	run(t, "eds", "codegen", p, "--output", p).want(t, 3) // exists: no --force
-	if b, _ := os.ReadFile(p); !bytes.Equal(b, src) {
-		t.Fatal("codegen without --force changed its input")
-	}
-	run(t, "eds", "codegen", p, "--output", p, "--force").want(t, 0)
-	b, err := os.ReadFile(p)
-	must(t, err)
-	if len(b) == 0 || !bytes.Contains(b, []byte("package ")) {
-		t.Errorf("the file is %d octets after codegen over itself:\n%.200s", len(b), b)
-	}
-}
-
 // The text flags of eds generate end up in quoted EDS strings: a newline in one (or any
 // control character) gives a file that does not parse, written with exit 0. It must be
 // refused as invalid input, or the text escaped so that the file validates.

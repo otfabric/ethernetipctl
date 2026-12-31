@@ -49,6 +49,25 @@ func ParseHost(s string, defPort uint16) (Target, error) {
 	return Target{Host: host, Port: port}, nil
 }
 
+// CheckIOAddress checks the local UDP address of an I/O endpoint, host:port: the host an IPv4
+// address, a host name or nothing (every interface), the port 0 for a free one. It looks up
+// no name.
+func CheckIOAddress(s string) error {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil {
+		return fmt.Errorf("invalid --io-address %q: host:port, such as :2222 or 127.0.0.1:0", s)
+	}
+	if _, err := net.LookupPort("udp", port); err != nil || port == "" {
+		return fmt.Errorf("invalid --io-address %q: the port is 0 to 65535", s)
+	}
+	if host != "" {
+		if err := checkHost(host); err != nil {
+			return fmt.Errorf("invalid --io-address %q: %w", s, err)
+		}
+	}
+	return nil
+}
+
 // checkHost accepts an IPv4 address or a host name.
 func checkHost(host string) error {
 	if host == "" {
