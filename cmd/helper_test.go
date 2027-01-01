@@ -201,7 +201,7 @@ var motor = logix.Template{
 		{Name: "Count", Type: logix.NewAtomicType(cip.TypeDINT, 1, 0), Info: 4, Offset: 4},
 		{Name: "ZZZZZZZZZZMotor0", Type: logix.NewAtomicType(cip.TypeSINT, 0, 0), Offset: 20},
 		{Name: "Running", Type: logix.NewAtomicType(cip.TypeBOOL, 0, 0), Info: 0, Offset: 20},
-		{Name: "Name", Type: logix.NewStructType(logix.StringTemplate.ID, 0), Offset: 24},
+		{Name: "Name", Type: logix.NewStructType(logix.StringTemplate().ID, 0), Offset: 24},
 	},
 }
 
@@ -246,7 +246,7 @@ func startFixture(t testing.TB, opts ...server.Option) *fixture {
 	must(t, ts.AddTag("Values", cip.TypeINT, 10))
 	must(t, ts.AddTag("Bits", cip.TypeBOOL, 32))
 	must(t, ts.AddTag("On", cip.TypeBOOL))
-	must(t, ts.AddStructTag("Name", logix.StringTemplate.ID))
+	must(t, ts.AddStructTag("Name", logix.StringTemplate().ID))
 	must(t, ts.AddStructTag("Motors", motor.ID, 2))
 	must(t, ts.AddTag("Program:Main.Local", cip.TypeSINT))
 	v, _ := logix.Ints(cip.TypeDINT, 42)

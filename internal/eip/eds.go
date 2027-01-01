@@ -92,7 +92,7 @@ func EDSInspect(path string) (*types.EDSInspectResult, error) {
 		return nil, edsErr(path, err)
 	}
 	for _, p := range params {
-		ep := types.EDSParam{Number: p.Number, Name: p.Name, Type: p.Type.String(), Size: p.Size, Units: p.Units, Min: p.Min, Max: p.Max, Default: p.Default, Enum: len(p.Enum)}
+		ep := types.EDSParam{Number: p.Number, Name: p.Name, Type: p.Type.String(), Size: p.Size, Units: p.Units, Min: p.Min, Max: p.Max, Default: p.Default, EnumCount: len(p.Enum)}
 		if len(p.Path) > 0 {
 			ep.Path = p.Path.String()
 		}
@@ -104,7 +104,7 @@ func EDSInspect(path string) (*types.EDSInspectResult, error) {
 	}
 	for _, a := range asms {
 		in, _ := a.Instance()
-		r.Assemblies = append(r.Assemblies, types.EDSAssembly{Number: a.Number, Name: a.Name, Instance: in, Size: a.Size, Members: len(a.Members)})
+		r.Assemblies = append(r.Assemblies, types.EDSAssembly{Number: a.Number, Name: a.Name, Instance: in, Size: a.Size, MemberCount: len(a.Members)})
 	}
 	conns, err := f.Connections()
 	if err != nil {
@@ -115,7 +115,11 @@ func EDSInspect(path string) (*types.EDSInspectResult, error) {
 		if len(c.Path) > 0 {
 			p = c.Path.String()
 		}
-		r.Connections = append(r.Connections, types.EDSConnection{Number: c.Number, Name: c.Name, Class: c.Class(),
+		classes := []int{} // numbers in JSON: a []uint8 would be base64
+		for _, n := range c.Classes() {
+			classes = append(classes, int(n))
+		}
+		r.Connections = append(r.Connections, types.EDSConnection{Number: c.Number, Name: c.Name, Classes: classes,
 			OTRPI: c.OTRPI, TORPI: c.TORPI, OTSize: c.OTSize, TOSize: c.TOSize, Path: p})
 	}
 	return r, nil

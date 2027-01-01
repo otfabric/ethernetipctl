@@ -13,6 +13,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/number"
+	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // ValueTypes are the CIP data types read and write decode and encode, in the order help
@@ -113,7 +114,7 @@ func decodeOne(t cip.DataType, r *cip.Reader) any {
 	case cip.TypeDINT:
 		return int64(r.Int32())
 	case cip.TypeLINT:
-		return r.Int64()
+		return int64Text(r.Int64())
 	case cip.TypeUSINT, cip.TypeBYTE:
 		return uint64(r.Uint8())
 	case cip.TypeUINT, cip.TypeWORD:
@@ -125,9 +126,12 @@ func decodeOne(t cip.DataType, r *cip.Reader) any {
 	case cip.TypeLREAL:
 		return floatValue(r.Float64(), 64)
 	default: // ULINT, LWORD: Decode admits no other type
-		return r.Uint64()
+		return uint64Text(r.Uint64())
 	}
 }
+
+func int64Text(v int64) types.Int64Text   { return types.Int64Text(strconv.FormatInt(v, 10)) }
+func uint64Text(v uint64) types.Int64Text { return types.Int64Text(strconv.FormatUint(v, 10)) }
 
 // floatValue returns f as the shortest decimal its type holds (a REAL 1.1 is 1.1, not
 // 1.100000023841858), and NaN and the infinities, which JSON cannot carry, as text.

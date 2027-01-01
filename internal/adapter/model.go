@@ -385,7 +385,7 @@ func (l *Logix) check() (int64, error) {
 	if n := len(l.Tags); n > maxModelTags {
 		return 0, fmt.Errorf("logix: %d tags: at most %d", n, maxModelTags)
 	}
-	sizes := map[uint16]int64{logix.StringTemplate.ID: int64(logix.StringTemplate.Size)}
+	sizes := map[uint16]int64{logix.StringTemplate().ID: int64(logix.StringTemplate().Size)}
 	for _, t := range l.Templates {
 		for _, mb := range t.Members {
 			if strings.EqualFold(mb.Type, "BOOL") && mb.Bit > 7 {
@@ -426,7 +426,7 @@ func tagSize(t Tag, templates map[uint16]int64) int64 {
 	var elem int64
 	switch upper := strings.ToUpper(t.Type); upper {
 	case "STRING":
-		elem = templates[logix.StringTemplate.ID]
+		elem = templates[logix.StringTemplate().ID]
 	case "STRUCT":
 		elem = templates[t.Template]
 	default:
@@ -509,7 +509,7 @@ func symbolType(typ string, template uint16, array bool, bit uint16) (logix.Symb
 	}
 	switch strings.ToUpper(typ) {
 	case "STRING":
-		return logix.NewStructType(logix.StringTemplate.ID, dims), nil
+		return logix.NewStructType(logix.StringTemplate().ID, dims), nil
 	case "STRUCT":
 		return logix.NewStructType(template, dims), nil
 	}
@@ -526,7 +526,7 @@ func addTag(ts *logix.TagServer, t Tag) error {
 	var err error
 	switch upper {
 	case "STRING":
-		err = ts.AddStructTag(t.Name, logix.StringTemplate.ID, t.Dims...)
+		err = ts.AddStructTag(t.Name, logix.StringTemplate().ID, t.Dims...)
 	case "STRUCT":
 		err = ts.AddStructTag(t.Name, t.Template, t.Dims...)
 	default:

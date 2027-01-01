@@ -256,14 +256,14 @@
       "members": [
         {
           "access": "read-write",
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "name": "Low",
           "type": "REAL"
         },
         {
           "access": "read-write",
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "name": "High",
           "type": "REAL"
@@ -280,14 +280,14 @@
       "members": [
         {
           "access": "read-write",
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "name": "Speed",
           "type": "DINT"
         },
         {
           "access": "read-write",
-          "dimension": 0,
+          "dims": [],
           "hidden": true,
           "name": "ZZZZZZZZZZPump1",
           "type": "SINT"
@@ -295,7 +295,7 @@
         {
           "access": "read-write",
           "bit": 0,
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "host": "ZZZZZZZZZZPump1",
           "name": "Running",
@@ -304,7 +304,7 @@
         {
           "access": "read-only",
           "bit": 1,
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "host": "ZZZZZZZZZZPump1",
           "name": "Faulted",
@@ -312,7 +312,7 @@
         },
         {
           "access": "read-write",
-          "dimension": 0,
+          "dims": [],
           "hidden": false,
           "name": "Limit",
           "type": "Limits"

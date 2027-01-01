@@ -45,7 +45,12 @@ func (e Env) openLogix(ctx context.Context, host string, m config.MessagingConfi
 	if err != nil {
 		return nil, nil, err
 	}
-	return s, logix.NewClient(s.Doer(), opts...), nil
+	lc, err := logix.New(s.Doer(), opts...)
+	if err != nil {
+		s.Close()
+		return nil, nil, err
+	}
+	return s, lc, nil
 }
 
 // checkTag validates a tag name.
@@ -109,7 +114,13 @@ func valuesOf(v logix.Value) []any {
 			f, err = v.Float(i)
 			x = floatValue(f, 8*v.Type.Size())
 		case v.Type == cip.TypeULINT || v.Type == cip.TypeLWORD:
-			x, err = v.Uint(i)
+			var n uint64
+			n, err = v.Uint(i)
+			x = uint64Text(n)
+		case v.Type == cip.TypeLINT:
+			var n int64
+			n, err = v.Int(i)
+			x = int64Text(n)
 		default:
 			x, err = v.Int(i)
 		}
@@ -400,7 +411,7 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 // symbolTypeName renders the type of a tag of the tag list.
 func symbolTypeName(t logix.SymbolType) string {
 	switch {
-	case t.IsStruct() && t.Template() == logix.StringTemplate.ID:
+	case t.IsStruct() && t.Template() == logix.StringTemplate().ID:
 		return "STRING"
 	case t.IsStruct():
 		return fmt.Sprintf("struct 0x%04X", t.Template())
@@ -441,7 +452,7 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 			continue
 		}
 		te := types.TagEntry{Name: t.Name, Type: symbolTypeName(t.Type), Instance: t.Instance, System: t.Type.IsSystem(), Dims: []uint32{}}
-		if id := t.Type.Template(); t.Type.IsStruct() && id != logix.StringTemplate.ID {
+		if id := t.Type.Template(); t.Type.IsStruct() && id != logix.StringTemplate().ID {
 			name, ok := names[id]
 			if !ok {
 				if tpl, err := lc.Template(ctx, id); err == nil {

@@ -130,7 +130,7 @@ func (s *Session) Doer() client.Doer { return s.Messenger() }
 func (s *Session) Close() {
 	if s.Conn != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), s.env.Timeout())
-		_ = s.Conn.Close(ctx)
+		_ = s.Conn.Shutdown(ctx)
 		cancel()
 	}
 	_ = s.Client.Close()
