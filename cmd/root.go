@@ -164,7 +164,7 @@ func execute(ctx context.Context, inv *runner.Invocation, args []string, stdout,
 		}
 		return runner.RenderFatal(inv, runner.NotRun(cmd, args, err), stdout, stderr, false)
 	}
-	root.SetArgs(args)
+	root.SetArgs(append([]string{}, args...)) // never nil, for which cobra takes those of the process
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 

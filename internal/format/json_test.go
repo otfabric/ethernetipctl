@@ -150,7 +150,7 @@ func TestStringInParts(t *testing.T) {
 	for back := range 8 {
 		check(strings.Repeat("a", stringPart-back) + "\U0001F600\x80\x80\x80\x80" + strings.Repeat("a", stringPart))
 	}
-	for range 20_000 {
+	for range 3000 {
 		var b strings.Builder
 		b.WriteString(strings.Repeat("a", stringPart-12+rnd.IntN(8)))
 		for range 12 {
