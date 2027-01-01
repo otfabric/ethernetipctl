@@ -128,13 +128,12 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 			}
 			before := d.requests.Load()
 			r := run(t, args...)
-			switch {
-			case name == "tag write-many":
+			if name == "tag write-many" {
 				m := r.want(t, 7).json(t)
 				if e, _ := m["exchange_error"].(map[string]any); outcomes(t, m) != "unknown unknown" || e["code"] != want {
 					t.Errorf("%s: %s", name, r.stdout)
 				}
-			default:
+			} else {
 				if _, c := r.want(t, code).errorCode(t); c != want {
 					t.Errorf("%s: code %s, want %s", name, c, want)
 				}

@@ -39,7 +39,7 @@ Used by `identify`, `status` and `discover`.
 | `status` | `target`, `healthy`, `faults` (`"major-recoverable-fault"`, …, `"state standby"`), `identity`, `rtt_ms` |
 | `services` | `target`, `count`, `services`: `name`, `version`, `capabilities`, `tcp`, `udp` |
 | `interfaces` | `target`, `count`, `interfaces`: `type`, `type_name`, `data` |
-| `read`, `write`, `assembly read`, `assembly write` | `target`, `route`, `connected`, `service` (`"Get_Attribute_Single"`, `"Get_Attributes_All"`, `"Set_Attribute_Single"`), `path`, `class`, `class_name`, `instance`, `attribute` (omitted for Get_Attributes_All), `length`, `data`, `type` and `value` (with `--type`), `rtt_ms` |
+| `read`, `write`, `assembly read`, `assembly write` | `target`, `route`, `connected`, `service` (`"Get_Attribute_Single"`, `"Get_Attributes_All"`, `"Set_Attribute_Single"`), `path`, `class`, `class_name`, `instance`, `attribute` (omitted for Get_Attributes_All), `length`, `data`, `type` and `value` (with `--type`, which the assembly commands do not have), `rtt_ms` |
 | `objects` | `target`, `route`, `connected`, `count`, `objects`: `class`, `hex` (`"0xF5"`), `name`, `vendor_specific` |
 | `object` | `target`, `route`, `connected`, `class`, `class_name`, `class_attributes` (`attribute`, `name`: `revision`, `max_instance`, `number_of_instances`, `max_class_attribute`, `max_instance_attribute`; `data` and `value`, or `error`), `instance`, `instance_data` or `instance_error` |
 | `reset` | `target`, `route`, `type`, `rtt_ms` |
