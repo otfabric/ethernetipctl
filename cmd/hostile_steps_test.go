@@ -24,6 +24,8 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 	// The writes write what is there: the others read at the same time.
 	// done is the exit code when nothing goes wrong, report the one of a command that
 	// reports a lost device in its result.
+	// The adapter takes 8 sessions of one host; snapshot and project open one at a time.
+	turn := make(chan struct{}, 6)
 	for _, c := range []struct {
 		done, report int
 		args         []string
@@ -57,6 +59,8 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
+				turn <- struct{}{}
+				defer func() { <-turn }()
 				dir := t.TempDir()
 				// through runs the command, and lets the first n answers of the device pass.
 				through := func(n int, timeout, out string) (result, int) {
