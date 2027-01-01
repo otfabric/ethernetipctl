@@ -14,7 +14,7 @@
 | 7 | Partial (`ExitPartial`): a valid result was written and some items failed: `tag read-many` and `tag write-many` when a tag has another outcome than read or written, `tag watch` when a tag had no value in some round, `snapshot take` when a tag was not read in full |
 | 8 | Unsupported (`KindUnsupported`): the target does not support the command or service: code `unsupported` |
 | 10 | Output / internal (`KindOutput`, `KindInternal`): the result could not be written, or something unexpected happened |
-| 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result |
+| 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result, or while it was written |
 
 **A `--format` that is none** (`--format xml`) exits `3` with a text error on stderr and nothing on stdout: there is no format for an error object. The code `invalid_format` is the name of that error inside the tool only.
 
@@ -63,6 +63,8 @@ The exit code of a change that failed does not tell whether the target carried i
 **Streaming commands:** `io`, `tag watch` and `adapter` write one record at a time. Stopping them with Ctrl-C (SIGINT) or SIGTERM, `--duration` or `--count` ends the stream normally: exit `0`. For `io`, `--duration` ends the connection. For `tag watch`, `--duration` keeps further rounds from beginning; one that began is finished, or fails in `--timeout`, so that a controller which stopped to answer is exit `5` and not the end of the time. When the output of `io` or `tag watch` does not take a record within a second after a signal, the end of `--duration` or, for `io`, the end of the connection, the command exits `10` with a line on stderr and no error object; `io` has closed its connection by then. A second signal ends any command at once, as the system does. `tag watch` exits `7` when a tag had no value in some round, and with the code of the error (`4`, `5`, `6`) when an exchange as a whole fails: the last record has it as `exchange_error`, and the connection is not opened again. `io` exits `5` when the target stops producing (the connection times out) and `4` when the I/O endpoint cannot listen. `adapter` exits `4` when it cannot listen on its port.
 
 **A reader that goes away** (`ethernetipctl io … | head -1`) is an output that fails: exit `10` (`output_write_failed`), after the connections were closed. The process does not end by SIGPIPE.
+
+**A result that is not complete** is never taken for one that is, in any format: a large result is written in parts, and when the output fails (`10`) or an interrupt comes (`130`, `context_canceled`, `interrupted: the output is not complete`) after the first of them, the command ends with that code and a text error on stderr, also with `--format json`, and writes nothing more on stdout. A part is 64 KiB: a smaller result is always written whole, and has its own exit code.
 
 **An optional part that a device refuses** is no error of a command that has a result without it: it stands in the result (`identity_error` of `identify`, `instance_error` of `object`, the `error` of a counter of `connections` or of a class attribute), and the exit code is `0`. A missing answer, a lost connection or an interrupt ends these commands with its own code (`5`, `4`, `130`). In `diagnose`, a refusal is a finding (`1`).
 

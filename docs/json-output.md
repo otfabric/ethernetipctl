@@ -34,6 +34,8 @@ These are the words of `tags[].outcome` of `tag write-many`, whose result tells 
 
 When stdout does not take a result, or takes a part of it, nothing more is written there, no error object either: what came after would be read as a part of the document. The error, with what became of the change, is text on stderr, exit 10 (`output_write_failed`).
 
+A large result is written in parts, so that it never stands in memory as a whole. A document that is not complete is therefore possible, and always told: the exit code is not that of a result but 10, or 130 when an interrupt came in the middle (`context_canceled`, text `interrupted: the output is not complete`), and stderr has the error. What stdout has until then is the beginning of the document and no valid JSON. Look at the exit code before the text, or use `jq`, which refuses it.
+
 ## Identity
 
 Used by `identify`, `status` and `discover`.
@@ -78,13 +80,38 @@ Used by `identify`, `status` and `discover`.
 | `generate go` with `--output` | `kind` (`"go"`), `output`, `bytes`, `sha256`, `package`, `project`, `project_sha256`, `fingerprint` (the constant `Fingerprint` in the code), `tags` (the `--tag` names, empty for all). Without `--output` the Go source goes to stdout, whatever `--format` says |
 | `snapshot take` | `kind` (`"snapshot"`), `output`, `bytes`, `sha256`, `target`, `route`, `connected`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed` (tags not read in full), `omitted`, `tags`. See [Snapshots](#snapshots). With `--output -` the snapshot itself goes to stdout, whatever `--format` says |
 | `snapshot inspect` | `file`, `sha256`, `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`, `failed`, `omitted`, `tags`. See [Snapshots](#snapshots) |
-| `snapshot compare` | `before` and `after` (`file` and `sha256`, or `target`, `route` and `connected` for a controller, and `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`), `outcome` (`"equal"`, `"different"`, `"indeterminate"`), `schema` (`"compatible"`, `"incompatible"`, `"indeterminate"`), `values` (`"equal"`, `"changed"`, `"indeterminate"`), `identity` and `project` (`"same"`, `"different"`, `"unknown"`; part of no outcome), `summary` (tags by outcome), `omitted`, `types` (structures that differ: `name`, `differences`), `tags`: `name`, `outcome` (`"equal"`, `"changed"`, `"incompatible"`, `"missing"`, `"added"`, `"unreadable"`, `"indeterminate"`), `schema`, `values`, `differences` (`code`, `name`, `before`, `after`, and `unreadable` with that code), `omitted` |
+| `snapshot compare` | `before` and `after` (`file` and `sha256`, or `target`, `route` and `connected` for a controller, and `version`, `started`, `finished`, `changes`, `controller`, `project`, `count`), `outcome` (`"equal"`, `"different"`, `"indeterminate"`), `schema` (`"compatible"`, `"incompatible"`, `"indeterminate"`), `values` (`"equal"`, `"changed"`, `"indeterminate"`), `identity` and `project` (`"same"`, `"different"`, `"unknown"`; part of no outcome), `summary` (tags by outcome), `omitted`, `types` (structures that differ: `name`, `differences`, `omitted`), `tags`: `name`, `outcome` (`"equal"`, `"changed"`, `"incompatible"`, `"missing"`, `"added"`, `"unreadable"`, `"indeterminate"`), `schema`, `values`, `differences` (`code`, `name`, `before`, `after`, and `unreadable` with that code), `omitted` |
 | `eds generate`, `eds codegen` with `--output` | `kind` (`"eds"`, `"go"`), `output`, `bytes`, `sha256`. Without `--output` the EDS text or Go source itself goes to stdout, whatever `--format` says |
 | `version` (`--json` or `--format json`) | `name`, `version` (no `v`; `"dev"` for a development build), `tag` (`""` without one), `commit` (`"unknown"` when not known), `built` (RFC 3339, or `"unknown"`), `libraries` (the OT Fabric libraries of the build: `name`, `version`), `go`, `platform` (`"linux/amd64"`), in that order |
 
 A `connection` object has `class`, `ot_connection_id`, `to_connection_id`, `connection_serial`, `originator_vendor`, `originator_serial` (the triad forward-close needs), `ot_rpi_ms`, `to_rpi_ms`, `path`.
 
-The `detail` of the `diagnose` checks: `tcp-connect` `address`; `register-session` `session`; `list-identity` `product_name`, `vendor_id`, `revision`, `state`, `state_name`, `device_status` (the status word of the Identity object, which the other commands have as `status`), `status_flags`; `list-services` `services` (as `services` has them); `identity` `product_name`, `product_code`, `serial_number`; `tcpip-interface` `interface_status` (attribute 1 of the TCP/IP Interface object), `ip`, `mask`, `gateway`, `host_name` (when set); `ethernet-link` `speed_mbps`, `link_active`, `full_duplex`, `mac`; `connection-manager` the eight counters by name. A field of `detail` has the type that the field of its name has in the other commands: `session`, `serial_number` and `state` are numbers, and so are the two status words. `status` of a check is a word, and `detail` has no field of that name. In the text output the session handle, the serial number and the status words are in hex, all other numbers are decimal.
+The `detail` of the `diagnose` checks: `tcp-connect` `address`; `register-session` `session`; `list-identity` `product_name`, `vendor_id`, `revision`, `state`, `state_name`, `device_status` (the status word of the Identity object, which the other commands have as `status`), `status_flags`; `list-services` `services` (as `services` has them); `identity` `product_name`, `product_code`, `serial_number`; `tcpip-interface` `interface_status` (attribute 1 of the TCP/IP Interface object), `ip`, `mask`, `gateway`, `host_name` (when set); `ethernet-link` `speed_mbps`, `link_active`, `full_duplex`, `mac`; `connection-manager` the eight counters by name. A field of `detail` has the type that the field of its name has in the other commands: `session`, `serial_number` and `state` are numbers, and so are the two status words. `status` of a check is a word, and `detail` has no field of that name. In the text output the session handle, the serial number and the status words are in hex, all other numbers are decimal. Names and types changed after v0.19.0: see [below](#upgrading-a-script-that-reads-diagnose).
+
+### Upgrading a script that reads `diagnose`
+
+Up to v0.19.0 some fields of `checks[].detail` had a type or a name of their own. Later versions have those of the other commands:
+
+| Check | v0.19.0 and before | Later | With `jq`, for both |
+|---|---|---|---|
+| `register-session` | `session`: `"0x40BFB1C2"` | `session`: `1086304706` | `.detail.session \| num` |
+| `list-identity` | `status`: `"0x0000"` | `device_status`: `0` | `.detail \| .device_status // .status \| num` |
+| `list-identity` | `state`: `"operational"` | `state_name`: `"operational"`; `state` is the number, `3` | `.detail \| .state_name // .state` |
+| `identity` | `serial_number`: `"0x00000001"` | `serial_number`: `1` | `.detail.serial_number \| num` |
+| `tcpip-interface` | `status`: `1` | `interface_status`: `1` | `.detail \| .interface_status // .status` |
+| `list-services` | `services`: `"Communications"` | `services`: an array of objects | `.detail.services \| if type == "array" then map(.name) \| join(", ") else . end` |
+
+`num` reads both forms of a number. For example the status word of the device, whichever version wrote the report:
+
+```sh
+ethernetipctl diagnose 192.168.1.10 --format json | jq '
+  def num: if type == "string"
+    then ascii_downcase | ltrimstr("0x") | explode | reduce .[] as $c (0; . * 16 + $c - (if $c > 57 then 87 else 48 end))
+    else . end;
+  .checks[] | select(.name == "list-identity") | .detail | .device_status // .status | num'
+```
+
+With a later version alone, `.checks[] | select(.name == "list-identity") | .detail.device_status` is enough. `status` of a check, the word `"ok"`, `"error"` or `"skipped"`, is as it was; a script that searched the whole report for `status` finds only that now.
 
 ## Logix projects
 
@@ -133,7 +160,7 @@ These fields are about a snapshot. The file that `snapshot take` writes has a fo
 | `type`, `dimensions`, `member` | The types, the dimensions, or the type of the member; `""` where there is none |
 | `access` | As `access` of `tags` |
 
-`omitted` of all three commands is `0` for an ordinary report. The names and values that a report lists are bounded to 32 MiB together: a small file can have a very long name above very many values. `omitted` counts the differences, or entries of `unreadable`, that are left out then; the outcomes, `summary` and `failed` are those of everything. Of `snapshot compare` each tag has an `omitted` of its own too, always there: how many more of its values differ or were not read than `differences` lists. The `omitted` of the result is the sum of them, with the differences of types that are left out.
+`omitted` of all three commands is `0` for an ordinary report. The names and values that a report lists are bounded to 32 MiB together: a small file can have a very long name above very many values. `omitted` counts the differences, or entries of `unreadable`, that are left out then; the outcomes, `summary` and `failed` are those of everything. Of `snapshot compare` each tag and each type has an `omitted` of its own too, always there: how many more of its values differ or were not read, or of its members differ, than `differences` lists. The `omitted` of the result is the sum of them.
 
 ## Streams
 

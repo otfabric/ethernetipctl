@@ -3,9 +3,11 @@
 package format
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // StreamWriter renders a sequence of records of the same shape, one at a time, for commands
@@ -39,11 +41,7 @@ func (s *StreamWriter) Write(v any) error {
 		if !ok {
 			return fmt.Errorf("text output is not supported for this result type")
 		}
-		text, err := tm.MarshalTextOutput()
-		if err != nil {
-			return err
-		}
-		return writeTextWithTrailingNewline(s.w, text)
+		return writeText(s.w, tm)
 	case FormatTable:
 		tm, ok := v.(TableMarshaler)
 		if !ok {
@@ -57,50 +55,51 @@ func (s *StreamWriter) Write(v any) error {
 
 func (s *StreamWriter) writeTable(tm TableMarshaler) error {
 	headers := tm.TableHeaders()
-	rows := tm.TableRows()
-	if len(headers) == 0 {
-		return fmt.Errorf("table has no headers")
-	}
-	for _, row := range rows {
-		if len(printableCells(row)) != len(headers) {
-			return fmt.Errorf("table row has %d columns, want %d", len(row), len(headers))
-		}
-	}
-
-	var b strings.Builder
-	if s.widths == nil {
-		s.widths = make([]int, len(headers))
+	first := s.widths == nil
+	widths := s.widths
+	if first {
+		widths = make([]int, len(headers))
 		for i, h := range headers {
-			s.widths[i] = max(len(h), minStreamColumnWidth)
-			for _, row := range rows {
-				s.widths[i] = max(s.widths[i], len(row[i]))
-			}
+			widths[i] = max(len(h), minStreamColumnWidth)
 		}
-		s.writeRow(&b, headers)
+	}
+	if err := checkRows(tm, headers, func(j int, c string) {
+		if first {
+			widths[j] = max(widths[j], len(c))
+		}
+	}); err != nil {
+		return err
+	}
+	s.widths = widths
+	bw := bufio.NewWriterSize(s.w, partSize)
+	row := func(cells ...string) { s.writeRow(bw, printableCells(cells)) }
+	if first {
+		row(headers...)
 		rule := make([]string, len(headers))
 		for i := range rule {
 			rule[i] = "-"
 		}
-		s.writeRow(&b, rule)
+		row(rule...)
 	}
-	for _, row := range rows {
-		s.writeRow(&b, row)
-	}
-	_, err := io.WriteString(s.w, b.String())
-	return err
+	tm.TableRows(row)
+	return bw.Flush()
 }
 
-// writeRow pads every cell to its column width, separated by two spaces, and trims the
-// trailing padding.
-func (s *StreamWriter) writeRow(b *strings.Builder, cells []string) {
-	var line strings.Builder
+// writeRow pads every cell to its column width, separated by two spaces, and leaves out the
+// spaces at the end of the line.
+func (s *StreamWriter) writeRow(w *bufio.Writer, cells []string) {
+	spaces := 0
 	for i, c := range cells {
-		width := minStreamColumnWidth
-		if i < len(s.widths) {
-			width = s.widths[i]
+		if text := strings.TrimRight(c, " "); text != "" {
+			for range spaces {
+				_ = w.WriteByte(' ')
+			}
+			_, _ = w.WriteString(text)
+			spaces = len(c) - len(text)
+		} else {
+			spaces += len(c)
 		}
-		_, _ = fmt.Fprintf(&line, "%-*s  ", width, c)
+		spaces += max(s.widths[i]-utf8.RuneCountInString(c), 0) + 2
 	}
-	b.WriteString(strings.TrimRight(line.String(), " "))
-	b.WriteString("\n")
+	_ = w.WriteByte('\n')
 }

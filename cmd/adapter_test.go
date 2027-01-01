@@ -80,7 +80,7 @@ func TestAdapterFromFlags(t *testing.T) {
 	run(t, "tag", "decode", a.addr, "Motors[0]").want(t, 0).has(t, "Speed")
 	run(t, "tag", "read", a.addr, "Values", "--count", "10").want(t, 0).has(t, "[9] 9")
 	run(t, "tag", "read", a.addr, "Name").want(t, 0).has(t, `"line 1"`)
-	run(t, "forward-open", a.addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms").want(t, 0)
+	run(t, "forward-open", a.addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7").want(t, 0)
 	run(t, "reset", a.addr, "--yes").want(t, 0)
 	run(t, "connections", a.addr).want(t, 0).has(t, "open_requests            1", "close_requests           1")
 	if code := a.stop(t); code != 0 {
@@ -299,8 +299,8 @@ logix:
 // A connection whose timeout is above the limit, or whose production is above the share of one
 // client, is refused; the flags move both limits, and a share is a quarter of the whole.
 func TestAdapterIOLimits(t *testing.T) {
-	slow := []string{"--rpi", "1s", "--timeout-multiplier", "7"} // 512 s
-	fast := []string{"--rpi", "1ms"}                             // 1000 datagrams a second
+	slow := []string{"--rpi", "1s", "--timeout-multiplier", "7"}  // 512 s
+	fast := []string{"--rpi", "1ms", "--timeout-multiplier", "7"} // 1000 datagrams a second
 	for _, c := range []struct {
 		flags, conn []string
 		status      string
@@ -308,8 +308,9 @@ func TestAdapterIOLimits(t *testing.T) {
 		{nil, slow, "0x0133"},
 		{nil, fast, ""},
 		{[]string{"--max-io-timeout", "0", "--max-io-production", "0"}, slow, "0x0133"},
-		{[]string{"--max-io-timeout", "511s"}, slow, "0x0133"},
-		{[]string{"--max-io-timeout", "10m"}, slow, ""},
+		{[]string{"--max-io-timeout", "511.999999s"}, slow, "0x0133"},
+		{[]string{"--max-io-timeout", "512s"}, slow, ""},
+		{[]string{"--max-io-timeout", "512h", "--max-io-production", "1000000"}, slow, ""}, // the largest
 		{[]string{"--max-io-production", "3999"}, fast, "0x0302"},
 		{[]string{"--max-io-production", "4000"}, fast, ""},
 	} {

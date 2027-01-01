@@ -52,6 +52,56 @@ func TestDiagnoseDetailHasTheTypesOfTheOtherCommands(t *testing.T) {
 	f.run(t, "diagnose", "ADDR").want(t, 0).has(t, "device_status=0x0000 ", "state=3 state_name=operational vendor_id=1\n", "interface_status=0x00000001 ", "serial_number=0x12345678", "services=Communications\n", "session=0x")
 }
 
+// The fields of each detail, by name and JSON type, are a contract. Those that had another name
+// or type up to v0.19.0 (docs/json-output.md, "Upgrading a script that reads diagnose") have the
+// one of today only: no detail has a field "status".
+func TestDiagnoseDetailFields(t *testing.T) {
+	want := map[string]map[string]string{
+		"tcp-connect":      {"address": "string"},
+		"register-session": {"session": "number"},
+		"list-identity": {"product_name": "string", "vendor_id": "number", "revision": "string", "state": "number", "state_name": "string",
+			"device_status": "number", "status_flags": "string"},
+		"list-services":   {"services": "array"},
+		"identity":        {"product_name": "string", "product_code": "number", "serial_number": "number"},
+		"tcpip-interface": {"interface_status": "number", "ip": "string", "mask": "string", "gateway": "string"},
+		"ethernet-link":   {"speed_mbps": "number", "link_active": "bool", "full_duplex": "bool", "mac": "string"},
+		"connection-manager": {"open_requests": "number", "open_format_rejects": "number", "open_resource_rejects": "number", "open_other_rejects": "number",
+			"close_requests": "number", "close_format_rejects": "number", "close_other_rejects": "number", "connection_timeouts": "number"},
+	}
+	f := startFixture(t)
+	f.requireUDP(t)
+	checks, _ := f.run(t, "diagnose", "ADDR", "--format", "json").want(t, 0).json(t)["checks"].([]any)
+	if len(checks) != len(want) {
+		t.Errorf("%d checks, want %d", len(checks), len(want))
+	}
+	for _, c := range checks {
+		m, _ := c.(map[string]any)
+		name, _ := m["name"].(string)
+		if m["status"] != "ok" {
+			t.Errorf("%s: status %v", name, m["status"])
+		}
+		got := map[string]string{}
+		detail, _ := m["detail"].(map[string]any)
+		for field, v := range detail {
+			switch v.(type) {
+			case string:
+				got[field] = "string"
+			case float64:
+				got[field] = "number"
+			case bool:
+				got[field] = "bool"
+			case []any:
+				got[field] = "array"
+			default:
+				got[field] = fmt.Sprintf("%T", v)
+			}
+		}
+		if !reflect.DeepEqual(got, want[name]) {
+			t.Errorf("%s: detail has %v, want %v", name, got, want[name])
+		}
+	}
+}
+
 // numbers serves every attribute with data.
 func numbers(t *testing.T, data []byte) string {
 	t.Helper()

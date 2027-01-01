@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -119,12 +121,12 @@ func ProjectValidate(path string, cfg config.ProjectValidateConfig) (*types.Proj
 	r := &types.ProjectValidateResult{ProjectSource: projectSource(path, p), Outcome: types.ProjectResolved,
 		Problems: projectProblems(p), Excluded: projectExcluded(p), Skipped: projectSkipped(p)}
 	left := 0
-	for i := range r.Problems {
+	for _, x := range r.Problems.All() {
 		switch {
-		case !r.Problems[i].Unresolved:
+		case !x.Unresolved:
 			r.Notes++
 			continue
-		case !slices.ContainsFunc(accept, func(a types.Acceptance) bool { return acceptsProblem(a, &r.Problems[i]) }):
+		case !slices.ContainsFunc(accept, func(a types.Acceptance) bool { return acceptsProblem(a, &x) }):
 			left++
 		}
 		r.Unresolved++
@@ -167,21 +169,19 @@ func decided(outcome string, a *types.Accepted) string {
 	return outcome
 }
 
-func projectProblems(p *l5x.Project) []types.ProjectProblem {
-	out := make([]types.ProjectProblem, 0, len(p.Problems))
-	for _, x := range p.Problems {
-		out = append(out, types.ProjectProblem{Unresolved: x.Unresolved(), Severity: x.Severity.String(),
-			Code: x.Code, Name: x.Where, Type: x.Type, Message: x.Msg, Line: x.Line})
-	}
-	return out
+func projectProblems(p *l5x.Project) format.Items[types.ProjectProblem] {
+	return format.Items[types.ProjectProblem]{Len: len(p.Problems), At: func(i int) types.ProjectProblem {
+		x := &p.Problems[i]
+		return types.ProjectProblem{Unresolved: x.Unresolved(), Severity: x.Severity.String(),
+			Code: x.Code, Name: x.Where, Type: x.Type, Message: x.Msg, Line: x.Line}
+	}}
 }
 
-func projectExcluded(p *l5x.Project) []types.ProjectExclusion {
-	out := make([]types.ProjectExclusion, 0, len(p.Excluded))
-	for _, x := range p.Excluded {
-		out = append(out, types.ProjectExclusion{Name: x.Name, Code: x.Code, Message: x.Reason, Line: x.Line})
-	}
-	return out
+func projectExcluded(p *l5x.Project) format.Items[types.ProjectExclusion] {
+	return format.Items[types.ProjectExclusion]{Len: len(p.Excluded), At: func(i int) types.ProjectExclusion {
+		x := &p.Excluded[i]
+		return types.ProjectExclusion{Name: x.Name, Code: x.Code, Message: x.Reason, Line: x.Line}
+	}}
 }
 
 func projectSkipped(p *l5x.Project) []types.ProjectSkipped {
@@ -221,25 +221,28 @@ func ProjectInspect(path string) (*types.ProjectInspectResult, error) {
 		ContainsContext: p.ContainsContext.String(),
 		Controller: types.ProjectController{Name: p.Controller.Name, Processor: p.Controller.Processor,
 			Revision: p.Controller.Revision, Description: p.Controller.Description},
-		Types: make([]types.ProjectType, 0, len(p.Types)), Programs: make([]types.ProjectProgram, 0, len(p.Programs)), Tags: make([]types.ProjectTag, 0, len(p.Tags)),
+		Types:        format.Items[types.ProjectType]{Len: len(p.Types), At: func(i int) types.ProjectType { return projectType(&p.Types[i]) }},
+		Programs:     make([]types.ProjectProgram, 0, len(p.Programs)),
 		Instructions: components(p.Instructions), Modules: components(p.Modules), Excluded: projectExcluded(p), Skipped: projectSkipped(p),
 	}
-	for i := range p.Types {
-		r.Types = append(r.Types, projectType(&p.Types[i]))
-	}
-	scope := func(program string, tags []l5x.Tag) {
-		for i := range tags {
-			r.Tags = append(r.Tags, projectTag(p, program, &tags[i]))
-		}
-	}
-	scope("", p.Tags)
+	first := make([]int, 0, len(p.Programs)) // of each program, the place of its first tag in the list
+	n := len(p.Tags)
 	for i := range p.Programs {
 		pr := &p.Programs[i]
 		r.Programs = append(r.Programs, types.ProjectProgram{Name: pr.Name, Description: pr.Description, Context: pr.Use == l5x.UseContext})
-		scope(pr.Name, pr.Tags)
+		first = append(first, n)
+		n += len(pr.Tags)
 	}
-	for _, x := range projectProblems(p) {
-		if x.Unresolved {
+	r.Tags = format.Items[types.ProjectTag]{Len: n, At: func(i int) types.ProjectTag {
+		if i < len(p.Tags) {
+			return projectTag(p, "", &p.Tags[i])
+		}
+		at := sort.SearchInts(first, i+1) - 1 // the last one that begins at i or before, which has it
+		pr := &p.Programs[at]
+		return projectTag(p, pr.Name, &pr.Tags[i-first[at]])
+	}}
+	for i := range p.Problems {
+		if p.Problems[i].Unresolved() {
 			r.Unresolved++
 		} else {
 			r.Notes++
@@ -355,11 +358,10 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	return r, nil
 }
 
-func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaration, types.ProjectSummary) {
+func projectDeclarations(report *logixproject.Report) (format.Items[types.ProjectDeclaration], types.ProjectSummary) {
 	var sum types.ProjectSummary
-	out := make([]types.ProjectDeclaration, 0, len(report.Declarations))
-	for _, d := range report.Declarations {
-		switch d.Outcome {
+	for i := range report.Declarations {
+		switch report.Declarations[i].Outcome {
 		case logixproject.Compatible:
 			sum.Compatible++
 		case logixproject.Incompatible:
@@ -369,17 +371,19 @@ func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaratio
 		default:
 			sum.Indeterminate++
 		}
+	}
+	return format.Items[types.ProjectDeclaration]{Len: len(report.Declarations), At: func(i int) types.ProjectDeclaration {
+		d := report.Declarations[i]
 		x := types.ProjectDeclaration{ProjectName: types.ProjectName{Kind: string(d.Kind), Name: d.Name}, Outcome: d.Outcome.String(),
 			Reasons: make([]types.ProjectReason, 0, len(d.Reasons)), Needs: make([]types.ProjectName, 0, len(d.Needs))}
-		for _, w := range d.Reasons {
-			x.Reasons = append(x.Reasons, projectReason(&w))
+		for i := range d.Reasons {
+			x.Reasons = append(x.Reasons, projectReason(&d.Reasons[i]))
 		}
 		for _, n := range d.Needs {
 			x.Needs = append(x.Needs, types.ProjectName{Kind: string(n.Kind), Name: n.Name})
 		}
-		out = append(out, x)
-	}
-	return out, sum
+		return x
+	}}, sum
 }
 
 // projectReason takes over a reason, with an access in the words of the other commands.

@@ -61,6 +61,10 @@ func jsonFields(t reflect.Type, out map[string]reflect.Type) {
 	if t.Kind() != reflect.Struct {
 		return
 	}
+	if at, ok := t.FieldByName("At"); ok && at.Type.Kind() == reflect.Func { // a format.Items
+		jsonFields(at.Type.Out(0), out)
+		return
+	}
 	for f := range t.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		switch {
@@ -104,7 +108,7 @@ func TestJSONFieldsAreThoseOfTheDocument(t *testing.T) {
 		return s
 	}
 	row := map[string]string{}
-	for line := range strings.SplitSeq(section("\n## Results", "\n## Logix projects")+section("\n## Streams", "\n## Streams and stderr"), "\n") {
+	for line := range strings.SplitSeq(section("\n## Results", "\n### Upgrading")+section("\n## Streams", "\n## Streams and stderr"), "\n") {
 		if cells := strings.SplitN(strings.Trim(line, "| "), " | ", 2); strings.HasPrefix(line, "| `") && len(cells) == 2 {
 			row[cells[0]] = cells[1]
 		}

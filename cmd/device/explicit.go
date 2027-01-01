@@ -25,6 +25,7 @@ as 192.168.1.255) to find the devices of a network segment, or the address of on
 Exactly one datagram is sent: discover never scans address ranges, and it accepts no
 prefixes or ranges. Devices delay their answer to a broadcast by up to --max-delay (the
 request carries it; their default is 2 seconds), so --wait should be longer than that.
+A --timeout on the command line that is shorter than --wait ends the collection earlier.
 --local picks the interface to send from by its IPv4 address.
 
 ListIdentity is read-only: it changes nothing on a device.`,
@@ -44,6 +45,10 @@ ListIdentity is read-only: it changes nothing on a device.`,
 	runner.RegisterCommandCfg(cmd, &cfg)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		e := Env(cmd, g)
+		// That of the environment is for requests, and does not cut short what a network answers.
+		if f := cmd.Flags().Lookup("timeout"); f != nil && f.Changed {
+			cfg.Limit = g.Timeout
+		}
 		return Formatted(cmd, g, func() error { _, err := e.CheckDiscover(cfg); return err },
 			func(ctx context.Context) (any, error) { return e.Discover(ctx, cfg) })
 	}

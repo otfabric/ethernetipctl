@@ -22,6 +22,9 @@ func RenderFatal(inv *Invocation, err error, stdout, stderr io.Writer, debug boo
 			}
 			// What happened is still to be told: a change may have been carried out.
 			writeFatalText(stderr, err, debug)
+			if errors.Is(err, werr) {
+				return code // the output that failed is the error, or an interrupt ended it
+			}
 			return errs.ExitInternal
 		}
 		return code

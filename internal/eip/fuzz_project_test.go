@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // FuzzProject feeds L5X files to the project commands: each gives a typed error of invalid
@@ -51,11 +53,10 @@ func FuzzProject(f *testing.F) {
 		if compare.Outcome == "incompatible" || len(compare.Additional) != 0 || (compare.Outcome == "compatible") != (CompareExit(compare) == errs.ExitOK) {
 			t.Fatalf("with itself: %s, exit %d, %v", compare.Outcome, CompareExit(compare), compare.Additional)
 		}
-		for _, r := range []interface{ MarshalTextOutput() (string, error) }{inspect, validate, compare} {
-			text, err := r.MarshalTextOutput()
-			if err != nil {
-				t.Fatal(err)
-			}
+		for _, r := range []format.TextMarshaler{inspect, validate, compare} {
+			var b strings.Builder
+			r.WriteText(&b)
+			text := b.String()
 			for _, c := range text {
 				if c != '\n' && !strconv.IsPrint(c) {
 					t.Fatalf("%q in %q", c, text)

@@ -82,7 +82,7 @@ func TestSpecConnectionBounds(t *testing.T) {
 // Output files are created for the user only.
 func TestWriteOutputMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.eds")
-	if _, err := WriteOutput(path, "EDS", []byte("x"), false); err != nil {
+	if _, err := WriteOutput(path, "EDS", octets("x"), false); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(path)
@@ -120,7 +120,7 @@ func TestWriteOutputWriteFails(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("/dev/full is Linux")
 	}
-	_, err := WriteOutput("/dev/full", "EDS", []byte("x"), true)
+	_, err := WriteOutput("/dev/full", "EDS", octets("x"), true)
 	if codeOf(err) != errs.CodeOutputFileWriteFailed {
 		t.Fatalf("write to /dev/full: %v", err)
 	}

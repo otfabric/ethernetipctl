@@ -4,6 +4,7 @@ package format
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -27,17 +28,18 @@ type listResult struct {
 	Items  []listItem `json:"items"`
 }
 
-func (r *listResult) JSONHead() (any, int) {
-	head := *r
-	head.Items = []listItem{}
-	return &head, len(r.Items)
+func (r *listResult) WriteText(w TextWriter) {
+	_, _ = w.WriteString("items of " + r.Target)
+	_ = w.WriteByte('\n')
+	for i := range r.Items {
+		_, _ = fmt.Fprintf(w, "  %s\n", r.Items[i].Name)
+	}
 }
-func (r *listResult) JSONItem(i int) any     { return &r.Items[i] }
-func (r *listResult) TextHead() string       { return "items of " + r.Target }
-func (r *listResult) TextItem(i int) string  { return "  " + r.Items[i].Name }
 func (r *listResult) TableHeaders() []string { return []string{"NAME", "DIMS"} }
-func (r *listResult) TableRow(i int) []string {
-	return []string{r.Items[i].Name, fmt.Sprint(r.Items[i].Dims)}
+func (r *listResult) TableRows(row func(cells ...string)) {
+	for i := range r.Items {
+		row(r.Items[i].Name, fmt.Sprint(r.Items[i].Dims))
+	}
 }
 
 func makeList(n int) *listResult {
@@ -53,14 +55,17 @@ func makeList(n int) *listResult {
 	return r
 }
 
-// A list written item by item is the document that it is when it is made at once.
+// A list written in parts is the document that encoding/json makes at once.
 func TestListIsTheSameDocument(t *testing.T) {
 	for _, n := range []int{0, 1, 2, 5000} {
 		r := makeList(n)
 		var want, got bytes.Buffer
-		if err := WriteJSON(&want, r, false); err != nil {
+		enc := json.NewEncoder(&want)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(r); err != nil {
 			t.Fatal(err)
 		}
+		want = *bytes.NewBuffer(escapeJSON(want.Bytes()))
 		if err := Write(&got, FormatJSON, r); err != nil || !bytes.Equal(got.Bytes(), want.Bytes()) {
 			t.Fatalf("%d items: %v\n%.300s\nwant\n%.300s", n, err, got.String(), want.String())
 		}
@@ -133,7 +138,11 @@ func (w *liveWriter) Write(p []byte) (int, error) {
 type grid [][]string
 
 func (g grid) TableHeaders() []string { return g[0] }
-func (g grid) TableRows() [][]string  { return g[1:] }
+func (g grid) TableRows(row func(cells ...string)) {
+	for _, cells := range g[1:] {
+		row(cells...)
+	}
+}
 
 // A table is aligned as text/tabwriter aligns it with a padding of two spaces.
 func TestTableIsThatOfTabwriter(t *testing.T) {

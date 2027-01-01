@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 
 	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/format"
@@ -69,7 +70,7 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 		return RunResult{}, cfg.outcome(cerr)
 	}
 
-	if err := format.Write(cmd.OutOrStdout(), outFmt, v); err != nil {
+	if err := format.Write(format.UntilDone(ctx, cmd.OutOrStdout()), outFmt, v); err != nil {
 		return RunResult{}, cfg.notShown(err, v)
 	}
 
@@ -83,9 +84,28 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 	return RunResult{ExitCode: code}, nil
 }
 
+// WriteContent writes generated content, which has no format, to stdout. write is called once.
+func WriteContent(cmd *cobra.Command, write func(io.Writer) error) error {
+	if err := write(format.UntilDone(cmd.Context(), cmd.OutOrStdout())); err != nil {
+		return outputErr(err)
+	}
+	return nil
+}
+
+// Octets is content for [WriteContent] that is there.
+func Octets(b []byte) func(io.Writer) error {
+	return func(w io.Writer) error {
+		_, err := w.Write(b)
+		return err
+	}
+}
+
 // outputErr is the error of a result that was not written. Only a value that has no JSON,
-// a defect of the command, has a code of its own.
+// a defect of the command, has a code of its own, and so has an interrupt in the middle.
 func outputErr(err error) *errs.Error {
+	if errors.Is(err, format.ErrInterrupted) {
+		return errs.New(errs.KindInterrupted, errs.CodeContextCanceled, err.Error(), err)
+	}
 	var (
 		typ   *json.UnsupportedTypeError
 		value *json.UnsupportedValueError

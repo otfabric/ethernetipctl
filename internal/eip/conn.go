@@ -26,6 +26,8 @@ type Env struct {
 	Stderr io.Writer
 	// change follows the change that the command makes; nil for none.
 	change *change
+	// listener opens the socket of `discover`; nil for one of the host.
+	listener client.PacketListener
 }
 
 // Timeout returns the timeout of connecting and of each request.

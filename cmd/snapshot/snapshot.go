@@ -81,12 +81,12 @@ controller.`,
 		if err := check(); err != nil {
 			return errs.WrapValidation(err)
 		}
-		data, r, err := e.SnapshotTake(cmd.Context(), args[0], args[1:], cfg)
+		write, r, err := e.SnapshotTake(cmd.Context(), args[0], args[1:], cfg)
 		if err != nil {
 			return err
 		}
-		if _, err := cmd.OutOrStdout().Write(data); err != nil {
-			return errs.Output(errs.CodeOutputWriteFailed, err)
+		if err := runner.WriteContent(cmd, write); err != nil {
+			return err
 		}
 		if inv := runner.InvocationFrom(cmd.Context()); inv != nil {
 			inv.SetSuccessExit(eip.ManyExit(r))

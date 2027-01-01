@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // Identity is the identity of a device: the Identity object (class 1, instance 1), as
@@ -36,7 +38,7 @@ func (id Identity) Summary() string {
 }
 
 // lines renders the identity as indented key-value lines.
-func (id Identity) lines(b *strings.Builder, indent string) {
+func (id Identity) lines(b format.TextWriter, indent string) {
 	kv(b, indent, "product name", quoteName(id.ProductName))
 	kv(b, indent, "vendor", fmt.Sprintf("%d (%s)", id.VendorID, orDash(id.VendorName)))
 	kv(b, indent, "device type", fmt.Sprintf("%d (%s)", id.DeviceType, orDash(id.DeviceTypeName)))
@@ -58,20 +60,17 @@ func statusText(flags string, ext uint8) string {
 }
 
 // rows renders the identity as ATTRIBUTE/VALUE table rows.
-func (id Identity) rows(prefix string) [][]string {
-	rows := [][]string{
-		{prefix + "product_name", printable(id.ProductName)},
-		{prefix + "vendor", fmt.Sprintf("%d %s", id.VendorID, id.VendorName)},
-		{prefix + "device_type", fmt.Sprintf("%d %s", id.DeviceType, id.DeviceTypeName)},
-		{prefix + "product_code", strconv.Itoa(int(id.ProductCode))},
-		{prefix + "revision", id.Revision},
-		{prefix + "serial_number", fmt.Sprintf("0x%08X", id.SerialNumber)},
-		{prefix + "status", fmt.Sprintf("0x%04X %s", id.Status, statusText(id.StatusFlags, id.ExtendedDeviceStatus))},
-	}
+func (id Identity) rows(row func(cells ...string), prefix string) {
+	row(prefix+"product_name", printable(id.ProductName))
+	row(prefix+"vendor", fmt.Sprintf("%d %s", id.VendorID, id.VendorName))
+	row(prefix+"device_type", fmt.Sprintf("%d %s", id.DeviceType, id.DeviceTypeName))
+	row(prefix+"product_code", strconv.Itoa(int(id.ProductCode)))
+	row(prefix+"revision", id.Revision)
+	row(prefix+"serial_number", fmt.Sprintf("0x%08X", id.SerialNumber))
+	row(prefix+"status", fmt.Sprintf("0x%04X %s", id.Status, statusText(id.StatusFlags, id.ExtendedDeviceStatus)))
 	if id.State != nil {
-		rows = append(rows, []string{prefix + "state", fmt.Sprintf("%d %s", *id.State, id.StateName)})
+		row(prefix+"state", fmt.Sprintf("%d %s", *id.State, id.StateName))
 	}
-	return rows
 }
 
 // ListIdentity is the identity item of a ListIdentity reply.
@@ -94,36 +93,34 @@ type IdentifyResult struct {
 	DurationMs    float64    `json:"duration_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *IdentifyResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Identity of %s (in %.0f ms)\n", r.via(), r.DurationMs)
-	b.WriteString("ListIdentity:\n")
-	kv(&b, "  ", "protocol version", strconv.Itoa(int(r.ListIdentity.ProtocolVersion)))
-	kv(&b, "  ", "socket", r.ListIdentity.Socket)
-	r.ListIdentity.Identity.lines(&b, "  ")
-	b.WriteString("Identity object (Get_Attributes_All @1/1):\n")
+// WriteText implements format.TextMarshaler.
+func (r *IdentifyResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Identity of %s (in %.0f ms)\n", r.via(), r.DurationMs)
+	_, _ = b.WriteString("ListIdentity:\n")
+	kv(b, "  ", "protocol version", strconv.Itoa(int(r.ListIdentity.ProtocolVersion)))
+	kv(b, "  ", "socket", r.ListIdentity.Socket)
+	r.ListIdentity.Identity.lines(b, "  ")
+	_, _ = b.WriteString("Identity object (Get_Attributes_All @1/1):\n")
 	if r.Identity != nil {
-		r.Identity.lines(&b, "  ")
+		r.Identity.lines(b, "  ")
 	} else {
-		_, _ = fmt.Fprintf(&b, "  error: %s\n", ErrorMessage(r.IdentityError))
+		_, _ = fmt.Fprintf(b, "  error: %s\n", ErrorMessage(r.IdentityError))
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *IdentifyResult) TableHeaders() []string { return []string{"ATTRIBUTE", "VALUE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *IdentifyResult) TableRows() [][]string {
-	rows := [][]string{{"target", r.via()}, {"socket", r.ListIdentity.Socket}}
-	rows = append(rows, r.ListIdentity.Identity.rows("list_identity.")...)
+func (r *IdentifyResult) TableRows(row func(cells ...string)) {
+	row("target", r.via())
+	row("socket", r.ListIdentity.Socket)
+	r.ListIdentity.Identity.rows(row, "list_identity.")
 	if r.Identity != nil {
-		rows = append(rows, r.Identity.rows("identity.")...)
+		r.Identity.rows(row, "identity.")
 	} else {
-		rows = append(rows, []string{"identity.error", ErrorMessage(r.IdentityError)})
+		row("identity.error", ErrorMessage(r.IdentityError))
 	}
-	return rows
 }
 
 // StatusResult is the result of `status`: the health of a device in one line.
@@ -137,8 +134,8 @@ type StatusResult struct {
 	RTTMs    float64  `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *StatusResult) MarshalTextOutput() (string, error) {
+// WriteText implements format.TextMarshaler.
+func (r *StatusResult) WriteText(b format.TextWriter) {
 	health := "ok"
 	if !r.Healthy {
 		health = "FAULT: " + strings.Join(r.Faults, ", ")
@@ -147,8 +144,8 @@ func (r *StatusResult) MarshalTextOutput() (string, error) {
 	if r.Identity.State != nil {
 		state = fmt.Sprintf("%d %s", *r.Identity.State, r.Identity.StateName)
 	}
-	return fmt.Sprintf("%s: %s  state %s  status 0x%04X %s  %s  (%.1f ms)", r.Target, health, state,
-		r.Identity.Status, statusText(r.Identity.StatusFlags, r.Identity.ExtendedDeviceStatus), r.Identity.Summary(), r.RTTMs), nil
+	_, _ = fmt.Fprintf(b, "%s: %s  state %s  status 0x%04X %s  %s  (%.1f ms)", r.Target, health, state,
+		r.Identity.Status, statusText(r.Identity.StatusFlags, r.Identity.ExtendedDeviceStatus), r.Identity.Summary(), r.RTTMs)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -157,13 +154,13 @@ func (r *StatusResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *StatusResult) TableRows() [][]string {
+func (r *StatusResult) TableRows(row func(cells ...string)) {
 	state := "-"
 	if r.Identity.State != nil {
 		state = r.Identity.StateName
 	}
-	return [][]string{{r.Target, strconv.FormatBool(r.Healthy), state, fmt.Sprintf("0x%04X", r.Identity.Status),
-		printable(r.Identity.ProductName), strconv.Itoa(int(r.Identity.VendorID)), r.Identity.Revision, fmt.Sprintf("%.1f", r.RTTMs)}}
+	row(r.Target, strconv.FormatBool(r.Healthy), state, fmt.Sprintf("0x%04X", r.Identity.Status),
+		printable(r.Identity.ProductName), strconv.Itoa(int(r.Identity.VendorID)), r.Identity.Revision, fmt.Sprintf("%.1f", r.RTTMs))
 }
 
 // Device is a device that answered discover.
@@ -177,21 +174,19 @@ type Device struct {
 
 // DiscoverResult is the result of `discover`.
 type DiscoverResult struct {
-	Address    string   `json:"address"`
-	WaitMs     float64  `json:"wait_ms"`
-	Found      int      `json:"found"`
-	DurationMs float64  `json:"duration_ms"`
-	Devices    []Device `json:"devices"`
+	Address    string               `json:"address"`
+	WaitMs     float64              `json:"wait_ms"`
+	Found      int                  `json:"found"`
+	DurationMs float64              `json:"duration_ms"`
+	Devices    format.Items[Device] `json:"devices"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *DiscoverResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "ListIdentity to %s: %d device(s) in %.0f ms\n", r.Address, r.Found, r.DurationMs)
-	for _, d := range r.Devices {
-		_, _ = fmt.Fprintf(&b, "  %-21s %s\n", d.Address, d.Identity.Summary())
+// WriteText implements format.TextMarshaler.
+func (r *DiscoverResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "ListIdentity to %s: %d device(s) in %.0f ms\n", r.Address, r.Found, r.DurationMs)
+	for _, d := range r.Devices.All() {
+		_, _ = fmt.Fprintf(b, "  %-21s %s\n", d.Address, d.Identity.Summary())
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -200,18 +195,16 @@ func (r *DiscoverResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *DiscoverResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Devices))
-	for _, d := range r.Devices {
+func (r *DiscoverResult) TableRows(row func(cells ...string)) {
+	for _, d := range r.Devices.All() {
 		id := d.Identity
 		state := "-"
 		if id.State != nil {
 			state = id.StateName
 		}
-		rows = append(rows, []string{d.Address, printable(id.ProductName), fmt.Sprintf("%d %s", id.VendorID, id.VendorName), id.DeviceTypeName,
-			strconv.Itoa(int(id.ProductCode)), id.Revision, fmt.Sprintf("0x%08X", id.SerialNumber), state})
+		row(d.Address, printable(id.ProductName), fmt.Sprintf("%d %s", id.VendorID, id.VendorName), id.DeviceTypeName,
+			strconv.Itoa(int(id.ProductCode)), id.Revision, fmt.Sprintf("0x%08X", id.SerialNumber), state)
 	}
-	return rows
 }
 
 // Service is an item of a ListServices reply.
@@ -232,14 +225,12 @@ type ServicesResult struct {
 	Services []Service `json:"services"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ServicesResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "ListServices of %s: %d service(s)\n", r.Target, r.Count)
+// WriteText implements format.TextMarshaler.
+func (r *ServicesResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "ListServices of %s: %d service(s)\n", r.Target, r.Count)
 	for _, s := range r.Services {
-		_, _ = fmt.Fprintf(&b, "  %-16s version %d  capabilities 0x%04X  tcp=%t udp=%t\n", printable(s.Name), s.Version, s.Capabilities, s.TCP, s.UDP)
+		_, _ = fmt.Fprintf(b, "  %-16s version %d  capabilities 0x%04X  tcp=%t udp=%t\n", printable(s.Name), s.Version, s.Capabilities, s.TCP, s.UDP)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -248,12 +239,10 @@ func (r *ServicesResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ServicesResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Services))
+func (r *ServicesResult) TableRows(row func(cells ...string)) {
 	for _, s := range r.Services {
-		rows = append(rows, []string{printable(s.Name), strconv.Itoa(int(s.Version)), fmt.Sprintf("0x%04X", s.Capabilities), strconv.FormatBool(s.TCP), strconv.FormatBool(s.UDP)})
+		row(printable(s.Name), strconv.Itoa(int(s.Version)), fmt.Sprintf("0x%04X", s.Capabilities), strconv.FormatBool(s.TCP), strconv.FormatBool(s.UDP))
 	}
-	return rows
 }
 
 // Interface is an item of a ListInterfaces reply.
@@ -270,31 +259,30 @@ type InterfacesResult struct {
 	Interfaces []Interface `json:"interfaces"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *InterfacesResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "ListInterfaces of %s: %d interface(s)\n", r.Target, r.Count)
+// WriteText implements format.TextMarshaler.
+func (r *InterfacesResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "ListInterfaces of %s: %d interface(s)\n", r.Target, r.Count)
 	for _, it := range r.Interfaces {
-		_, _ = fmt.Fprintf(&b, "  0x%04X %s  %s\n", it.Type, it.TypeName, orDash(it.Data))
+		_, _ = fmt.Fprintf(b, "  0x%04X %s  %s\n", it.Type, it.TypeName, orDash(it.Data))
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *InterfacesResult) TableHeaders() []string { return []string{"TYPE", "NAME", "DATA"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *InterfacesResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Interfaces))
+func (r *InterfacesResult) TableRows(row func(cells ...string)) {
 	for _, it := range r.Interfaces {
-		rows = append(rows, []string{fmt.Sprintf("0x%04X", it.Type), it.TypeName, orDash(it.Data)})
+		row(fmt.Sprintf("0x%04X", it.Type), it.TypeName, orDash(it.Data))
 	}
-	return rows
 }
 
+// kvKey is the beginning of a line of kv: the indent, and the key with its colon.
+const kvKey = "%s%-15s "
+
 // kv writes one "key: value" line.
-func kv(b *strings.Builder, indent, key, value string) {
-	_, _ = fmt.Fprintf(b, "%s%-15s %s\n", indent, key+":", value)
+func kv(b format.TextWriter, indent, key, value string) {
+	_, _ = fmt.Fprintf(b, kvKey+"%s\n", indent, key+":", value)
 }
 
 func orDash(s string) string {

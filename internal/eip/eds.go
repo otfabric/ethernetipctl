@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"go/token"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -357,12 +359,28 @@ func (e Env) EDSGenerate(ctx context.Context, cfg config.EDSGenerateConfig) ([]b
 	return []byte(f.Format()), nil
 }
 
-// WriteOutput writes data to path ("" or "-" is stdout, which the caller handles) and
-// returns the result; an existing file is not replaced without force.
-func WriteOutput(path, kind string, data []byte, force bool) (*types.FileResult, error) {
-	if err := writeFile(path, data, force); err != nil {
+// WriteOutput writes what write gives to path ("" or "-" is stdout, which the caller handles)
+// and returns the result; an existing file is not replaced without force.
+func WriteOutput(path, kind string, write func(io.Writer) error, force bool) (*types.FileResult, error) {
+	r := &types.FileResult{Kind: kind, Output: path}
+	var sum hash.Hash
+	err := writeFile(path, func(w io.Writer) error {
+		sum = sha256.New() // it can be written twice: see writeFile
+		n := &counter{}
+		err := write(io.MultiWriter(w, sum, n))
+		r.Bytes = n.n
+		return err
+	}, force)
+	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(data)
-	return &types.FileResult{Kind: kind, Output: path, Bytes: len(data), SHA256: hex.EncodeToString(sum[:])}, nil
+	r.SHA256 = hex.EncodeToString(sum.Sum(nil))
+	return r, nil
+}
+
+type counter struct{ n int }
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.n += len(p)
+	return len(p), nil
 }

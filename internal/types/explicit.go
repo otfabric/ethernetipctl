@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // Messaging describes how the requests of a result travelled.
@@ -50,19 +52,19 @@ type AttributeResult struct {
 	ValueText string `json:"-"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *AttributeResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
+// WriteText implements format.TextMarshaler.
+func (r *AttributeResult) WriteText(b format.TextWriter) {
 	verb := "Read"
 	if strings.HasPrefix(r.Service, "Set") {
 		verb = "Wrote"
 	}
-	_, _ = fmt.Fprintf(&b, "%s %s (%s) %s at %s: %d octets in %.1f ms\n", verb, r.Path, r.ClassName, r.Service, r.via(), r.Length, r.RTTMs)
-	kv(&b, "  ", "data", hexDump(r.Data))
+	_, _ = fmt.Fprintf(b, "%s %s (%s) %s at %s: %d octets in %.1f ms\n", verb, r.Path, r.ClassName, r.Service, r.via(), r.Length, r.RTTMs)
+	_, _ = fmt.Fprintf(b, kvKey, "  ", "data:")
+	writeHex(b, r.Data)
+	_ = b.WriteByte('\n')
 	if r.Type != "" {
-		kv(&b, "  ", "value", r.Type+" "+r.ValueText)
+		kv(b, "  ", "value", r.Type+" "+r.ValueText)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -71,8 +73,8 @@ func (r *AttributeResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *AttributeResult) TableRows() [][]string {
-	return [][]string{{r.Path, r.Service, strconv.Itoa(r.Length), orDash(r.Data), orDash(r.Type), orDash(r.ValueText)}}
+func (r *AttributeResult) TableRows(row func(cells ...string)) {
+	row(r.Path, r.Service, strconv.Itoa(r.Length), orDash(r.Data), orDash(r.Type), orDash(r.ValueText))
 }
 
 // hexDump renders hex with a space between octets, "-" for none.
@@ -81,13 +83,23 @@ func hexDump(h string) string {
 		return "-"
 	}
 	var b strings.Builder
+	b.Grow(len(h) / 2 * 3)
+	writeHex(&b, h)
+	return b.String()
+}
+
+// writeHex writes what hexDump returns. A value can have 16 MiB.
+func writeHex(b format.TextWriter, h string) {
+	if h == "" {
+		_ = b.WriteByte('-')
+		return
+	}
 	for i := 0; i+1 < len(h); i += 2 {
 		if i > 0 {
-			b.WriteByte(' ')
+			_ = b.WriteByte(' ')
 		}
-		b.WriteString(h[i : i+2])
+		_, _ = b.WriteString(h[i : i+2])
 	}
-	return b.String()
 }
 
 // ClassEntry is an object class a device implements.
@@ -106,14 +118,12 @@ type ObjectsResult struct {
 	Objects []ClassEntry `json:"objects"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ObjectsResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Objects of %s (Message Router @2/1/1): %d classes\n", r.via(), r.Count)
+// WriteText implements format.TextMarshaler.
+func (r *ObjectsResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Objects of %s (Message Router @2/1/1): %d classes\n", r.via(), r.Count)
 	for _, o := range r.Objects {
-		_, _ = fmt.Fprintf(&b, "  %-6s %5d  %s\n", o.Hex, o.Class, o.Name)
+		_, _ = fmt.Fprintf(b, "  %-6s %5d  %s\n", o.Hex, o.Class, o.Name)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -122,12 +132,10 @@ func (r *ObjectsResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ObjectsResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Objects))
+func (r *ObjectsResult) TableRows(row func(cells ...string)) {
 	for _, o := range r.Objects {
-		rows = append(rows, []string{strconv.Itoa(int(o.Class)), o.Hex, o.Name, strconv.FormatBool(o.VendorSpecific)})
+		row(strconv.Itoa(int(o.Class)), o.Hex, o.Name, strconv.FormatBool(o.VendorSpecific))
 	}
-	return rows
 }
 
 // AttributeValue is one attribute of an object: its value as hex and as a number, or the error
@@ -163,21 +171,21 @@ type ObjectResult struct {
 	InstanceError *ErrorInfo `json:"instance_error,omitempty"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ObjectResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Class 0x%02X %s at %s\n", r.Class, r.ClassName, r.via())
-	b.WriteString("Class attributes (instance 0):\n")
+// WriteText implements format.TextMarshaler.
+func (r *ObjectResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Class 0x%02X %s at %s\n", r.Class, r.ClassName, r.via())
+	_, _ = b.WriteString("Class attributes (instance 0):\n")
 	for _, a := range r.ClassAttributes {
-		_, _ = fmt.Fprintf(&b, "  %2d %-22s %s\n", a.Attribute, a.Name, a.text())
+		_, _ = fmt.Fprintf(b, "  %2d %-22s %s\n", a.Attribute, a.Name, a.text())
 	}
-	_, _ = fmt.Fprintf(&b, "Instance %d (Get_Attributes_All):\n", r.Instance)
+	_, _ = fmt.Fprintf(b, "Instance %d (Get_Attributes_All):\n", r.Instance)
 	if r.InstanceError != nil {
-		_, _ = fmt.Fprintf(&b, "  error: %s\n", r.InstanceError.Message)
+		_, _ = fmt.Fprintf(b, "  error: %s\n", r.InstanceError.Message)
 	} else {
-		_, _ = fmt.Fprintf(&b, "  %s\n", r.instanceText())
+		_, _ = b.WriteString("  ")
+		_, _ = b.WriteString(r.instanceText())
+		_ = b.WriteByte('\n')
 	}
-	return b.String(), nil
 }
 
 // instanceText is the data of the instance; an instance without an attribute has none.
@@ -194,16 +202,15 @@ func (r *ObjectResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ObjectResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.ClassAttributes)+1)
+func (r *ObjectResult) TableRows(row func(cells ...string)) {
 	for _, a := range r.ClassAttributes {
-		rows = append(rows, []string{"0", strconv.Itoa(int(a.Attribute)), a.Name, a.text()})
+		row("0", strconv.Itoa(int(a.Attribute)), a.Name, a.text())
 	}
 	v := r.instanceText()
 	if r.InstanceError != nil {
 		v = "error: " + r.InstanceError.Message
 	}
-	return append(rows, []string{strconv.Itoa(int(r.Instance)), "all", "Get_Attributes_All", v})
+	row(strconv.Itoa(int(r.Instance)), "all", "Get_Attributes_All", v)
 }
 
 // ResetResult is the result of `reset`.
@@ -215,13 +222,13 @@ type ResetResult struct {
 	RTTMs float64 `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ResetResult) MarshalTextOutput() (string, error) {
+// WriteText implements format.TextMarshaler.
+func (r *ResetResult) WriteText(b format.TextWriter) {
 	what := "power cycle"
 	if r.Type == 1 {
 		what = "return to factory defaults"
 	}
-	return fmt.Sprintf("Reset type %d (%s) of %s accepted in %.1f ms", r.Type, what, r.via(), r.RTTMs), nil
+	_, _ = fmt.Fprintf(b, "Reset type %d (%s) of %s accepted in %.1f ms", r.Type, what, r.via(), r.RTTMs)
 }
 
 // via names the device the reset went to: the target, and the route through it.
@@ -231,8 +238,8 @@ func (r *ResetResult) via() string { return Messaging{Target: r.Target, Route: r
 func (r *ResetResult) TableHeaders() []string { return []string{"TARGET", "TYPE", "RTT_MS"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *ResetResult) TableRows() [][]string {
-	return [][]string{{r.via(), strconv.Itoa(r.Type), fmt.Sprintf("%.1f", r.RTTMs)}}
+func (r *ResetResult) TableRows(row func(cells ...string)) {
+	row(r.via(), strconv.Itoa(r.Type), fmt.Sprintf("%.1f", r.RTTMs))
 }
 
 // Counter is a named counter.
@@ -262,29 +269,27 @@ type ConnectionsResult struct {
 	Counters []Counter `json:"counters"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ConnectionsResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Connections of %s\n", r.via())
-	kv(&b, "  ", "active", optUint(r.ActiveConnections))
-	kv(&b, "  ", "maximum", optUint(r.MaxConnections))
-	b.WriteString("Connection Manager counters:\n")
+// WriteText implements format.TextMarshaler.
+func (r *ConnectionsResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Connections of %s\n", r.via())
+	kv(b, "  ", "active", optUint(r.ActiveConnections))
+	kv(b, "  ", "maximum", optUint(r.MaxConnections))
+	_, _ = b.WriteString("Connection Manager counters:\n")
 	for _, c := range r.Counters {
-		_, _ = fmt.Fprintf(&b, "  %-24s %s\n", c.Name, c.text())
+		_, _ = fmt.Fprintf(b, "  %-24s %s\n", c.Name, c.text())
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *ConnectionsResult) TableHeaders() []string { return []string{"NAME", "VALUE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *ConnectionsResult) TableRows() [][]string {
-	rows := [][]string{{"active_connections", optUint(r.ActiveConnections)}, {"max_connections", optUint(r.MaxConnections)}}
+func (r *ConnectionsResult) TableRows(row func(cells ...string)) {
+	row("active_connections", optUint(r.ActiveConnections))
+	row("max_connections", optUint(r.MaxConnections))
 	for _, c := range r.Counters {
-		rows = append(rows, []string{c.Name, c.text()})
+		row(c.Name, c.text())
 	}
-	return rows
 }
 
 func optUint(v *uint64) string {

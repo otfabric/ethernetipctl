@@ -3,6 +3,8 @@
 package format
 
 import (
+	"context"
+	"errors"
 	"io"
 	"sync"
 )
@@ -16,6 +18,57 @@ type once struct {
 	w   io.Writer
 	mu  sync.Mutex // not held while w writes, which may never return
 	err error
+}
+
+// end has every later write fail with err, as after a write that failed.
+func (o *once) end(err error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.err == nil {
+		o.err = err
+	}
+}
+
+// ErrInterrupted is the error of an output that [UntilDone] ended.
+var ErrInterrupted = errors.New("interrupted: the output is not complete")
+
+// UntilDone returns w for one document, which it writes in parts. When ctx ends between two of
+// them the document ends there, with [ErrInterrupted], and nothing follows it on a w of
+// [NewOutput]. A document of one part is written whole, and so is one that begins after ctx
+// ended: it is the result of a command that was interrupted.
+func UntilDone(ctx context.Context, w io.Writer) io.Writer {
+	if ctx.Err() != nil {
+		return w
+	}
+	return &untilDone{ctx: ctx, w: w}
+}
+
+type untilDone struct {
+	ctx   context.Context //nolint:containedctx // it is that of one document
+	w     io.Writer
+	begun bool
+}
+
+func (u *untilDone) Write(p []byte) (int, error) {
+	n := 0
+	for {
+		if u.begun && u.ctx.Err() != nil {
+			if o, ok := u.w.(*once); ok {
+				o.end(ErrInterrupted)
+			}
+			return n, ErrInterrupted
+		}
+		u.begun = true
+		part := p[n:min(len(p), n+partSize)]
+		m, err := u.w.Write(part)
+		n += m
+		if err == nil && m < len(part) {
+			err = io.ErrShortWrite
+		}
+		if err != nil || n == len(p) {
+			return n, err
+		}
+	}
 }
 
 func (o *once) failed() error {
@@ -33,11 +86,7 @@ func (o *once) Write(p []byte) (int, error) {
 		err = io.ErrShortWrite
 	}
 	if err != nil {
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		if o.err == nil {
-			o.err = err
-		}
+		o.end(err)
 	}
 	return n, err
 }

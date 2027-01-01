@@ -47,9 +47,9 @@ func TestOutputEndsWithAFailedWrite(t *testing.T) {
 
 type oddResult string
 
-func (r oddResult) MarshalTextOutput() (string, error) { return "a " + string(r) + "\n\tb", nil }
-func (r oddResult) TableHeaders() []string             { return []string{"A", "B"} }
-func (r oddResult) TableRows() [][]string              { return [][]string{{"1", string(r) + "\n"}} }
+func (r oddResult) WriteText(w TextWriter)              { _, _ = w.Write([]byte("a " + string(r) + "\n\tb")) }
+func (r oddResult) TableHeaders() []string              { return []string{"A", "B"} }
+func (r oddResult) TableRows(row func(cells ...string)) { row("1", string(r)+"\n") }
 
 // A string that a result did not escape is escaped when it is written, in every form.
 func TestWritingEscapes(t *testing.T) {

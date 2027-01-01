@@ -82,13 +82,10 @@ allowed) and 3 when it has errors, so that a pipeline fails on an invalid file.`
 // in the --format of the invocation.
 func writeOutput(cmd *cobra.Command, g *config.Global, output, kind string, force bool, data []byte) error {
 	if output == "" || output == "-" {
-		if _, err := cmd.OutOrStdout().Write(data); err != nil {
-			return errs.Output(errs.CodeOutputWriteFailed, err)
-		}
-		return nil
+		return runner.WriteContent(cmd, runner.Octets(data))
 	}
 	return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) {
-		return eip.WriteOutput(output, kind, data, force)
+		return eip.WriteOutput(output, kind, runner.Octets(data), force)
 	})
 }
 

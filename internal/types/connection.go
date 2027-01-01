@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // Connection describes a CIP connection: its IDs, triad and actual intervals.
@@ -25,7 +27,7 @@ type Connection struct {
 	Path    string  `json:"path"`
 }
 
-func (c Connection) lines(b *strings.Builder, indent string) {
+func (c Connection) lines(b format.TextWriter, indent string) {
 	kv(b, indent, "class", strconv.Itoa(int(c.Class)))
 	kv(b, indent, "O->T conn ID", fmt.Sprintf("0x%08X", c.OTConnID))
 	kv(b, indent, "T->O conn ID", fmt.Sprintf("0x%08X", c.TOConnID))
@@ -34,18 +36,16 @@ func (c Connection) lines(b *strings.Builder, indent string) {
 	kv(b, indent, "path", c.Path)
 }
 
-func (c Connection) rows(prefix string) [][]string {
-	return [][]string{
-		{prefix + "class", strconv.Itoa(int(c.Class))},
-		{prefix + "ot_connection_id", fmt.Sprintf("0x%08X", c.OTConnID)},
-		{prefix + "to_connection_id", fmt.Sprintf("0x%08X", c.TOConnID)},
-		{prefix + "connection_serial", strconv.Itoa(int(c.ConnectionSerial))},
-		{prefix + "originator_vendor", strconv.Itoa(int(c.OriginatorVendor))},
-		{prefix + "originator_serial", strconv.FormatUint(uint64(c.OriginatorSerial), 10)},
-		{prefix + "ot_rpi_ms", fmt.Sprintf("%g", c.OTRPIMs)},
-		{prefix + "to_rpi_ms", fmt.Sprintf("%g", c.TORPIMs)},
-		{prefix + "path", c.Path},
-	}
+func (c Connection) rows(row func(cells ...string), prefix string) {
+	row(prefix+"class", strconv.Itoa(int(c.Class)))
+	row(prefix+"ot_connection_id", fmt.Sprintf("0x%08X", c.OTConnID))
+	row(prefix+"to_connection_id", fmt.Sprintf("0x%08X", c.TOConnID))
+	row(prefix+"connection_serial", strconv.Itoa(int(c.ConnectionSerial)))
+	row(prefix+"originator_vendor", strconv.Itoa(int(c.OriginatorVendor)))
+	row(prefix+"originator_serial", strconv.FormatUint(uint64(c.OriginatorSerial), 10))
+	row(prefix+"ot_rpi_ms", fmt.Sprintf("%g", c.OTRPIMs))
+	row(prefix+"to_rpi_ms", fmt.Sprintf("%g", c.TORPIMs))
+	row(prefix+"path", c.Path)
 }
 
 // SessionResult is the result of `session`.
@@ -61,33 +61,32 @@ type SessionResult struct {
 	DurationMs float64     `json:"duration_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *SessionResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Session 0x%08X with %s from %s (registered in %.1f ms)\n", r.Session, r.Target, r.Local, r.DurationMs)
+// WriteText implements format.TextMarshaler.
+func (r *SessionResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Session 0x%08X with %s from %s (registered in %.1f ms)\n", r.Session, r.Target, r.Local, r.DurationMs)
 	if r.Route != "" {
-		kv(&b, "  ", "route", r.Route)
+		kv(b, "  ", "route", r.Route)
 	}
 	if r.Connection != nil {
-		b.WriteString("Class 3 connection:\n")
-		r.Connection.lines(&b, "  ")
+		_, _ = b.WriteString("Class 3 connection:\n")
+		r.Connection.lines(b, "  ")
 	}
 	if r.HeldMs > 0 {
-		_, _ = fmt.Fprintf(&b, "held for %.0f ms, then closed\n", r.HeldMs)
+		_, _ = fmt.Fprintf(b, "held for %.0f ms, then closed\n", r.HeldMs)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *SessionResult) TableHeaders() []string { return []string{"ATTRIBUTE", "VALUE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *SessionResult) TableRows() [][]string {
-	rows := [][]string{{"target", Messaging{Target: r.Target, Route: r.Route}.via()}, {"local", r.Local}, {"session", fmt.Sprintf("0x%08X", r.Session)}}
+func (r *SessionResult) TableRows(row func(cells ...string)) {
+	row("target", Messaging{Target: r.Target, Route: r.Route}.via())
+	row("local", r.Local)
+	row("session", fmt.Sprintf("0x%08X", r.Session))
 	if r.Connection != nil {
-		rows = append(rows, r.Connection.rows("connection.")...)
+		r.Connection.rows(row, "connection.")
 	}
-	return rows
 }
 
 // ForwardOpenResult is the result of `forward-open`.
@@ -106,28 +105,28 @@ type ForwardOpenResult struct {
 	RTTMs  float64 `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ForwardOpenResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s to %s accepted in %.1f ms (%s, O->T %d octets, T->O %d octets)\n", r.Service, r.via(), r.RTTMs, r.Transport, r.OTSize, r.TOSize)
-	r.Connection.lines(&b, "  ")
+// WriteText implements format.TextMarshaler.
+func (r *ForwardOpenResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%s to %s accepted in %.1f ms (%s, O->T %d octets, T->O %d octets)\n", r.Service, r.via(), r.RTTMs, r.Transport, r.OTSize, r.TOSize)
+	r.Connection.lines(b, "  ")
 	if r.Closed {
-		b.WriteString("closed again with Forward_Close\n")
+		_, _ = b.WriteString("closed again with Forward_Close\n")
 	} else {
-		_, _ = fmt.Fprintf(&b, "kept open: close it with forward-close %s --yes --connection-serial %d --originator-vendor %d --originator-serial %d and the same --route and path flags\n",
+		_, _ = fmt.Fprintf(b, "kept open: close it with forward-close %s --yes --connection-serial %d --originator-vendor %d --originator-serial %d and the same --route and path flags\n",
 			r.Target, r.Connection.ConnectionSerial, r.Connection.OriginatorVendor, r.Connection.OriginatorSerial)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *ForwardOpenResult) TableHeaders() []string { return []string{"ATTRIBUTE", "VALUE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *ForwardOpenResult) TableRows() [][]string {
-	rows := [][]string{{"target", r.via()}, {"service", r.Service}, {"transport", r.Transport}}
-	rows = append(rows, r.Connection.rows("")...)
-	return append(rows, []string{"closed", strconv.FormatBool(r.Closed)})
+func (r *ForwardOpenResult) TableRows(row func(cells ...string)) {
+	row("target", r.via())
+	row("service", r.Service)
+	row("transport", r.Transport)
+	r.Connection.rows(row, "")
+	row("closed", strconv.FormatBool(r.Closed))
 }
 
 // via names the device that answered: the target, and the route through it.
@@ -144,10 +143,10 @@ type ForwardCloseResult struct {
 	RTTMs            float64 `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ForwardCloseResult) MarshalTextOutput() (string, error) {
-	return fmt.Sprintf("Forward_Close of connection serial %d vendor %d originator %d (%s) at %s accepted in %.1f ms",
-		r.ConnectionSerial, r.OriginatorVendor, r.OriginatorSerial, r.Path, r.via(), r.RTTMs), nil
+// WriteText implements format.TextMarshaler.
+func (r *ForwardCloseResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Forward_Close of connection serial %d vendor %d originator %d (%s) at %s accepted in %.1f ms",
+		r.ConnectionSerial, r.OriginatorVendor, r.OriginatorSerial, r.Path, r.via(), r.RTTMs)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -156,8 +155,8 @@ func (r *ForwardCloseResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ForwardCloseResult) TableRows() [][]string {
-	return [][]string{{r.via(), strconv.Itoa(int(r.ConnectionSerial)), strconv.Itoa(int(r.OriginatorVendor)), strconv.FormatUint(uint64(r.OriginatorSerial), 10), r.Path}}
+func (r *ForwardCloseResult) TableRows(row func(cells ...string)) {
+	row(r.via(), strconv.Itoa(int(r.ConnectionSerial)), strconv.Itoa(int(r.OriginatorVendor)), strconv.FormatUint(uint64(r.OriginatorSerial), 10), r.Path)
 }
 
 func (r *ForwardCloseResult) via() string { return Messaging{Target: r.Target, Route: r.Route}.via() }
@@ -173,21 +172,22 @@ type IOSample struct {
 	Data string `json:"data"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (s *IOSample) MarshalTextOutput() (string, error) {
+// WriteText implements format.TextMarshaler.
+func (s *IOSample) WriteText(b format.TextWriter) {
 	mode := "run "
 	if !s.Run {
 		mode = "idle"
 	}
-	return fmt.Sprintf("%s  #%-6d %s  %s", s.ReceivedAt, s.Seq, mode, hexDump(s.Data)), nil
+	_, _ = fmt.Fprintf(b, "%s  #%-6d %s  ", s.ReceivedAt, s.Seq, mode)
+	writeHex(b, s.Data)
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (s *IOSample) TableHeaders() []string { return []string{"RECEIVED", "SEQ", "RUN", "SIZE", "DATA"} }
 
 // TableRows implements format.TableMarshaler.
-func (s *IOSample) TableRows() [][]string {
-	return [][]string{{s.ReceivedAt, strconv.FormatUint(s.Seq, 10), strconv.FormatBool(s.Run), strconv.Itoa(s.Size), orDash(s.Data)}}
+func (s *IOSample) TableRows(row func(cells ...string)) {
+	row(s.ReceivedAt, strconv.FormatUint(s.Seq, 10), strconv.FormatBool(s.Run), strconv.Itoa(s.Size), orDash(s.Data))
 }
 
 // Check is one check of `diagnose`.
@@ -214,14 +214,12 @@ type DiagnoseResult struct {
 	Checks     []Check `json:"checks"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *DiagnoseResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Diagnosis of %s: %d passed, %d failed, %d skipped in %.0f ms\n", r.Target, r.Passed, r.Failed, r.Skipped, r.DurationMs)
+// WriteText implements format.TextMarshaler.
+func (r *DiagnoseResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Diagnosis of %s: %d passed, %d failed, %d skipped in %.0f ms\n", r.Target, r.Passed, r.Failed, r.Skipped, r.DurationMs)
 	for _, c := range r.Checks {
-		_, _ = fmt.Fprintf(&b, "  %-7s %-20s %8.1f ms  %s\n", strings.ToUpper(c.Status), c.Name, c.DurationMs, c.detailText())
+		_, _ = fmt.Fprintf(b, "  %-7s %-20s %8.1f ms  %s\n", strings.ToUpper(c.Status), c.Name, c.DurationMs, c.detailText())
 	}
-	return b.String(), nil
 }
 
 // detailText renders the detail of a check, or its error.
@@ -272,10 +270,8 @@ func DetailText(m map[string]any) string {
 func (r *DiagnoseResult) TableHeaders() []string { return []string{"CHECK", "STATUS", "MS", "DETAIL"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *DiagnoseResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Checks))
+func (r *DiagnoseResult) TableRows(row func(cells ...string)) {
 	for _, c := range r.Checks {
-		rows = append(rows, []string{c.Name, c.Status, fmt.Sprintf("%.1f", c.DurationMs), orDash(c.detailText())})
+		row(c.Name, c.Status, fmt.Sprintf("%.1f", c.DurationMs), orDash(c.detailText()))
 	}
-	return rows
 }

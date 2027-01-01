@@ -9,6 +9,7 @@ import (
 
 	clihelp "github.com/otfabric/ethernetipctl/internal/cli"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/runner"
 )
 
 const (
@@ -54,10 +55,7 @@ their type.`,
 			if err != nil {
 				return errs.Internal(err)
 			}
-			if _, err := cmd.OutOrStdout().Write(out.Bytes()); err != nil {
-				return errs.Output(errs.CodeOutputWriteFailed, err)
-			}
-			return nil
+			return runner.WriteContent(cmd, runner.Octets(out.Bytes()))
 		},
 	}
 }

@@ -18,7 +18,7 @@ import (
 
 type text string
 
-func (t text) MarshalTextOutput() (string, error) { return string(t), nil }
+func (t text) WriteText(w format.TextWriter) { _, _ = w.WriteString(string(t)) }
 
 type failing struct{}
 
@@ -103,9 +103,9 @@ type (
 	noJSON struct{}
 )
 
-func (grid) TableHeaders() []string         { return []string{"A"} }
-func (grid) TableRows() [][]string          { return [][]string{{"1"}} }
-func (noJSON) MarshalJSON() ([]byte, error) { return nil, errors.New("none") }
+func (grid) TableHeaders() []string              { return []string{"A"} }
+func (grid) TableRows(row func(cells ...string)) { row("1") }
+func (noJSON) MarshalJSON() ([]byte, error)      { return nil, errors.New("none") }
 
 func TestRunStream(t *testing.T) {
 	cmd, inv, out := command(t)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // A controller that changed is told as that, also when the change showed as a refusal.
@@ -46,18 +47,18 @@ func TestSnapshotReportIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := 0
-	for _, x := range all.Tags {
-		n += len(x.Differences)
+	for _, x := range all.Tags.All() {
+		n += x.Differences.Len
 	}
-	for _, x := range all.Types {
-		n += len(x.Differences)
+	for _, x := range all.Types.All() {
+		n += x.Differences.Len
 	}
-	for i, x := range all.Tags {
-		if got := r.Tags[i]; x.Omitted != 0 || got.Omitted != len(x.Differences) || got.Name != x.Name {
-			t.Errorf("%s: %d omitted of %d", got.Name, got.Omitted, len(x.Differences))
+	for i, x := range all.Tags.All() {
+		if got := r.Tags.At(i); x.Omitted != 0 || got.Omitted != x.Differences.Len || got.Name != x.Name {
+			t.Errorf("%s: %d omitted of %d", got.Name, got.Omitted, x.Differences.Len)
 		}
 	}
-	if all.Omitted != 0 || n == 0 || r.Omitted != n || r.Outcome != all.Outcome || fmt.Sprint(r.Summary) != fmt.Sprint(all.Summary) || len(r.Tags) != len(all.Tags) {
+	if all.Omitted != 0 || n == 0 || r.Omitted != n || r.Outcome != all.Outcome || fmt.Sprint(r.Summary) != fmt.Sprint(all.Summary) || r.Tags.Len != all.Tags.Len {
 		t.Errorf("%d of %d omitted: %+v", r.Omitted, n, r)
 	}
 	i, err := SnapshotInspect(before)
@@ -101,18 +102,18 @@ func TestSnapshotOmittedByTheLibrary(t *testing.T) {
 			t.Fatal(err)
 		}
 		omitted := 0
-		for _, x := range r.Tags {
-			if len(x.Differences)+x.Omitted != values || x.Outcome != "unreadable" {
-				t.Errorf("%s: %d listed, %d omitted, %s", x.Name[:2], len(x.Differences), x.Omitted, x.Outcome)
+		for _, x := range r.Tags.All() {
+			if x.Differences.Len+x.Omitted != values || x.Outcome != "unreadable" {
+				t.Errorf("%s: %d listed, %d omitted, %s", x.Name[:2], x.Differences.Len, x.Omitted, x.Outcome)
 			}
-			for _, d := range x.Differences {
+			for _, d := range x.Differences.All() {
 				if len(d.Unreadable) != 1 || d.Unreadable[0] != "before" {
 					t.Fatalf("%s...: unreadable %v", x.Name[:2], d.Unreadable)
 				}
 			}
 			omitted += x.Omitted
 		}
-		if omitted == 0 || r.Omitted != omitted || r.Tags[3].Omitted != values {
+		if omitted == 0 || r.Omitted != omitted || r.Tags.At(3).Omitted != values {
 			t.Errorf("%d omitted in all, %d in the tags", r.Omitted, omitted)
 		}
 		i, err := SnapshotInspect(unread)
@@ -120,11 +121,48 @@ func TestSnapshotOmittedByTheLibrary(t *testing.T) {
 			t.Fatal(err)
 		}
 		listed := 0
-		for _, x := range i.Tags {
-			listed += len(x.Unreadable)
+		for _, x := range i.Tags.All() {
+			listed += x.Unreadable.Len
 		}
 		if i.Omitted == 0 || listed+i.Omitted != 4*values || i.Failed != 4 {
 			t.Errorf("inspect: %d listed, %d omitted, %d failed", listed, i.Omitted, i.Failed)
+		}
+	}
+}
+
+// The differences of a type that are left out are counted in the type and in all.
+func TestSnapshotOmittedOfTypes(t *testing.T) {
+	defer func(n int) { maxListed = n }(maxListed)
+	snapshot := func(member string) string {
+		const when = "2026-01-02T03:04:05.000000Z"
+		p := filepath.Join(t.TempDir(), "snapshot.json")
+		if err := os.WriteFile(p, fmt.Appendf(nil, `{"format": "otfabric-logix-snapshot", "version": 1, "started": %[1]q, "finished": %[1]q, "changes": "none",
+			"types": [{"name": "Motor", "members": [{"name": "A", "type": %[2]q}, {"name": "B", "type": %[2]q}, {"name": "C", "type": %[2]q}]}],
+			"tags": [{"name": "M", "type": "Motor", "access": "read-write", "from": %[1]q, "to": %[1]q, "value": {"A": 1, "B": 2, "C": 3}}]}`, when, member), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before, after := snapshot("DINT"), snapshot("INT")
+	for bound, want := range map[int]int{1 << 20: 3, 1: 0} {
+		maxListed = bound
+		r, err := Env{}.SnapshotCompare(t.Context(), []string{before, after}, config.SnapshotCompareConfig{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := r.Types.At(0)
+		if r.Types.Len != 1 || x.Differences.Len != want || x.Omitted != 3-want {
+			t.Errorf("bound %d: %d types, %d listed, %d omitted", bound, r.Types.Len, x.Differences.Len, x.Omitted)
+		}
+		if all := x.Omitted + r.Tags.At(0).Omitted; r.Omitted != all {
+			t.Errorf("bound %d: %d omitted in all, want %d", bound, r.Omitted, all)
+		}
+		var text strings.Builder
+		if err := format.Write(&text, "text", r); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(text.String(), "and 3 more differences, not listed"); got != (want == 0) {
+			t.Errorf("bound %d:\n%s", bound, text.String())
 		}
 	}
 }

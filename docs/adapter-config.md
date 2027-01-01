@@ -75,7 +75,7 @@ Without `assemblies` (and without `--config`) the adapter has OpENer's sample se
 
 Every write of an output or configuration assembly, by an I/O connection or by Set_Attribute_Single, is logged as an `assembly-write` event with its data and run/idle state. Assembly data is read with `ethernetipctl assembly read` or with an I/O connection.
 
-An I/O connection is refused when its timeout (RPI x 4 << multiplier) is above 2 minutes, or when it would bring the production above 40000 datagrams a second for all connections together or 10000 for one client host. `--max-io-timeout` and `--max-io-production` set other limits; the share of one host is a quarter of the whole. For example, for a connection with an RPI of 10 s that times out after 21 minutes:
+An I/O connection is refused when its timeout (RPI x 4 << multiplier) is above 2 minutes, or when it would bring the production above 40000 datagrams a second for all connections together or 10000 for one client host. `--max-io-timeout` and `--max-io-production` set other limits: a duration up to 512h (`90s`, `30m`; `0` is the default of 2 minutes), and a number of datagrams a second up to 1000000 (`0` is the default of 40000); the share of one host is a quarter of the whole. Anything else is refused before the adapter listens (exit `3`, or `2` for what is no duration or number). For example, for a connection with an RPI of 10 s that times out after 21 minutes:
 
 ```console
 ethernetipctl adapter --echo --max-io-timeout 30m

@@ -72,13 +72,10 @@ existing file is replaced only with --force, and only after the code was generat
 			return err
 		}
 		if cfg.Output == "" || cfg.Output == "-" {
-			if _, err := cmd.OutOrStdout().Write(src); err != nil {
-				return errs.Output(errs.CodeOutputWriteFailed, err)
-			}
-			return nil
+			return runner.WriteContent(cmd, runner.Octets(src))
 		}
 		return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) {
-			f, err := eip.WriteOutput(cfg.Output, "go", src, cfg.Force)
+			f, err := eip.WriteOutput(cfg.Output, "go", runner.Octets(src), cfg.Force)
 			if err != nil {
 				return nil, err
 			}

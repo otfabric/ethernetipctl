@@ -74,6 +74,14 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 	return m, nil
 }
 
+// The largest values of --max-io-timeout and --max-io-production: above what the connections of
+// the adapter can ask for, with an RPI of 1 hour and the largest multiplier (4 << 7), and with
+// 128 connections at 1 ms.
+const (
+	maxMaxIOTimeout    = 512 * time.Hour
+	maxMaxIOProduction = 1_000_000
+)
+
 // checkLimits checks the times and limits of the flags.
 func checkLimits(cfg *config.AdapterConfig) error {
 	bad := func(format string, args ...any) error {
@@ -82,10 +90,10 @@ func checkLimits(cfg *config.AdapterConfig) error {
 	switch {
 	case cfg.Duration < 0:
 		return bad("invalid --duration %v: 0 (until interrupted) or more", cfg.Duration)
-	case cfg.MaxIOTimeout < 0:
-		return bad("invalid --max-io-timeout %v: 0 (%v) or more", cfg.MaxIOTimeout, server.DefaultMaxIOTimeout)
-	case cfg.MaxIOProduction < 0:
-		return bad("invalid --max-io-production %d: 0 (%d) or more", cfg.MaxIOProduction, server.DefaultMaxIOProduction)
+	case cfg.MaxIOTimeout < 0 || cfg.MaxIOTimeout > maxMaxIOTimeout:
+		return bad("invalid --max-io-timeout %v: 0 (%v) to %v", cfg.MaxIOTimeout, server.DefaultMaxIOTimeout, maxMaxIOTimeout)
+	case cfg.MaxIOProduction < 0 || cfg.MaxIOProduction > maxMaxIOProduction:
+		return bad("invalid --max-io-production %d: 0 (%d) to %d", cfg.MaxIOProduction, server.DefaultMaxIOProduction, maxMaxIOProduction)
 	}
 	return nil
 }

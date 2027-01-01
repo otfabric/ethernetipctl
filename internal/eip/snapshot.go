@@ -3,7 +3,6 @@
 package eip
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +22,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -70,9 +71,9 @@ func (noController) Do(context.Context, cip.Request) (cip.Response, error) {
 	return cip.Response{}, errNoController
 }
 
-// SnapshotTake reads the tags and returns the file and the result about it, without what
-// is only known of a written file.
-func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg config.SnapshotTakeConfig) ([]byte, *types.SnapshotTakeResult, error) {
+// SnapshotTake reads the tags and returns what writes the file, and the result about it without
+// what is only known of a written file.
+func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg config.SnapshotTakeConfig) (func(io.Writer) error, *types.SnapshotTakeResult, error) {
 	if err := CheckSnapshotTake(tags, cfg); err != nil {
 		return nil, nil, err
 	}
@@ -87,25 +88,24 @@ func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg c
 	if err != nil {
 		return nil, nil, err
 	}
-	var b bytes.Buffer
-	if err := s.Write(&b); err != nil {
+	if err := s.Write(io.Discard); err != nil { // above a limit: before a file is there, or a part of it
 		return nil, nil, snapshotErr("", err)
 	}
 	r := &types.SnapshotTakeResult{Messaging: *m, SnapshotInfo: snapshotInfo(s)}
 	if r.Tags, r.Failed, r.Omitted, err = snapshotTags(s); err != nil {
 		return nil, nil, err
 	}
-	return b.Bytes(), r, nil
+	return s.Write, r, nil
 }
 
 // SnapshotTakeFile runs `snapshot take` with a file as output. The file is written when all
 // of it was read, and then in one step.
 func (e Env) SnapshotTakeFile(ctx context.Context, host string, tags []string, cfg config.SnapshotTakeConfig) (*types.SnapshotTakeResult, error) {
-	data, r, err := e.SnapshotTake(ctx, host, tags, cfg)
+	write, r, err := e.SnapshotTake(ctx, host, tags, cfg)
 	if err != nil {
 		return nil, err
 	}
-	f, err := WriteOutput(cfg.Output, "snapshot", data, cfg.Force)
+	f, err := WriteOutput(cfg.Output, "snapshot", write, cfg.Force)
 	if err != nil {
 		return nil, err
 	}
@@ -233,36 +233,44 @@ func (r *room) take(texts ...string) bool {
 	return true
 }
 
-// snapshotTags lists the tags of a snapshot, and counts those that were not read in full.
-func snapshotTags(s *logixsnapshot.Snapshot) (_ []types.SnapshotTag, failed, omitted int, _ error) {
-	out, room := make([]types.SnapshotTag, 0, len(s.Tags)), newRoom()
+// snapshotTags lists the tags of a snapshot, and counts those that were not read in full. The
+// list does not hold the values.
+func snapshotTags(s *logixsnapshot.Snapshot) (_ format.Items[types.SnapshotTag], failed, omitted int, _ error) {
 	// Beside itself, a snapshot differs only in what it could not read.
 	self, err := logixsnapshot.Compare(s, s)
 	if err != nil {
-		return nil, 0, 0, snapshotErr("", err)
+		return format.Items[types.SnapshotTag]{}, 0, 0, snapshotErr("", err)
 	}
+	type tag struct {
+		logixsnapshot.Tag // without its value
+		state             string
+		unread            []logixsnapshot.Difference
+	}
+	tags, room := make([]tag, len(s.Tags)), newRoom()
 	for i := range s.Tags {
-		t := &s.Tags[i]
-		x := types.SnapshotTag{Name: t.Name, Type: t.Type, Dims: ints(t.Dims), Access: logixAccessName(t.Access), State: string(t.State()),
-			From: stamp(t.From), To: stamp(t.To), Unreadable: []types.SnapshotUnreadable{}}
-		if t.State() != logixsnapshot.StateRead {
+		t := &tags[i]
+		t.Tag, t.state = s.Tags[i], string(s.Tags[i].State())
+		t.Value = logixsnapshot.Value{}
+		if t.state != string(logixsnapshot.StateRead) {
 			failed++
 		}
 		room.omitted += self.Tags[i].Omitted // each of them was not read: nothing else differs
-		for _, d := range self.Tags[i].Differences {
-			if d.Code != logixsnapshot.DiffUnreadable && d.Code != logixsnapshot.DiffListed {
-				continue
-			}
-			if room.take(d.Path, d.Before) {
-				x.Unreadable = append(x.Unreadable, types.SnapshotUnreadable{Name: d.Path, Reason: d.Before})
-			}
-		}
+		t.unread = slices.DeleteFunc(self.Tags[i].Differences, func(d logixsnapshot.Difference) bool {
+			return d.Code != logixsnapshot.DiffUnreadable && d.Code != logixsnapshot.DiffListed || !room.take(d.Path, d.Before)
+		})
+	}
+	return format.Items[types.SnapshotTag]{Len: len(tags), At: func(i int) types.SnapshotTag {
+		t := &tags[i]
+		x := types.SnapshotTag{Name: t.Name, Type: t.Type, Dims: ints(t.Dims), Access: logixAccessName(t.Access), State: t.state,
+			From: stamp(t.From), To: stamp(t.To)}
+		x.Unreadable = format.Items[types.SnapshotUnreadable]{Len: len(t.unread), At: func(k int) types.SnapshotUnreadable {
+			return types.SnapshotUnreadable{Name: t.unread[k].Path, Reason: t.unread[k].Before}
+		}}
 		if p := t.Project; p != nil {
 			x.Project = &types.SnapshotTagProject{Outcome: p.Outcome, Codes: append([]string{}, p.Codes...)}
 		}
-		out = append(out, x)
-	}
-	return out, failed, room.omitted, nil
+		return x
+	}}, failed, room.omitted, nil
 }
 
 func logixAccessName(a logix.ExternalAccess) string { return accessWord(a.String()) }
@@ -313,25 +321,35 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 	r.Outcome, r.Schema, r.Values = string(c.Outcome), c.Schema.String(), c.Values.String()
 	r.Identity, r.Project = c.Identity.String(), c.Project.String()
 	list := &lister{room: newRoom(), before: newUnread(before), after: newUnread(after)}
-	r.Types = make([]types.SnapshotTypeDiff, 0, len(c.Types))
-	for _, t := range c.Types {
-		r.Types = append(r.Types, types.SnapshotTypeDiff{Name: t.Name, Differences: list.differences("", t.Differences)})
+	typeDiffs := make([]format.Items[types.SnapshotDifference], len(c.Types))
+	for i := range c.Types {
+		t := &c.Types[i]
+		omitted := list.omitted
+		list.omitted += t.Omitted
+		typeDiffs[i] = list.differences("", t.Differences)
+		t.Omitted = list.omitted - omitted // with those that this list leaves out
 	}
-	r.Tags = make([]types.SnapshotTagDiff, 0, len(c.Tags))
+	r.Types = format.Items[types.SnapshotTypeDiff]{Len: len(c.Types), At: func(i int) types.SnapshotTypeDiff {
+		return types.SnapshotTypeDiff{Name: c.Types[i].Name, Differences: typeDiffs[i], Omitted: c.Types[i].Omitted}
+	}}
 	r.Summary = map[string]int{}
 	for _, o := range snapshotOutcomes {
 		r.Summary[string(o)] = 0
 	}
+	tagDiffs := make([]format.Items[types.SnapshotDifference], len(c.Tags))
 	for i := range c.Tags {
 		t := &c.Tags[i]
 		r.Summary[string(t.Outcome)]++
 		omitted := list.omitted
 		list.omitted += t.Omitted
-		x := types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: list.differences(t.Name, t.Differences)}
-		x.Omitted = list.omitted - omitted
-		r.Tags = append(r.Tags, x)
+		tagDiffs[i] = list.differences(t.Name, t.Differences)
+		t.Omitted = list.omitted - omitted // with those that this list leaves out
 	}
 	r.Omitted = list.omitted
+	r.Tags = format.Items[types.SnapshotTagDiff]{Len: len(c.Tags), At: func(i int) types.SnapshotTagDiff {
+		t := &c.Tags[i]
+		return types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: tagDiffs[i], Omitted: t.Omitted}
+	}}
 	return r, nil
 }
 
@@ -432,30 +450,51 @@ func elementOf(index string, dims []int) int {
 	return n
 }
 
-// differences lists those of a tag, or of a type with tag "".
-func (l *lister) differences(tag string, ds []logixsnapshot.Difference) []types.SnapshotDifference {
-	out := make([]types.SnapshotDifference, 0, len(ds))
-	for _, d := range ds {
+// Which of the two sides of a difference was not read.
+const (
+	unreadBefore = 1 << iota
+	unreadAfter
+)
+
+// differences lists those of a tag, or of a type with tag "". The list holds ds, and neither of
+// the snapshots.
+func (l *lister) differences(tag string, ds []logixsnapshot.Difference) format.Items[types.SnapshotDifference] {
+	n := 0
+	var sides []uint8 // of each difference, nil when all were read
+	for i := range ds {
+		d := &ds[i]
 		if d.Code == logixsnapshot.DiffAccess {
 			d.Before, d.After = accessWord(d.Before), accessWord(d.After)
 		}
 		if !l.take(d.Path, d.Before, d.After) {
+			continue // and so are all that follow
+		}
+		n++
+		if d.Code != logixsnapshot.DiffUnreadable {
 			continue
 		}
-		x := types.SnapshotDifference{Code: d.Code, Name: d.Path, Before: d.Before, After: d.After}
-		if d.Code == logixsnapshot.DiffUnreadable {
-			// A STRING can have the text of a reason: which of the two it is, is told.
-			if l.before.has(tag, d.Path) {
-				x.Unreadable = append(x.Unreadable, "before")
-			}
-			if l.after.has(tag, d.Path) {
-				x.Unreadable = append(x.Unreadable, "after")
-			}
+		if sides == nil {
+			sides = make([]uint8, len(ds))
 		}
-		out = append(out, x)
+		// A STRING can have the text of a reason: which of the two it is, is told.
+		if l.before.has(tag, d.Path) {
+			sides[i] |= unreadBefore
+		}
+		if l.after.has(tag, d.Path) {
+			sides[i] |= unreadAfter
+		}
 	}
-	return out
+	return format.Items[types.SnapshotDifference]{Len: n, At: func(i int) types.SnapshotDifference {
+		d := &ds[i]
+		x := types.SnapshotDifference{Code: d.Code, Name: d.Path, Before: d.Before, After: d.After}
+		if sides != nil {
+			x.Unreadable = unreadSides[sides[i]]
+		}
+		return x
+	}}
 }
+
+var unreadSides = [...][]string{0: nil, unreadBefore: {"before"}, unreadAfter: {"after"}, unreadBefore | unreadAfter: {"before", "after"}}
 
 // SnapshotCompareExit returns what makes the exit code of `snapshot compare`: 0 when every
 // tag is equal, or with --schema-only when the types are compatible.
