@@ -197,7 +197,7 @@ func ParseAttributePath(s string) (AttributePath, error) {
 	if rest, ok := strings.CutPrefix(strings.TrimSpace(s), "@"); ok {
 		for part := range strings.SplitSeq(rest, "/") {
 			if n := strings.TrimSpace(part); number.Ambiguous(n) {
-				return AttributePath{}, invalid(errs.CodeInvalidPath, "invalid path %q: %q is not clear, write it in decimal without a leading zero or as 0x hex", s, n)
+				return AttributePath{}, invalid(errs.CodeInvalidPath, "invalid path %q%s", s, number.Hint(n))
 			}
 		}
 	}
@@ -403,7 +403,7 @@ func ParseClass(s string) (cip.Class, error) {
 			}
 		}
 	}
-	return 0, invalid(errs.CodeInvalidPath, "unknown class %q: give a class number (1, 0xF5) or a class name (identity)", s)
+	return 0, invalid(errs.CodeInvalidPath, "unknown class %q: give a class number (1, 0xF5) or a class name (identity)%s", s, number.Hint(s))
 }
 
 func normalizeName(s string) string {
@@ -437,7 +437,7 @@ func (e Env) Object(ctx context.Context, host, class string, instance string, cf
 	in := uint64(1)
 	if instance != "" {
 		if in, err = number.Uint(strings.TrimSpace(instance), 32); err != nil {
-			return nil, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 0 to 4294967295", instance)
+			return nil, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 0 to 4294967295%s", instance, number.Hint(instance))
 		}
 	}
 	s, err := e.Open(ctx, host, cfg.MessagingConfig)
@@ -522,7 +522,7 @@ func (e Env) Reset(ctx context.Context, host string, cfg config.ResetConfig) (*t
 func parseInstance(s string) (uint32, error) {
 	n, err := number.Uint(strings.TrimSpace(s), 32)
 	if err != nil || n == 0 {
-		return 0, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 1 to 4294967295", s)
+		return 0, invalid(errs.CodeInvalidPath, "invalid instance %q: a number of 1 to 4294967295%s", s, number.Hint(s))
 	}
 	return uint32(n), nil
 }

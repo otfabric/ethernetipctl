@@ -275,19 +275,36 @@ func TestForwardOpenLeftOpen(t *testing.T) {
 	}
 }
 
-// forward-open opens a connection on a device: it takes its route from the command line, and
-// says that the variable is not used.
-func TestForwardOpenRouteOnlyFromTheFlag(t *testing.T) {
+// forward-open took ETHERNETIPCTL_ROUTE until v0.17.0. With the variable set it asks for a
+// choice, before a connection: it goes neither to the device of the variable nor, in its
+// place, to the host itself.
+func TestForwardOpenNeedsARouteChoice(t *testing.T) {
 	f := startFixture(t)
-	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2") // the fixture refuses it
 	args := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
-	r := f.run(t, args...).want(t, 0).errHas(t, "ETHERNETIPCTL_ROUTE=1/2 is not used")
-	if strings.Contains(r.stdout, "route") {
-		t.Error(r.stdout)
+	f.run(t, args...).want(t, 0)
+	before := f.metrics.connects.Load()
+	for _, v := range []string{"1/2", "1/0", "x"} {
+		t.Setenv("ETHERNETIPCTL_ROUTE", v)
+		r := f.run(t, append(args, "--format", "json")...).want(t, 3).has(t, "ETHERNETIPCTL_ROUTE="+v+" is set", "--route "+v, "--route=")
+		if kind, code := r.errorCode(t); kind != "invalid_input" || code != "invalid_flag_combination" {
+			t.Errorf("%s: %s %s", v, kind, code)
+		}
+		// --yes confirms the configuration data, and is no choice of a route.
+		f.run(t, append(args, "--config-data", "00", "--yes")...).want(t, 3).errHas(t, "--route is not given")
+	}
+	if n := f.metrics.connects.Load() - before; n != 0 {
+		t.Errorf("%d connections", n)
+	}
+
+	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2") // the fixture refuses it
+	if r := f.run(t, append(args, "--route=")...).want(t, 0); strings.Contains(r.stdout, "route") || r.stderr != "" {
+		t.Errorf("stdout %q, stderr %q", r.stdout, r.stderr)
 	}
 	f.run(t, append(args, "--route", "1/0", "--format", "json")...).want(t, 0).has(t, `"route": "1/0"`)
 	f.run(t, append(args, "--route", "1/2")...).want(t, 6)
 	run(t, "forward-open", "--help").want(t, 0).has(t, "a change does not take ETHERNETIPCTL_ROUTE")
+	t.Setenv("ETHERNETIPCTL_ROUTE", " ")
+	f.run(t, args...).want(t, 0)
 }
 
 // A flag that would do nothing is refused, and a route that nothing took is not reported.

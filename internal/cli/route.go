@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
 // routeEnv is the environment variable of --route (config.RouteConfig).
@@ -36,4 +38,17 @@ func NoteEnvRouteNotUsed(cmd *cobra.Command) {
 		return
 	}
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s=%s is not used: a change takes its route only from --route\n", routeEnv, r)
+}
+
+// RequireRouteChoice refuses cmd when ETHERNETIPCTL_ROUTE is set and --route is not given:
+// the command took the variable in earlier versions, and must neither follow it in silence
+// nor address the host itself where a routed device was meant. --route, also an empty one,
+// is the choice.
+func RequireRouteChoice(cmd *cobra.Command) error {
+	r := strings.TrimSpace(os.Getenv(routeEnv))
+	if r == "" || cmd.Flags().Changed("route") {
+		return nil
+	}
+	return errs.InvalidInput(errs.CodeInvalidFlagCombination, fmt.Sprintf(
+		"%s=%s is set and --route is not given: %s takes its route only from --route; give --route %s, or --route= for the host itself", routeEnv, r, cmd.Name(), r), nil)
 }

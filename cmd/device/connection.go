@@ -102,9 +102,13 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 	cfg := config.ForwardOpenConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		cli.NoteEnvRouteNotUsed(cmd)
 		e := Env(cmd, g)
-		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
+		return Formatted(cmd, g, func() error {
+			if err := cli.RequireRouteChoice(cmd); err != nil {
+				return err
+			}
+			return eip.CheckForwardOpen(cfg)
+		},
 			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) })
 	}
 	return cmd

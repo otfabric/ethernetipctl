@@ -3,71 +3,73 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"github.com/otfabric/go-ethernetip/server"
 )
 
-// A leading zero does not make a number octal: 0100 is one hundred wherever a number is
-// given, and what is written is what a reader of the command line sees.
-func TestLeadingZerosAreDecimal(t *testing.T) {
+// A number that readers disagree about is refused wherever a number is given, before a
+// connection: v0.17.0 read 0100 as the octal 64, another reader sees one hundred, and a
+// command must do neither in silence.
+func TestAmbiguousNumbersAreRefused(t *testing.T) {
 	f := startFixture(t)
-	for _, c := range []struct {
-		typ, value, want string
-	}{{"DINT", "0100", "100"}, {"DINT", "-0100", "-100"}, {"DINT", "0x0100", "256"}} {
-		f.run(t, "tag", "write", "ADDR", "Count", "--type", c.typ, "--value", c.value, "--yes").want(t, 0)
-		f.run(t, "tag", "read", "ADDR", "Count").want(t, 0).has(t, "[0] "+c.want+"\n")
-	}
-	f.run(t, "tag", "write", "ADDR", "Big", "--type", "ULINT", "--value", "010", "--yes").want(t, 0)
-	f.run(t, "tag", "read", "ADDR", "Big").want(t, 0).has(t, "[0] 10\n")
-	f.run(t, "tag", "write-many", "ADDR", "Count=DINT:0200", "--yes").want(t, 0).has(t, "200")
-	f.run(t, "write", "ADDR", "@0xF5/1/8", "--type", "USINT", "--value", "010", "--yes").want(t, 0).has(t, "0a")
-
-	// Instances, classes, template IDs, counts and sizes.
-	_, err := f.srv.AddAssembly(64, server.AssemblyInput, 1) // what 0100 is in octal
-	must(t, err)
-	f.run(t, "assembly", "read", "ADDR", "0100").want(t, 0).has(t, "Read @4/100/3")
-	f.run(t, "object", "ADDR", "0x01", "01").want(t, 0)
-	f.run(t, "tag", "types", "ADDR", "0291").want(t, 0).has(t, "Motor") // 0x123
-	f.run(t, "tag", "read", "ADDR", "Values", "--count", "010").want(t, 0).has(t, "[9]")
-	f.run(t, "forward-open", "ADDR", "--config", "0151", "--output", "0150", "--input", "0100", "--output-size", "032", "--input-size", "0x20",
-		"--rpi", "10ms", "--key", "01/012/042/3.7").want(t, 0).has(t, "[point 150] [point 100]")
-
-	eds := run(t, "eds", "generate", "--vendor-id", "010", "--product-name", "x", "--assembly", "0100:010", "--assembly", "0152:0", "--connection", "0:0152:0100:0:010").want(t, 0)
-	eds.has(t, "VendCode = 10;", "Assem100")
-	if strings.Contains(eds.stdout, "Assem64") {
-		t.Error("an octal instance")
-	}
-}
-
-// The other notations of Go's syntax are no numbers, and a path or a route with a number that
-// is read in two ways is refused: always before a connection.
-func TestNumbersThatAreNotClear(t *testing.T) {
-	f := startFixture(t)
+	f.run(t, "tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "0x0100", "--yes").want(t, 0)
 	before := f.metrics.connects.Load()
-	for _, v := range []string{"0b11", "0o17", "1_000", "0x_1"} {
-		f.run(t, "tag", "write", "ADDR", "Count", "--type", "DINT", "--value", v, "--yes").want(t, 3)
-		f.run(t, "assembly", "read", "ADDR", v).want(t, 3)
-		f.run(t, "tag", "read", "ADDR", "Values", "--count", v).want(t, 2)
-		f.run(t, "forward-open", "ADDR", "--output", v, "--input", "100", "--rpi", "10ms").want(t, 2)
-	}
-	for _, args := range [][]string{
-		{"read", "ADDR", "@1/01/7"}, {"read", "ADDR", "@01/1/7"}, {"read", "ADDR", "@1/1/0b111"},
-		{"write", "ADDR", "@4/0100/3", "--data", "00", "--yes"},
-		{"read", "ADDR", "@1/1/7", "--route", "1/010"}, {"read", "ADDR", "@1/1/7", "--route", "01/0"},
-		{"read", "ADDR", "@1/1/7", "--route", "1/0, 1/00"},
-	} {
-		r := f.run(t, append(args, "--format", "json")...).want(t, 3).has(t, "is not clear")
-		if _, code := r.errorCode(t); code != "invalid_path" {
-			t.Errorf("%v: %s", args, code)
+	const hint = "without a leading zero, or as 0x hex"
+	for _, n := range []string{"0100", "01", "00", "08", "0b11", "0o17", "1_000", "0x_1"} {
+		for _, c := range []struct {
+			code string
+			args []string
+		}{
+			{"invalid_value", []string{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", n, "--yes"}},
+			{"invalid_value", []string{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value=-" + n, "--yes"}},
+			{"invalid_value", []string{"tag", "write", "ADDR", "Big", "--type", "ULINT", "--value", n, "--yes"}},
+			{"invalid_value", []string{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "1," + n, "--yes"}},
+			{"", []string{"tag", "write-many", "ADDR", "Count=DINT:" + n, "--yes"}},
+			{"invalid_value", []string{"write", "ADDR", "@0xF5/1/8", "--type", "USINT", "--value", n, "--yes"}},
+			{"invalid_value", []string{"write", "ADDR", "@0xF5/1/8", "--type", "SINT", "--value=-" + n, "--yes"}},
+			{"invalid_path", []string{"write", "ADDR", "@4/" + n + "/3", "--data", "00", "--yes"}},
+			{"invalid_path", []string{"assembly", "write", "ADDR", n, "--data", "00", "--yes"}},
+			{"invalid_path", []string{"assembly", "read", "ADDR", n}},
+			{"invalid_path", []string{"object", "ADDR", n}},
+			{"invalid_path", []string{"object", "ADDR", "1", n}},
+			{"invalid_path", []string{"read", "ADDR", "@" + n + "/1/7"}},
+			{"invalid_path", []string{"read", "ADDR", "@1/1/" + n}},
+			{"invalid_path", []string{"read", "ADDR", "@1/1/7", "--route", "1/" + n}},
+			{"invalid_path", []string{"read", "ADDR", "@1/1/7", "--route", n + "/0"}},
+			{"invalid_path", []string{"read", "ADDR", "@1/1/7", "--route", "1/0, 1/" + n}},
+			{"invalid_path", []string{"reset", "ADDR", "--route", "1/" + n, "--yes"}},
+			{"invalid_value", []string{"tag", "types", "ADDR", n}},
+			{"invalid_value", []string{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "10ms", "--key", "1/" + n + "/42/3.7"}},
+			{"invalid_value", []string{"eds", "generate", "--vendor-id", "1", "--product-name", "x", "--assembly", n + ":8"}},
+			{"invalid_value", []string{"eds", "generate", "--vendor-id", "1", "--product-name", "x", "--assembly", "100:8", "--connection", "0:100:100:" + n + ":8"}},
+		} {
+			r := f.run(t, append(c.args, "--format", "json")...).want(t, 3).has(t, hint)
+			if _, code := r.errorCode(t); c.code != "" && code != c.code {
+				t.Errorf("%v: %s", c.args, code)
+			}
+		}
+		// A flag that is a number is a usage error.
+		for _, args := range [][]string{
+			{"tag", "read", "ADDR", "Values", "--count", n},
+			{"forward-open", "ADDR", "--output", n, "--input", "100", "--rpi", "10ms"},
+			{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "10ms", "--output-size", n},
+			{"reset", "ADDR", "--type", n, "--yes"},
+			{"identify", "ADDR", "--port", n},
+		} {
+			f.run(t, args...).want(t, 2).errHas(t, hint)
 		}
 	}
 	if n := f.metrics.connects.Load() - before; n != 0 {
 		t.Errorf("%d connections", n)
 	}
+	if n := f.resets.Load(); n != 0 {
+		t.Errorf("%d resets", n)
+	}
+	f.run(t, "tag", "read", "ADDR", "Count").want(t, 0).has(t, "[0] 256\n")
+	// A floating-point number never was octal.
+	f.run(t, "write", "ADDR", "@1/1/7", "--type", "REAL", "--value", "0100", "--yes").want(t, 6)
 	// The octets of a path in hex, addresses and names are no such numbers.
 	f.run(t, "read", "ADDR", "20 01 24 01 30 07").want(t, 0)
 	f.run(t, "read", "ADDR", "@0x01/0x1/7", "--route", "1/0").want(t, 0)
@@ -76,19 +78,24 @@ func TestNumbersThatAreNotClear(t *testing.T) {
 // The numbers of an adapter's file and of its --assembly are read the same way. A bare
 // number in YAML is YAML's to read, a text is not.
 func TestModelNumbers(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "m.yaml")
-	must(t, os.WriteFile(p, []byte(`identity: {vendor_id: 1, product_code: 1, revision: "1.1", serial_number: 1, product_name: x}
+	const model = `identity: {vendor_id: 1, product_code: 1, revision: "1.1", serial_number: 1, product_name: x}
 logix:
   tags:
-    - {name: A, type: DINT, value: 0600}
-    - {name: B, type: UDINT, value: "0600,0x10", dims: [2]}
-`), 0o600))
-	a := startAdapter(t, "--config", p)
-	run(t, "tag", "read", a.addr, "A").want(t, 0).has(t, "[0] 600\n")
-	run(t, "tag", "read", a.addr, "B", "--count", "2").want(t, 0).has(t, "[0] 600", "[1] 16")
-
-	b := startAdapter(t, "--assembly", "0100:input:010")
-	run(t, "assembly", "read", b.addr, "100").want(t, 0).has(t, "10 octets")
+    - {name: A, type: DINT, value: %s}
+`
+	write := func(value string) string {
+		p := filepath.Join(t.TempDir(), "m.yaml")
+		must(t, os.WriteFile(p, fmt.Appendf(nil, model, value), 0o600))
+		return p
+	}
+	for _, v := range []string{`0600`, `"0600"`, `"1,010"`, `-010`} {
+		run(t, "adapter", "--listen", "127.0.0.1:0", "--config", write(v)).want(t, 3).errHas(t, "without a leading zero")
+	}
+	a := startAdapter(t, "--config", write(`"0x10"`))
+	run(t, "tag", "read", a.addr, "A").want(t, 0).has(t, "[0] 16\n")
+	for _, v := range []string{"0100:input:10", "100:input:010"} {
+		run(t, "adapter", "--listen", "127.0.0.1:0", "--assembly", v).want(t, 3).errHas(t, "without a leading zero")
+	}
 }
 
 // The environment is read as the flags are.
@@ -98,4 +105,6 @@ func TestEnvironmentNumbers(t *testing.T) {
 	run(t, "version").want(t, 0)
 	t.Setenv("ETHERNETIPCTL_PORT", "0b11")
 	run(t, "version").want(t, 3).errHas(t, `ETHERNETIPCTL_PORT="0b11"`)
+	t.Setenv("ETHERNETIPCTL_PORT", "044818")
+	run(t, "version").want(t, 3).errHas(t, `ETHERNETIPCTL_PORT="044818"`, "without a leading zero")
 }

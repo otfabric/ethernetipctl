@@ -7,18 +7,18 @@
 
 ## Summary
 
-Corrections from a review of every command: numbers are read one way, a command that drives outputs ends when it is told to, and what cannot work is refused before a connection. Some invocations that were accepted are refused now, and some exit codes were wrong and changed: see Changed behaviour. The format of snapshots does not change.
+Corrections from a review of every command: a number that readers disagree about is refused, a command that drives outputs ends when it is told to, and what cannot work is refused before a connection. Some invocations that were accepted are refused now, and some exit codes were wrong and changed: see Changed behaviour. The format of snapshots does not change.
 
 ## Changed behaviour
 
 ### Numbers
 
-- **A leading zero means nothing.** `0100` is one hundred in every argument, flag, adapter model text and EDS specification. It was octal (64), and `tag write --value 0100` wrote 64. Decimal and `0x` hex are the two notations: `0b11`, `0o17` and `1_000` are refused. A path or a route with a leading zero (`@4/0100/3`, `--route 1/01`) is refused, exit 3. A bare number in a YAML file is still YAML's to read ([docs/adapter-config.md](docs/adapter-config.md)).
-- **Environment variables** take `0x` hex too.
+- **An ambiguous number is refused**, in every argument, flag, environment variable, adapter model text and EDS specification, before a connection: an integer with a leading zero (`0100`), and `0b11`, `0o17` and `1_000`. They were read by Go's syntax: `tag write --value 0100` wrote 64. Nothing is reinterpreted: what is still accepted has the value that it had. Write decimal without a leading zero, or `0x` hex. The exit code is 3, or 2 for a flag that is a number. A floating-point value may have leading zeros; it never was octal. A bare number in a YAML file is still YAML's to read ([docs/adapter-config.md](docs/adapter-config.md)).
+- **Environment variables** take `0x` hex too. `ETHERNETIPCTL_PORT=044818`, which was decimal, is refused.
 
 ### Commands that change a device
 
-- **`forward-open` takes a route only from `--route`**, no longer from `ETHERNETIPCTL_ROUTE`, and says so on stderr.
+- **`forward-open` takes a route only from `--route`**, no longer from `ETHERNETIPCTL_ROUTE`. With the variable set and no `--route` it is refused before a connection (exit 3, `invalid_flag_combination`), so that it goes neither to the device of the variable nor, in its place, to the host itself. `--route 1/0` or `--route=` (the host itself) is the choice.
 - **`write` and `tag write` with a string type need `--value`.** Without it they wrote an empty string. `--value ""` does that now.
 
 ### Exit codes and errors

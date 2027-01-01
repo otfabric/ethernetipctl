@@ -114,7 +114,7 @@ func electronicKey(c config.IOConnConfig) (*cip.KeySegment, error) {
 	for i, what := range []string{"vendor", "device type", "product code"} {
 		n, err := number.Uint(strings.TrimSpace(parts[i]), 16)
 		if err != nil {
-			return nil, bad(what + " is not a number from 0 to 65535")
+			return nil, bad(what + " is not a number from 0 to 65535" + number.Hint(parts[i]))
 		}
 		ids[i] = uint16(n)
 	}
