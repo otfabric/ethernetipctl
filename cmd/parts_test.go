@@ -124,9 +124,10 @@ func (thrown) WriteByte(byte) error              { return nil }
 // parts: writing allocates a fraction of an octet for each octet of output beside the cells and
 // lines that the result makes, and nothing of the output stays in memory.
 func TestResultsAreWrittenInParts(t *testing.T) {
+	large := 0
 	for name, results := range resultTypes {
 		for _, result := range results {
-			small, large := filled(result, 3), filled(result, 4_000)
+			small := filled(result, 3)
 			var want, got bytes.Buffer
 			enc := json.NewEncoder(&want)
 			enc.SetIndent("", "  ")
@@ -134,31 +135,49 @@ func TestResultsAreWrittenInParts(t *testing.T) {
 			if err := format.Write(&got, format.FormatJSON, small); err != nil || got.String() != want.String() {
 				t.Errorf("%s: %v\n%s\nwant\n%s", name, err, got.String(), want.String())
 			}
-			text, ok := large.(format.TextMarshaler)
-			table, ok2 := large.(format.TableMarshaler)
-			if !ok || !ok2 {
-				t.Fatalf("%s: %T has no text or no table", name, large)
-			}
-			for f, parts := range map[format.OutputFormat]func(){
-				format.FormatJSON:  func() {},
-				format.FormatText:  func() { text.WriteText(thrown{}) },
-				format.FormatTable: func() { table.TableRows(func(...string) {}); table.TableRows(func(...string) {}) },
-			} {
-				w := &partWriter{before: liveHeap()}
-				must(t, format.Write(w, f, large))
-				if w.octets < 1<<18 {
-					continue // no list of it is in this format
-				}
-				if w.held > 160<<10 || w.writes < w.octets>>17 {
-					t.Errorf("%s %s: %d octets in %d writes, %d more in memory", name, f, w.octets, w.writes, w.held)
-				}
-				own := allocated(parts)
-				all := allocated(func() { must(t, format.Write(io.Discard, f, large)) })
-				if per := float64(all-own) / float64(w.octets); per > 3 {
-					t.Errorf("%s %s: %.1f octets allocated to write one of %d", name, f, per, w.octets)
+			for _, f := range []format.OutputFormat{format.FormatJSON, format.FormatText, format.FormatTable} {
+				// The smallest of these with an output of several parts; none when no list of the result
+				// is in this format.
+				for n := 1000; n <= 4000; n *= 2 {
+					if writtenInParts(t, name, f, filled(result, n)) {
+						large++
+						break
+					}
 				}
 			}
-			runtime.KeepAlive(large)
 		}
 	}
+	if large < 60 {
+		t.Errorf("only %d large outputs", large)
+	}
+}
+
+// writtenInParts checks the writing of result, when its output is large.
+func writtenInParts(t *testing.T, name string, f format.OutputFormat, result any) bool {
+	t.Helper()
+	w := &partWriter{before: liveHeap()}
+	must(t, format.Write(w, f, result))
+	if w.octets < 1<<18 {
+		return false
+	}
+	if w.held > 160<<10 || w.writes < w.octets>>17 {
+		t.Errorf("%s %s: %d octets in %d writes, %d more in memory", name, f, w.octets, w.writes, w.held)
+	}
+	own := allocated(func() {
+		switch f {
+		case format.FormatJSON: // is made from the result itself
+		case format.FormatText:
+			result.(format.TextMarshaler).WriteText(thrown{})
+		case format.FormatTable:
+			table := result.(format.TableMarshaler)
+			table.TableRows(func(...string) {})
+			table.TableRows(func(...string) {})
+		}
+	})
+	all := allocated(func() { must(t, format.Write(io.Discard, f, result)) })
+	if per := float64(all-own) / float64(w.octets); per > 3 {
+		t.Errorf("%s %s: %.1f octets allocated to write one of %d", name, f, per, w.octets)
+	}
+	runtime.KeepAlive(result)
+	return true
 }

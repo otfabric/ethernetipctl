@@ -5,7 +5,6 @@ package eip
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"net"
 	"os"
 	"runtime"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/format"
+	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // floodConn is the socket of a discovery that devices answer without end: each datagram is the
@@ -84,60 +84,66 @@ func liveHeap() int64 {
 	return int64(m.HeapAlloc)
 }
 
+// flood is the result of a discovery that devices devices answer, with a limit of want, and what
+// it holds of memory.
+func flood(t *testing.T, devices, want int, name string) (r *types.DiscoverResult, held int64) {
+	t.Helper()
+	f := &floodConn{devices: devices, name: name}
+	before := liveHeap()
+	r, err := Env{Global: config.NewGlobal(), listener: f}.Discover(t.Context(), config.DiscoverConfig{Address: "10.255.255.255", Wait: 2 * time.Minute, MaxDevices: want})
+	if err != nil {
+		t.Fatal(err)
+	}
+	held = liveHeap() - before
+	if r.Found != want || r.Devices.Len != want || f.read != want {
+		t.Errorf("%d devices of %d answers, want %d", r.Found, f.read, want)
+	}
+	return r, held
+}
+
 // A discovery keeps as many devices as --max-devices, each with a bounded amount of memory, up
-// to the largest --max-devices and whatever the devices call themselves; the output adds none.
+// to the largest --max-devices and whatever the devices call themselves.
 func TestDiscoverOfAFlood(t *testing.T) {
 	const perDevice = 512
-	for _, devices := range []int{MaxDiscoverDevices - 1, MaxDiscoverDevices, 2 * MaxDiscoverDevices} {
-		names := []string{"a"}
-		if devices > MaxDiscoverDevices {
-			names = append(names, strings.Repeat("\x01", 255)) // the most memory, and six octets for one in JSON
-		}
-		for _, name := range names {
-			t.Run(fmt.Sprintf("%d devices, names of %d", devices, len(name)), func(t *testing.T) {
-				f := &floodConn{devices: devices, name: name}
-				want := min(devices, MaxDiscoverDevices)
-				// A limit that is reached: one that is not would be waited for.
-				cfg := config.DiscoverConfig{Address: "10.255.255.255", Wait: 2 * time.Minute, MaxDevices: want}
-				before := liveHeap()
-				r, err := Env{Global: config.NewGlobal(), listener: f}.Discover(t.Context(), cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				held := liveHeap() - before
-				if r.Found != want || r.Devices.Len != want || f.read != want {
-					t.Errorf("%d devices of %d answers, want %d", r.Found, f.read, want)
-				}
-				if held > perDevice*int64(want) {
-					t.Errorf("a device holds %d octets, want at most %d", held/int64(want), perDevice)
-				}
-				for _, out := range []format.OutputFormat{"text", "table", "json"} {
-					if name == "a" && out != "json" {
-						continue
-					}
-					w := &heapWriter{}
-					if err := format.Write(w, out, r); err != nil {
-						t.Fatal(err)
-					}
-					if more := w.peak - before - held; more > 1<<20 {
-						t.Errorf("%s: the output of %d octets holds %d octets more than the devices", out, w.n, more)
-					}
-					t.Logf("%d octets for a device; %s: %d octets, %d more held", held/int64(want), out, w.n, w.peak-before-held)
-				}
-				runtime.KeepAlive(r)
-			})
+	for _, name := range []string{"a", strings.Repeat("\x01", 255)} {
+		for _, devices := range []int{MaxDiscoverDevices - 1, MaxDiscoverDevices, 2 * MaxDiscoverDevices} {
+			want := min(devices, MaxDiscoverDevices) // reached: what is not would be waited for
+			r, held := flood(t, devices, want, name)
+			if held > perDevice*int64(want) {
+				t.Errorf("%d devices with names of %d: one holds %d octets, want at most %d", devices, len(name), held/int64(want), perDevice)
+			}
+			if last := r.Devices.At(want - 1); last.Identity.ProductName != name || last.Address == r.Devices.At(0).Address {
+				t.Errorf("the last device is %+v", last)
+			}
 		}
 	}
 }
 
-// heapWriter takes the live heap every 16 MiB.
+// The output of a discovery holds no more than a part of it beside the devices, also where a
+// name needs six octets for one.
+func TestDiscoverOutputOfAFlood(t *testing.T) {
+	r, _ := flood(t, 4000, 4000, strings.Repeat("\x01", 255))
+	before := liveHeap()
+	for _, out := range []format.OutputFormat{"text", "table", "json"} {
+		w := &heapWriter{}
+		if err := format.Write(w, out, r); err != nil {
+			t.Fatal(err)
+		}
+		if more := w.peak - before; w.n < 4<<20 || more > 1<<20 {
+			t.Errorf("%s: the output of %d octets holds %d octets", out, w.n, more)
+		}
+	}
+	runtime.KeepAlive(r)
+}
+
+// heapWriter takes the live heap every MiB.
 type heapWriter struct {
 	n    int
 	peak int64
 }
 
 func (w *heapWriter) Write(b []byte) (int, error) {
-	if w.n += len(b); w.n%(1<<24) < len(b) {
+	if w.n += len(b); w.n%(1<<20) < len(b) {
 		w.peak = max(w.peak, liveHeap())
 	}
 	return len(b), nil

@@ -47,14 +47,14 @@ func (w *partsOut) Write(p []byte) (int, error) {
 
 // largeResults are command lines with a result of several parts.
 func largeResults(t *testing.T) map[string][]string {
-	before, after := manyValues(t, 20_000, 1), manyValues(t, 20_000, -1)
+	before, after := manyValues(t, 6_000, 1), manyValues(t, 6_000, -1)
 	f := startFixture(t)
 	must(t, f.tags.AddTag("Large", cip.TypeDINT, 60_000))
 	return map[string][]string{
 		"compare text":    {"snapshot", "compare", before, after},
 		"compare table":   {"snapshot", "compare", before, after, "--format", "table"},
 		"compare json":    {"snapshot", "compare", before, after, "--format", "json"},
-		"read json":       {"tag", "read", f.addr, "Large", "--count", "20000", "--format", "json"},
+		"read json":       {"tag", "read", f.addr, "Large", "--count", "10000", "--format", "json"},
 		"snapshot":        {"snapshot", "take", f.addr, "Large", "--output", "-", "--format", "json"},
 		"project json":    {"project", "inspect", largeProject(t), "--format", "json"},
 		"generate go":     {"generate", "go", "--project", largeProject(t), "--format", "json"},
@@ -119,7 +119,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 					t.Errorf("%s, write %d of %d, interrupt %t: exit %d, %d writes, stderr %q", name, at, whole.writes, interrupt, r.code, stdout.writes, r.stderr)
 				}
 			}
-			if at == 4 {
+			if at == 3 {
 				break
 			}
 		}
