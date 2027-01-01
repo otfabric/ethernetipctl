@@ -94,3 +94,56 @@ func TestStepsAtZeroAreDoneBeforeListening(t *testing.T) {
 		t.Errorf("Count is %+v, %v", v, err)
 	}
 }
+
+// A YAML alias counts as what it stands for: a file is as large as what it says.
+func TestAliasesCountInFull(t *testing.T) {
+	load := func(v any, text string) error {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "x.yaml")
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return decodeFile(file, v)
+	}
+	const refused = "with each alias written out"
+	value := strings.Repeat("x", 1<<20-4) // with the name of the tag of 4 octets, 1 MiB
+	scenario := func(n int) string {
+		return "steps:\n- set:\n  - {tag: Name, value: &v " + value + "}\n" + strings.Repeat("  - {tag: Name, value: *v}\n", n-1)
+	}
+	if err := load(&Scenario{}, scenario(16)); err != nil {
+		t.Errorf("16 MiB: %v", err)
+	}
+	if err := load(&Scenario{}, strings.Replace(scenario(16), "tag: Name", "tag: Names", 1)); err == nil || !strings.Contains(err.Error(), refused) {
+		t.Errorf("16 MiB and one octet: %v", err)
+	}
+	for name, text := range map[string]string{
+		"assembly data": "assemblies:\n- {data: &v " + value + "}\n" + strings.Repeat("- {data: *v}\n", 16),
+		"tag value":     "logix:\n  tags:\n  - {name: Name, value: &v " + value + "}\n" + strings.Repeat("  - {name: Name, value: *v}\n", 16),
+		"template name": "logix:\n  templates:\n  - {name: &v " + value + "}\n" + strings.Repeat("  - {name: *v, members: [{name: *v}]}\n", 8),
+	} {
+		if err := load(&Model{}, text); err == nil || !strings.Contains(err.Error(), refused) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The elements of the values of a scenario are counted before one is made: 1048576 over all
+// the steps are taken, one more is refused.
+func TestScenarioElementsBound(t *testing.T) {
+	set := func(n int) Step {
+		return Step{At: "1s", Set: []SetValue{{Tag: "Count", Type: "SINT", Value: strings.Repeat("1,", n-1) + "1"}}}
+	}
+	f := &Scenario{Steps: []Step{set(1<<20 - 1), set(1)}}
+	if _, err := f.steps(); err != nil {
+		t.Errorf("1048576 elements: %v", err)
+	}
+	f.Steps = append(f.Steps, set(1))
+	if _, err := f.steps(); err == nil || !strings.Contains(err.Error(), "more than 1048576 elements") {
+		t.Errorf("1048577 elements: %v", err)
+	}
+	// What is refused is not made.
+	f = &Scenario{Steps: []Step{set(4 << 20)}}
+	if n := testing.AllocsPerRun(1, func() { _, _ = f.steps() }); n > 20 {
+		t.Errorf("%v allocations for a value that is refused", n)
+	}
+}

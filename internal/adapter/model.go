@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -246,10 +247,40 @@ func decodeFile(path string, v any) error {
 		dec.KnownFields(true)
 		err = onlyDocument(v, dec.Decode)
 	}
+	if err == nil && textSize(reflect.ValueOf(v)) > MaxModelSize {
+		err = fmt.Errorf("with each alias written out, the file is larger than %d octets", MaxModelSize)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
+}
+
+// textSize returns the octets of the texts in v. A YAML alias costs a file a few octets and
+// repeats a text of any length, which would be read and checked each time: the bound of the
+// file holds for what it says, not only for how it is written.
+func textSize(v reflect.Value) int64 {
+	n := int64(0)
+	switch v.Kind() {
+	case reflect.Pointer:
+		if !v.IsNil() {
+			n = textSize(v.Elem())
+		}
+	case reflect.String:
+		n = int64(v.Len())
+	case reflect.Struct:
+		for i := range v.NumField() {
+			n += textSize(v.Field(i))
+		}
+	case reflect.Slice:
+		if v.Type().Elem().Kind() == reflect.String || v.Type().Elem().Kind() == reflect.Struct {
+			for i := range v.Len() {
+				n += textSize(v.Index(i))
+			}
+		}
+	default: // a number or a bool
+	}
+	return n
 }
 
 // onlyDocument decodes the one document of a file into v. A second one would be left out

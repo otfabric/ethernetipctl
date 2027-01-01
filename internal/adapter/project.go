@@ -58,10 +58,13 @@ type Fault struct {
 	Delay  string `json:"delay,omitempty" yaml:"delay,omitempty"`
 }
 
-// Bounds of a scenario file, beside MaxModelSize. Every request looks at every fault.
+// Bounds of a scenario file, beside MaxModelSize. A value of an array is a list of elements,
+// all kept until their step; a tag has up to 1048576 in a dimension. Every request looks at
+// every fault.
 const (
-	MaxScenarioValues = 65536
-	MaxFaults         = 256
+	MaxScenarioValues   = 65536
+	MaxScenarioElements = 1 << 20
+	MaxFaults           = 256
 )
 
 // simulation is a project that is ready to be served.
@@ -257,7 +260,7 @@ func (f *Scenario) steps() (logixsim.Scenario, error) {
 			return out, errors.New("repeat without steps")
 		}
 	}
-	n := 0
+	n, elements := 0, 0
 	for i, x := range f.Steps {
 		var st logixsim.Step
 		if st.At, err = duration("at", x.At); err != nil {
@@ -270,6 +273,9 @@ func (f *Scenario) steps() (logixsim.Scenario, error) {
 			return out, fmt.Errorf("more than %d values", MaxScenarioValues)
 		}
 		for _, w := range x.Set {
+			if elements += 1 + strings.Count(w.Value, ","); elements > MaxScenarioElements {
+				return out, fmt.Errorf("the values have more than %d elements", MaxScenarioElements)
+			}
 			v, err := eip.TagValue(w.Type, w.Value)
 			if err != nil {
 				return out, fmt.Errorf("step %d: %s: %w", i, w.Tag, err)

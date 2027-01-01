@@ -65,8 +65,8 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 
 | What | Bound | Where |
 |---|---|---|
-| Adapter model file, scenario file | 16 MiB each | `adapter.MaxModelSize` |
-| Scenario | 65536 values, 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxFaults` |
+| Adapter model file, scenario file | 16 MiB each, in the file and with each YAML alias written out | `adapter.MaxModelSize` |
+| Scenario | 65536 values with 1048576 elements together (`1,2,3` has three), 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxScenarioElements`, `adapter.MaxFaults` |
 | Tags of `adapter --project` | 16 MiB for one, 64 MiB together; what is above is left out | go-ethernetip `logixsim` |
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
 | L5X file | 128 MiB, and limits on the declarations, values and nesting in it | go-ethernetip `l5x.DefaultLimits` |

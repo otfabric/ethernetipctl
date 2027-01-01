@@ -97,7 +97,7 @@ A Logix BOOL member is a bit of a hidden host member, as the controllers lay the
 
 ### Bounds
 
-Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
+A file, a model or a scenario, holds at most 16 MiB, also with each YAML alias written out. Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
 
 ## A Logix project
 
