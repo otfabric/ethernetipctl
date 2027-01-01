@@ -150,7 +150,7 @@ type DiscoverConfig struct {
 	Wait       time.Duration `desc:"How long replies are collected" flag:"wait"`
 	Local      string        `desc:"Local IPv4 address to send from, which picks the interface" flag:"local"`
 	MaxDelay   time.Duration `desc:"Largest delay a device may add to its reply (0 = the device's default)" flag:"max-delay"`
-	MaxDevices int           `desc:"Stop after this many replies (0 = 1024)" flag:"max-devices"`
+	MaxDevices int           `desc:"Stop after this many replies, at most 65536 (0 = 1024)" flag:"max-devices"`
 }
 
 // TagReadConfig drives `tag read` and `tag decode`.
@@ -274,4 +274,7 @@ type AdapterConfig struct {
 	Logix       bool          `desc:"Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific)" flag:"logix"`
 	Duration    time.Duration `desc:"Stop after this long (0 = until interrupted)" flag:"duration"`
 	Requests    bool          `desc:"Also log every explicit request as an event" flag:"requests"`
+
+	MaxIOTimeout    time.Duration `desc:"Largest timeout (RPI x 4 << multiplier) of an I/O connection, e.g. 10m; one that asks for more is refused (0 = 2m)" flag:"max-io-timeout"`
+	MaxIOProduction int           `desc:"Most datagrams a second that are produced for all I/O connections together, a quarter of them for one client host; a connection beyond that is refused (0 = 40000)" flag:"max-io-production"`
 }

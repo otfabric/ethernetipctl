@@ -141,6 +141,14 @@ func TestScenarioElementsBound(t *testing.T) {
 	if _, err := f.steps(); err == nil || !strings.Contains(err.Error(), "more than 1048576 elements") {
 		t.Errorf("1048577 elements: %v", err)
 	}
+	// A STRING is one element, whatever its text is.
+	f = &Scenario{Steps: []Step{{At: "1s"}}}
+	for range MaxScenarioValues {
+		f.Steps[0].Set = append(f.Steps[0].Set, SetValue{Tag: "Name", Type: " string", Value: strings.Repeat("a,", 20)})
+	}
+	if _, err := f.steps(); err != nil {
+		t.Errorf("STRING values with commas: %v", err)
+	}
 	// What is refused is not made.
 	f = &Scenario{Steps: []Step{set(4 << 20)}}
 	if n := testing.AllocsPerRun(1, func() { _, _ = f.steps() }); n > 20 {

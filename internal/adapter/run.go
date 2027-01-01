@@ -24,7 +24,7 @@ import (
 // Resolve returns the model `adapter` serves: the model file of --config, or the defaults,
 // with the identity flags, --assembly, --echo and --logix applied.
 func Resolve(cfg *config.AdapterConfig) (*Model, error) {
-	if err := checkDuration(cfg); err != nil {
+	if err := checkLimits(cfg); err != nil {
 		return nil, err
 	}
 	m := &Model{Identity: DefaultIdentity}
@@ -74,9 +74,18 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 	return m, nil
 }
 
-func checkDuration(cfg *config.AdapterConfig) error {
-	if cfg.Duration < 0 {
-		return errs.InvalidInput(errs.CodeInvalidValue, fmt.Sprintf("invalid --duration %v: 0 (until interrupted) or more", cfg.Duration), nil)
+// checkLimits checks the times and limits of the flags.
+func checkLimits(cfg *config.AdapterConfig) error {
+	bad := func(format string, args ...any) error {
+		return errs.InvalidInput(errs.CodeInvalidValue, fmt.Sprintf(format, args...), nil)
+	}
+	switch {
+	case cfg.Duration < 0:
+		return bad("invalid --duration %v: 0 (until interrupted) or more", cfg.Duration)
+	case cfg.MaxIOTimeout < 0:
+		return bad("invalid --max-io-timeout %v: 0 (%v) or more", cfg.MaxIOTimeout, server.DefaultMaxIOTimeout)
+	case cfg.MaxIOProduction < 0:
+		return bad("invalid --max-io-production %d: 0 (%d) or more", cfg.MaxIOProduction, server.DefaultMaxIOProduction)
 	}
 	return nil
 }
@@ -307,7 +316,7 @@ func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
 		}
 		return &Prepared{cfg: cfg, model: m}, nil
 	}
-	if err := checkDuration(cfg); err != nil {
+	if err := checkLimits(cfg); err != nil {
 		return nil, err
 	}
 	s, err := loadSimulation(cfg)
@@ -341,6 +350,12 @@ func build(p *Prepared, logger ethernetip.Logger, e *emitter) (*server.Server, e
 	}
 	if cfg.IOAddress != "" {
 		opts = append(opts, server.WithIOAddress(cfg.IOAddress))
+	}
+	if cfg.MaxIOTimeout > 0 {
+		opts = append(opts, server.WithMaxIOTimeout(cfg.MaxIOTimeout))
+	}
+	if cfg.MaxIOProduction > 0 {
+		opts = append(opts, server.WithMaxIOProduction(cfg.MaxIOProduction))
 	}
 	if p.sim != nil && p.sim.clients != nil {
 		opts = append(opts, server.WithAuthorizer(p.sim.authorizer(e)))

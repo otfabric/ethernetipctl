@@ -87,6 +87,7 @@ func simulationConflict(cfg *config.AdapterConfig) string {
 		{"config", cfg.Config != ""}, {"logix", cfg.Logix}, {"assembly", len(cfg.Assemblies) > 0}, {"echo", cfg.Echo},
 		{"product-name", cfg.ProductName != ""}, {"vendor-id", cfg.VendorID != 0}, {"product-code", cfg.ProductCode != 0},
 		{"serial", cfg.Serial != 0}, {"revision", cfg.Revision != ""},
+		{"max-io-timeout", cfg.MaxIOTimeout != 0}, {"max-io-production", cfg.MaxIOProduction != 0}, // there is no I/O assembly
 	} {
 		if f.set {
 			return f.name
@@ -273,7 +274,7 @@ func (f *Scenario) steps() (logixsim.Scenario, error) {
 			return out, fmt.Errorf("more than %d values", MaxScenarioValues)
 		}
 		for _, w := range x.Set {
-			if elements += 1 + strings.Count(w.Value, ","); elements > MaxScenarioElements {
+			if elements += eip.TagElements(w.Type, w.Value); elements > MaxScenarioElements {
 				return out, fmt.Errorf("the values have more than %d elements", MaxScenarioElements)
 			}
 			v, err := eip.TagValue(w.Type, w.Value)

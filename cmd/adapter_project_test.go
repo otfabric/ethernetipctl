@@ -153,6 +153,8 @@ func TestAdapterProjectInvalid(t *testing.T) {
 		{"model", with("--config", "../testdata/adapter.yaml"), code, "--config"},
 		{"demo tags", with("--logix"), code, "--logix"},
 		{"echo", with("--echo"), code, "--echo"},
+		{"max-io-timeout", with("--max-io-timeout", "10m"), code, "--max-io-timeout"},
+		{"max-io-production", with("--max-io-production", "1"), code, "--max-io-production"},
 		{"identity", with("--product-name", "x"), code, "--product-name"},
 		{"scenario alone", []string{"--scenario", scenarioYAML}, code, "--project"},
 		{"check alone", []string{"--check"}, code, "--project"},

@@ -19,6 +19,11 @@ import (
 // DefaultDiscoverWait is how long discover collects replies.
 const DefaultDiscoverWait = 2 * time.Second
 
+// MaxDiscoverDevices is the largest --max-devices: the addresses of an IPv4 /16, one broadcast
+// domain. A device needs up to 1 kB of memory, so that a network that answers without end costs
+// 64 MB before the output and not all there is.
+const MaxDiscoverDevices = 65536
+
 // CheckDiscover validates `discover` and returns the address the request goes to.
 func (e Env) CheckDiscover(cfg config.DiscoverConfig) (string, error) {
 	if strings.TrimSpace(cfg.Address) == "" {
@@ -35,6 +40,9 @@ func (e Env) CheckDiscover(cfg config.DiscoverConfig) (string, error) {
 	}
 	if cfg.Wait < 0 || cfg.MaxDelay < 0 || cfg.MaxDevices < 0 {
 		return "", invalid(errs.CodeInvalidValue, "--wait, --max-delay and --max-devices cannot be negative")
+	}
+	if cfg.MaxDevices > MaxDiscoverDevices {
+		return "", invalid(errs.CodeInvalidValue, "invalid --max-devices %d: at most %d", cfg.MaxDevices, MaxDiscoverDevices)
 	}
 	return t.Addr(), nil
 }

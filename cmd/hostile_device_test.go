@@ -562,6 +562,8 @@ func TestHostileDiscoverFlood(t *testing.T) {
 	}
 	<-done
 
+	// The largest --max-devices is taken.
+	run(t, "discover", "--address", dev.LocalAddr().String(), "--wait", "300ms", "--max-devices", "65536").want(t, 0)
 	// Without --max-devices the duplicates are counted once.
 	dev2, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	must(t, err)

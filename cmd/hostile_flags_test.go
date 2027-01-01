@@ -74,6 +74,8 @@ var usageCases = [][]string{
 	{"adapter", "--product-code", "-1"},
 	{"adapter", "--serial", "4294967296"},
 	{"adapter", "--duration", "NaN"},
+	{"adapter", "--max-io-timeout", "120"},
+	{"adapter", "--max-io-production", "1e3"},
 }
 
 func TestHostileFlagValuesAreUsageErrors(t *testing.T) {
@@ -115,6 +117,10 @@ var invalidCases = [][]string{
 	{"discover", "--address", "127.0.0.1", "--max-delay", "-1ns"},
 	{"discover", "--address", "127.0.0.1", "--max-devices", "-1"},
 	{"discover", "--address", "127.0.0.1", "--max-devices", "-9223372036854775808"},
+	{"discover", "--address", "127.0.0.1", "--max-devices", "65537"},
+	{"discover", "--address", "127.0.0.1", "--max-devices", "9223372036854775807"},
+	{"adapter", "--max-io-timeout", "-1ns"},
+	{"adapter", "--max-io-production", "-1"},
 	{"discover", "--address", "127.0.0.1:0"},
 	{"discover", "--address", "127.0.0.1:65536"},
 	{"tag", "read", "ADDR", "Count", "--count", "0"},

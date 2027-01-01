@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -293,4 +294,33 @@ logix:
 	run(t, "tag", "write", b.addr, "R", "--type", "DINT", "--value", "1", "--yes").want(t, 6).errHas(t, "0x10")
 	must(t, os.WriteFile(model, []byte(id+"logix:\n  tags: [{name: R, type: DINT, access: write-only}]\n"), 0o600))
 	run(t, "adapter", "--config", model, "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--duration", "10ms").want(t, 3).errHas(t, "access")
+}
+
+// A connection whose timeout is above the limit, or whose production is above the share of one
+// client, is refused; the flags move both limits, and a share is a quarter of the whole.
+func TestAdapterIOLimits(t *testing.T) {
+	slow := []string{"--rpi", "1s", "--timeout-multiplier", "7"} // 512 s
+	fast := []string{"--rpi", "1ms"}                             // 1000 datagrams a second
+	for _, c := range []struct {
+		flags, conn []string
+		status      string
+	}{
+		{nil, slow, "0x0133"},
+		{nil, fast, ""},
+		{[]string{"--max-io-timeout", "0", "--max-io-production", "0"}, slow, "0x0133"},
+		{[]string{"--max-io-timeout", "511s"}, slow, "0x0133"},
+		{[]string{"--max-io-timeout", "10m"}, slow, ""},
+		{[]string{"--max-io-production", "3999"}, fast, "0x0302"},
+		{[]string{"--max-io-production", "4000"}, fast, ""},
+	} {
+		t.Run(strings.Join(slices.Concat(c.flags, c.conn), " "), func(t *testing.T) {
+			a := startAdapter(t, c.flags...)
+			args := slices.Concat([]string{"forward-open", a.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32"}, c.conn)
+			if c.status == "" {
+				run(t, args...).want(t, 0)
+				return
+			}
+			run(t, args...).want(t, 6).errHas(t, c.status)
+		})
+	}
 }

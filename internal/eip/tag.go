@@ -248,10 +248,24 @@ func TagValue(typ, value string) (logix.Value, error) {
 	return v, err
 }
 
+// TagElements is how many elements the value has that TagValue takes: a STRING is one, whatever
+// commas are in it.
+func TagElements(typ, value string) int {
+	if tagTypeName(typ) == stringType {
+		return 1
+	}
+	return 1 + strings.Count(value, ",")
+}
+
+// stringType is the one type of `tag write` whose value is no list.
+const stringType = "STRING"
+
+func tagTypeName(typ string) string { return strings.ToUpper(strings.TrimSpace(typ)) }
+
 // tagValue encodes the values of `tag write`.
 func tagValue(typ, value string) (logix.Value, []any, error) {
-	name := strings.ToUpper(strings.TrimSpace(typ))
-	if name == "STRING" {
+	name := tagTypeName(typ)
+	if name == stringType {
 		v, err := logix.Strings(value)
 		if err != nil {
 			return logix.Value{}, nil, invalid(errs.CodeInvalidValue, "invalid STRING value: %s", valueErrText(err))
