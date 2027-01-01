@@ -233,6 +233,7 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 		path = append(cip.Path{*key}, path...)
 	}
 	tr := triad(cfg.TriadConfig)
+	ch := e.watch()
 	c, err := e.dial(ctx, t, route)
 	if err != nil {
 		return nil, err
@@ -270,9 +271,9 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 	}
 	fo.PriorityTick, fo.TimeoutTicks = cip.Ticks(e.Timeout())
 	start := time.Now()
-	reply, _, err := c.ForwardOpen(ctx, fo)
-	if err != nil {
-		return nil, WrapError(err)
+	var reply cip.ForwardOpenReply
+	if err := ch.send(func() (err error) { reply, _, err = c.ForwardOpen(ctx, fo); return err }); err != nil {
+		return nil, err
 	}
 	r := &types.ForwardOpenResult{
 		Target: t.String(), Route: strings.TrimSpace(cfg.Route), Service: fo.Service().String(), Transport: fo.Transport.String(),
@@ -297,13 +298,14 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 // opened: err, with what is still there and how to close it.
 func leftOpen(err error, t cip.Triad) error {
 	e, _ := errs.As(WrapError(err))
-	left := *e
-	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it)",
+	left := e.WithOutcome(errs.OutcomeWritten)
+	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --yes --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it)",
 		e.Message, t.Serial, t.VendorID, t.OriginatorSerial)
-	return &left
+	return left
 }
 
-// CheckForwardClose validates `forward-close` before anything is sent.
+// CheckForwardClose validates `forward-close` before anything is sent. It needs --yes: the
+// connection may be the one that another program drives outputs over.
 func CheckForwardClose(cfg config.ForwardCloseConfig) (cip.Path, error) {
 	if _, err := ParseRoute(cfg.Route); err != nil {
 		return nil, err
@@ -311,7 +313,11 @@ func CheckForwardClose(cfg config.ForwardCloseConfig) (cip.Path, error) {
 	if cfg.ConnectionSerial == 0 || cfg.OriginatorSerial == 0 {
 		return nil, invalid(errs.CodeInvalidInput, "--connection-serial and --originator-serial (the triad forward-open printed) are required")
 	}
-	return connectionPath(cfg.ConnectionPathConfig, nil)
+	path, err := connectionPath(cfg.ConnectionPathConfig, nil)
+	if err != nil {
+		return nil, err
+	}
+	return path, confirm(cfg.Yes, "forward-close")
 }
 
 // ForwardClose runs `forward-close`.
@@ -326,6 +332,7 @@ func (e Env) ForwardClose(ctx context.Context, host string, cfg config.ForwardCl
 	}
 	route, _ := ParseRoute(cfg.Route)
 	tr := triad(cfg.TriadConfig)
+	ch := e.watch()
 	c, err := e.dial(ctx, t, route)
 	if err != nil {
 		return nil, err
@@ -334,8 +341,8 @@ func (e Env) ForwardClose(ctx context.Context, host string, cfg config.ForwardCl
 	fc := cip.ForwardClose{Triad: tr, Path: path}
 	fc.PriorityTick, fc.TimeoutTicks = cip.Ticks(e.Timeout())
 	start := time.Now()
-	if err := c.ForwardClose(ctx, fc); err != nil {
-		return nil, WrapError(err)
+	if err := ch.send(func() error { return c.ForwardClose(ctx, fc) }); err != nil {
+		return nil, err
 	}
 	return &types.ForwardCloseResult{Target: t.String(), Route: strings.TrimSpace(cfg.Route), ConnectionSerial: tr.Serial,
 		OriginatorVendor: tr.VendorID, OriginatorSerial: tr.OriginatorSerial, Path: path.String(), RTTMs: ms(time.Since(start))}, nil

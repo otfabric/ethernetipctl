@@ -162,6 +162,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	}
 	configData, _ := checkIO(cfg.IOConnConfig)
 	route, _ := ParseRoute(cfg.Route) // CheckIO checked it
+	ch := e.watch()
 	c, err := e.dial(ctx, t, route)
 	if err != nil {
 		return 0, err
@@ -189,9 +190,14 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
-	ioc, err := sc.Open(ctx, sCfg)
-	if err != nil {
-		return 0, WrapError(err)
+	var ioc *scanner.IO
+	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return err }); err != nil {
+		return 0, err
+	}
+	// The target took --config-data with the connection; it confirms no outputs.
+	outcome := errs.OutcomeWritten
+	if cfg.OutputSize > 0 {
+		outcome = errs.OutcomeUnknown
 	}
 	info := ioc.Info()
 	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
@@ -249,6 +255,9 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	_, _ = fmt.Fprint(stderr, ioSummary(ioc, smp, written))
 	if err == nil && !counted && errors.Is(context.Cause(end), errIOEnded) {
 		err = WrapError(ioc.Err())
+	}
+	if e, ok := errs.As(err); ok {
+		err = e.WithOutcome(outcome)
 	}
 	return errs.ExitOK, err
 }

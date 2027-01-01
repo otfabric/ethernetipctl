@@ -33,6 +33,7 @@ func unconfirmed(addr string) map[string][]string {
 		"tag write of a bit":         {"tag", "write", addr, "Flags.3", "--type", "DINT", "--value", "1"},
 		"tag write-many":             {"tag", "write-many", addr, "Count=DINT:7", "Flags=DINT:1"},
 		"forward-open --config-data": append([]string{"forward-open", addr, "--config-data", "0102"}, heartbeat...),
+		"forward-close":              {"forward-close", addr, "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
 		"io --config-data":           append([]string{"io", addr, "--config-data", "0102", "--io-address", "127.0.0.1:0"}, heartbeat...),
 		"io with output data": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms",
 			"--output-data", data, "--io-address", "127.0.0.1:0"},
@@ -44,7 +45,7 @@ func unconfirmed(addr string) map[string][]string {
 // Without --yes a change is refused before a connection to the device, whatever the
 // environment has. The first connection that the listener gets is the one this test makes.
 func TestNoChangeWithoutYesOpensAConnection(t *testing.T) {
-	for _, v := range []string{"YES", "CONFIRM", "FORCE", "WRITE_YES", "RESET_YES", "TAG_YES", "TAG_WRITE_YES", "ASSEMBLY_YES", "IO_YES", "FORWARD_OPEN_YES"} {
+	for _, v := range []string{"YES", "CONFIRM", "FORCE", "WRITE_YES", "RESET_YES", "TAG_YES", "TAG_WRITE_YES", "ASSEMBLY_YES", "IO_YES", "FORWARD_OPEN_YES", "FORWARD_CLOSE_YES"} {
 		t.Setenv("ETHERNETIPCTL_"+v, "true")
 	}
 	t.Setenv("ETHERNETIPCTL_CONNECTED", "true") // a default of the reading commands
@@ -60,7 +61,7 @@ func TestNoChangeWithoutYesOpensAConnection(t *testing.T) {
 				t.Errorf("%s %v: exit %d\n%s", name, more, r.code, r.stdout)
 				continue
 			}
-			if kind, code := r.errorCode(t); kind != "usage" || code != "confirmation_required" || !strings.Contains(r.stdout, "nothing was sent") {
+			if kind, code := r.errorCode(t); kind != "usage" || code != "confirmation_required" || !strings.Contains(r.stdout, "nothing was sent") || r.outcome(t) != "not_sent" {
 				t.Errorf("%s %v: %s", name, more, r.stdout)
 			}
 		}
@@ -120,12 +121,8 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 			code, want, timeout = 5, "request_timeout", "300ms"
 		}
 		changes := unconfirmed(d.addr)
-		changes["forward-close"] = []string{"forward-close", d.addr, "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"}
 		for _, name := range slices.Sorted(maps.Keys(changes)) {
-			args := append(changes[name], "--timeout", timeout, "--format", "json")
-			if name != "forward-close" {
-				args = append(args, "--yes")
-			}
+			args := append(changes[name], "--timeout", timeout, "--format", "json", "--yes")
 			before := d.requests.Load()
 			r := run(t, args...)
 			if name == "tag write-many" {
@@ -134,8 +131,8 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 					t.Errorf("%s: %s", name, r.stdout)
 				}
 			} else {
-				if _, c := r.want(t, code).errorCode(t); c != want {
-					t.Errorf("%s: code %s, want %s", name, c, want)
+				if _, c := r.want(t, code).errorCode(t); c != want || r.outcome(t) != "unknown" {
+					t.Errorf("%s: want code %s and the outcome unknown:\n%s", name, want, r.stdout)
 				}
 			}
 			if n := d.requests.Load() - before; n != 1 {

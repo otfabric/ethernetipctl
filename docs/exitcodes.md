@@ -31,7 +31,18 @@
 | `internal` | `internal_unexpected` |
 | `interrupted` | `context_canceled` |
 
-**Commands that change a device:** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` need `--yes`. Without it they validate the invocation, open no connection, send nothing and exit `2` with code `confirmation_required`. A refusal by the target exits `6`, a missing answer `5`; after a timeout a write may or may not have been executed. Requests are never repeated.
+**Commands that change a device:** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-close`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` need `--yes`. Without it they validate the invocation, open no connection, send nothing and exit `2` with code `confirmation_required`. Requests are never repeated.
+
+The exit code of a change that failed does not tell whether the target carried it out; the error does, in its text and as `outcome` in the JSON error object:
+
+| `outcome` | Meaning | Exit codes |
+|-----------|---------|------------|
+| `not_sent` | The change was not sent: a mistake in the invocation, no `--yes`, no connection, or an interrupt before it | `2`, `3`, `4`, `5`, `6`, `8`, `10`, `130` |
+| `refused` | The target answered that it did not do it | `6` |
+| `unknown` | It was sent, and there is no answer that settles it: a timeout, a lost connection, an interrupt, an answer that cannot be read, or an error status with which the target may have done it all the same. Read back before you repeat it | `4`, `5`, `6`, `10`, `130` |
+| `written` | The target confirmed it, and something after it failed, such as writing the result | `4`, `5`, `6`, `10`, `130` |
+
+`tag write-many` has the same words for each tag in its result (exit `7`).
 
 **Findings exit:** `1` always comes after a report. `diagnose`: a check failed or was skipped. A device that refuses to talk at all still gets a report (the failed `tcp-connect` or `register-session` check and the skipped rest), so `diagnose` never exits `4` or `5`. Ctrl-C ends it without a report (`130`).
 

@@ -118,6 +118,7 @@ type ForwardCloseConfig struct {
 	RouteConfig
 	ConnectionPathConfig
 	TriadConfig
+	Yes bool `desc:"Confirm that the connection is closed: without it nothing is sent" flag:"yes"`
 }
 
 // IOConfig drives `io`.

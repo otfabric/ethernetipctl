@@ -38,7 +38,7 @@ func TestEveryCommand(t *testing.T) {
 		{0, []string{"reset", addr, "--yes"}},
 		{0, []string{"session", addr, "--connected"}},
 		{0, slices.Concat([]string{"forward-open", addr, "--input-size", "32", "--rpi", "100ms"}, path)},
-		{6, slices.Concat([]string{"forward-close", addr, "--connection-serial", "1", "--originator-serial", "1"}, path)},
+		{6, slices.Concat([]string{"forward-close", addr, "--yes", "--connection-serial", "1", "--originator-serial", "1"}, path)},
 		{0, []string{"connections", addr}},
 		{0, slices.Concat([]string{"io", addr, "--input-size", "32", "--rpi", "20ms", "--count", "1", "--io-address", "127.0.0.1:0"}, path)},
 		{0, []string{"assembly", "read", addr, "100"}},

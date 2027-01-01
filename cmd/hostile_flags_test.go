@@ -49,7 +49,7 @@ var usageCases = [][]string{
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "NaN"},
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "Inf"},
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "9223372036854775808ns"},
-	{"forward-close", "ADDR", "--connection-serial", "65536", "--originator-serial", "1", "--output", "1", "--input", "1"},
+	{"forward-close", "ADDR", "--yes", "--connection-serial", "65536", "--originator-serial", "1", "--output", "1", "--input", "1"},
 	// io
 	{"io", "ADDR", "--output", "152", "--input", "100", "--rpi", "10ms", "--count", "4294967296"},
 	{"io", "ADDR", "--output", "152", "--input", "100", "--rpi", "10ms", "--count", "-1"},

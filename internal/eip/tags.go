@@ -138,30 +138,33 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch()
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
-	start := time.Now()
+	start, before := time.Now(), ch.packets.Load()
 	rs, err := lc.WriteTags(ctx, writes)
+	if err != nil && ch.packets.Load() == before {
+		return nil, WrapError(err) // the library cannot tell, and has "unknown" for the tags
+	}
 	r := &types.TagWriteManyResult{Messaging: messaging(s, cfg.MessagingConfig), Count: len(items), Tags: items, RTTMs: ms(time.Since(start))}
-	sent := false
 	for i, x := range rs {
 		items[i].Outcome = strings.ReplaceAll(x.Outcome.String(), " ", "_")
-		sent = sent || x.Outcome != logix.OutcomeNotSent
 		if x.Outcome == logix.OutcomeWritten {
 			continue
 		}
 		r.Failed++
 		if x.Outcome != logix.OutcomeNotSent {
-			items[i].Error = types.InfoOf(WrapError(x.Err))
+			e, _ := errs.As(WrapError(x.Err))
+			if x.Outcome == logix.OutcomeUnknown {
+				e = answered(e)
+			}
+			items[i].Error = types.InfoOf(e)
 		}
 	}
 	if err != nil {
-		if !sent {
-			return nil, WrapError(err)
-		}
 		r.ExchangeError = types.InfoOf(WrapError(err))
 	}
 	return r, nil

@@ -36,7 +36,7 @@ func fatalExitCode(err error) int {
 }
 
 func writeFatalText(w io.Writer, err error, debug bool) {
-	info := errorInfoFromErr(err)
+	info := types.FatalInfoOf(err)
 	_, _ = fmt.Fprintf(w, "error: %s\n", format.PrintableLines(info.Message))
 	if debug {
 		writeCauseChain(w, err)
@@ -46,7 +46,7 @@ func writeFatalText(w io.Writer, err error, debug bool) {
 // writeFatalJSON writes the error envelope: indented like every document,
 // or on one compact line after the records of a stream (JSON Lines).
 func writeFatalJSON(stdout, stderr io.Writer, err error, debug, compact bool) error {
-	env := types.ErrorEnvelope{Error: errorInfoFromErr(err)}
+	env := types.ErrorEnvelope{Error: types.FatalInfoOf(err)}
 	if werr := format.WriteJSON(stdout, env, compact); werr != nil {
 		return werr
 	}
@@ -55,8 +55,6 @@ func writeFatalJSON(stdout, stderr io.Writer, err error, debug, compact bool) er
 	}
 	return nil
 }
-
-func errorInfoFromErr(err error) types.ErrorInfo { return *types.InfoOf(err) }
 
 func writeCauseChain(w io.Writer, err error) {
 	for c := errors.Unwrap(err); c != nil; c = errors.Unwrap(c) {

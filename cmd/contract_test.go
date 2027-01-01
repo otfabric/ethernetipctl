@@ -290,7 +290,7 @@ func changing() [][]string {
 		{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "7", "--yes"},
 		{"tag", "write-many", "ADDR", "Count=DINT:7", "--yes"},
 		append([]string{"forward-open", "ADDR"}, ioFlags...),
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
 		append([]string{"io", "ADDR", "--io-address", "127.0.0.1:0", "--count", "1"}, ioFlags...),
 	}
 }

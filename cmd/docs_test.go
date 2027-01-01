@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func document(t *testing.T, path string) string {
@@ -79,5 +82,80 @@ func TestDocumentedCommands(t *testing.T) {
 	}
 	if len(want) < 20 || line != strings.Join(want, ", ") {
 		t.Errorf("docs/commands.md has %s\nthe tool %s", line, strings.Join(want, ", "))
+	}
+}
+
+// flagRows are the rows of docs/commands.md for the flags of cmd's own, from its help.
+func flagRows(cmd *cobra.Command) string {
+	var b strings.Builder
+	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+		if f.Hidden || f.Name == "help" {
+			return
+		}
+		name, usage := pflag.UnquoteUsage(f)
+		if name != "" {
+			name = " " + name
+		}
+		short := ""
+		if f.Shorthand != "" {
+			short = "`-" + f.Shorthand + "`"
+		}
+		// What the help has after the description: the default.
+		one := pflag.NewFlagSet("", pflag.ContinueOnError)
+		one.AddFlag(f)
+		_, rest, _ := strings.Cut(one.FlagUsages(), usage)
+		usage += strings.TrimRight(rest, "\n")
+		b.WriteString("| `--" + f.Name + name + "` | " + short + " | " + strings.ReplaceAll(usage, "|", `\|`) + " |\n")
+	})
+	return b.String()
+}
+
+// Each command of docs/commands.md has the usage line and the flags of its help: go test
+// ./cmd -run DocumentedFlags -update writes them.
+func TestDocumentedFlags(t *testing.T) {
+	text := document(t, "docs/commands.md")
+	now := text
+	const head = "| Flag | Short | Meaning |\n|---|---|---|\n"
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+		title := "\n## `" + c.CommandPath() + "`"
+		at := strings.Index(now, title)
+		if at < 0 {
+			if c.Name() != "help" {
+				t.Errorf("no section %s", title)
+			}
+			return
+		}
+		rest := now[at+len(title):]
+		section, after, more := strings.Cut(rest, "\n## ")
+		if more {
+			after = "\n## " + after
+		}
+		want := section
+		if c.HasParent() {
+			want = regexp.MustCompile("(?m)^Usage: .*$").ReplaceAllLiteralString(section, "Usage: `"+c.UseLine()+"`")
+		}
+		if i := strings.Index(want, head); i >= 0 {
+			end := i + len(head)
+			for strings.HasPrefix(want[end:], "| ") {
+				end += strings.Index(want[end:], "\n") + 1
+			}
+			want = want[:i+len(head)] + flagRows(c) + want[end:]
+		} else if flagRows(c) != "" {
+			t.Errorf("%s has no table of flags", title)
+		}
+		if want != section {
+			now = now[:at+len(title)] + want + after
+			if !*update {
+				t.Errorf("%s is not that of --help:%s", title, want)
+			}
+		}
+	}
+	walk(NewRootCmd())
+	if *update && now != text {
+		must(t, os.WriteFile("../docs/commands.md", []byte(now), 0o600))
 	}
 }

@@ -385,6 +385,7 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch()
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
@@ -398,12 +399,12 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 		x, _ := v.Int(0)
 		bit := tp.Bit
 		r.Bit = &bit
-		err = lc.WriteBit(ctx, name, v.Type.Size(), x == 1)
+		err = ch.send(func() error { return lc.WriteBit(ctx, name, v.Type.Size(), x == 1) })
 	} else {
-		err = lc.Write(ctx, name, v)
+		err = ch.send(func() error { return lc.Write(ctx, name, v) })
 	}
 	if err != nil {
-		return nil, WrapError(err)
+		return nil, err
 	}
 	r.RTTMs = ms(time.Since(start))
 	return r, nil

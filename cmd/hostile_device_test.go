@@ -365,7 +365,7 @@ func TestHostileDeviceEveryCommand(t *testing.T) {
 		{"reset", "ADDR", "--yes"},
 		{"session", "ADDR", "--connected"},
 		{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "4", "--rpi", "10ms"},
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--output", "152", "--input", "100"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "152", "--input", "100"},
 		{"assembly", "read", "ADDR", "100"},
 		{"tag", "read", "ADDR", "Count"},
 		{"tag", "read-many", "ADDR", "Count", "Speed"},

@@ -275,7 +275,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	if n := len(f.srv.Connections()); n != 1 {
 		t.Fatalf("%d connections open", n)
 	}
-	closeArgs := []string{"forward-close", "ADDR", "--connection-serial", "77", "--originator-serial", "1234", "--config", "151", "--output", "152", "--input", "100"}
+	closeArgs := []string{"forward-close", "ADDR", "--yes", "--connection-serial", "77", "--originator-serial", "1234", "--config", "151", "--output", "152", "--input", "100"}
 	f.run(t, closeArgs...).want(t, 0).has(t, "Forward_Close of connection serial 77 vendor 65535 originator 1234")
 	r := f.run(t, append(closeArgs, "--format", "json")...).want(t, 6)
 	if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" || !strings.Contains(r.stdout, `"extended_status": [`) {
@@ -293,9 +293,9 @@ func TestSessionAndForwardOpen(t *testing.T) {
 		{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "10ms", "--route", "x"},
 		{"forward-open", "-", "--output", "150", "--input", "100", "--rpi", "10ms"},
 		{"forward-close", "ADDR", "--output", "150", "--input", "100"},
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1"},
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1", "--route", "x"},
-		{"forward-close", "-", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1", "--route", "x"},
+		{"forward-close", "-", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1"},
 	} {
 		f.run(t, args...).want(t, 3)
 	}
@@ -303,7 +303,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "150", "--input", "100", "--output-size", "31", "--input-size", "32", "--rpi", "10ms").
 		want(t, 6).errHas(t, "connection failure")
 	f.run(t, "forward-open", refusedAddr(t), "--output", "150", "--input", "100", "--rpi", "10ms").want(t, 4)
-	f.run(t, "forward-close", refusedAddr(t), "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1").want(t, 4)
+	f.run(t, "forward-close", refusedAddr(t), "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1").want(t, 4)
 }
 
 func TestAssembly(t *testing.T) {

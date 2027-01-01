@@ -2,6 +2,7 @@
   "error": {
     "code": "confirmation_required",
     "kind": "usage",
-    "message": "write changes the target: add --yes to confirm (nothing was sent)"
+    "message": "write changes the target: add --yes to confirm (nothing was sent)",
+    "outcome": "not_sent"
   }
 }

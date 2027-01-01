@@ -199,7 +199,7 @@ The value is --data, hex octets as the device encodes them, or --value encoded a
 		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, _, _, err := eip.CheckWrite(args[1], cfg); return err },
-			func(ctx context.Context) (any, error) { return e.Write(ctx, args[0], args[1], cfg) })
+			func(ctx context.Context) (any, error) { return e.Write(ctx, args[0], args[1], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -275,7 +275,7 @@ Type 0 (the default) emulates a power cycle.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckReset(cfg) },
-			func(ctx context.Context) (any, error) { return e.Reset(ctx, args[0], cfg) })
+			func(ctx context.Context) (any, error) { return e.Reset(ctx, args[0], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -349,7 +349,7 @@ connection owns the assembly.`,
 	write.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckAssemblyWrite(args[1], wcfg); return err },
-			func(ctx context.Context) (any, error) { return e.AssemblyWrite(ctx, args[0], args[1], wcfg) })
+			func(ctx context.Context) (any, error) { return e.AssemblyWrite(ctx, args[0], args[1], wcfg) }, runner.WithChange(runner.Always))
 	}
 	cmd.AddCommand(read, write)
 	return cmd

@@ -12,7 +12,7 @@ It is built for commissioning, troubleshooting a device or a network path, check
 
 **Quick links:** [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [EtherNet/IP in two minutes](#ethernetip-in-two-minutes) · [Commands](#commands) · [Adapter simulator](#simulate-an-adapter) · [Safety](#safety) · [JSON and exit codes](#json-output-and-exit-codes)
 
-> **Responsible use:** ethernetipctl sends real CIP requests. Only use it on devices and networks you own or are authorized to test. `write`, `reset`, `assembly write`, `tag write`, `tag write-many` and `io` with output data change a device, and need `--yes` (see [Safety](#safety) and [SECURITY.md](SECURITY.md)): know what an attribute, an assembly or a tag does before you write it. ethernetipctl never scans address ranges.
+> **Responsible use:** ethernetipctl sends real CIP requests. Only use it on devices and networks you own or are authorized to test. `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-close` and `io` with output data change a device, and need `--yes` (see [Safety](#safety) and [SECURITY.md](SECURITY.md)): know what an attribute, an assembly or a tag does before you write it. ethernetipctl never scans address ranges.
 
 ## Install
 
@@ -203,7 +203,7 @@ Results go to stdout; progress, connection state, summaries and the debug trace 
 | `reset <host> [--type 0\|1] --yes` | Identity Reset (0 power cycle, 1 factory defaults) | **yes** |
 | `session <host> [--connected] [--hold D]` (alias `connect`) | Open a session (and a Class 3 connection) and show it | no |
 | `forward-open <host> --config --output --input --output-size --input-size --rpi [--keep]` | Test a Forward_Open of an I/O connection | opens a connection |
-| `forward-close <host> --connection-serial --originator-serial --config --output --input` | Forward_Close a connection by its triad | closes a connection |
+| `forward-close <host> --connection-serial --originator-serial --config --output --input --yes` | Forward_Close a connection by its triad | **yes**: closes a connection |
 | `connections <host>` | Active/max connections and Connection Manager counters | no |
 | `io <host> --config --output --input --output-size --input-size --rpi [--duration] [--output-data HEX --yes]` | Stream the inputs of an I/O connection | **yes** with output data |
 | `assembly read <host> <instance>` / `assembly write <host> <instance> --data HEX --yes` | Assembly data (attribute 3 of class 4) | write: **yes** |
@@ -286,7 +286,7 @@ ethernetipctl forward-open 192.168.1.10 --config 151 --output 150 --input 100 --
 
 # Keep an input-only connection, close it later by its triad
 ethernetipctl forward-open 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 1s --timeout-multiplier 7 --keep
-ethernetipctl forward-close 192.168.1.10 --connection-serial 4711 --originator-serial 305419896 --config 151 --output 152 --input 100
+ethernetipctl forward-close 192.168.1.10 --connection-serial 4711 --originator-serial 305419896 --config 151 --output 152 --input 100 --yes
 
 # Watch the inputs, only when they change, for a minute
 ethernetipctl io 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 20ms --changes --duration 1m
@@ -463,11 +463,11 @@ The container image `ghcr.io/otfabric/ethernetipctl` (linux/amd64 and linux/arm6
 
 ## Safety
 
-- **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
+- **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-close`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
 - **No scanning.** `discover` sends one ListIdentity datagram to the one address you give (a broadcast address reaches one segment); every other command talks to one device. Prefixes, ranges, lists and wildcards are refused.
 - **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close` and `io` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route` they are refused before a connection (exit 3): give `--route 1/0`, or `--route=` for the host itself. `ETHERNETIPCTL_PORT` does apply to them: it is the port of a host that names none.
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
-- **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
+- **Requests are never repeated, and an error says what became of the change.** Its `outcome` is `not_sent`, `refused`, `unknown` or `written` ([docs/json-output.md](docs/json-output.md#outcome-of-a-change)), and the text says the same. When the connection is lost or no answer comes (exit 4 or 5), the change may have been carried out: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
 - **The adapter listens on loopback by default.** It accepts every client, write, I/O connection and Reset: `--listen 0.0.0.0` (or one interface address) serves the network, on a network you trust. With `--project` it lets in only the clients that `--allow-client` names, unless `--allow-any-client` says otherwise. That compares addresses: it is no authentication, and address translation hides who the client is.
 

@@ -17,7 +17,20 @@ These conventions are a **stable contract** for scripting. Field names are snake
 | Times | RFC 3339 in UTC with milliseconds (`received_at`, `timestamp`) |
 | Repeated rows | `devices`, `services`, `interfaces`, `objects`, `class_attributes`, `counters`, `checks`, `tags`, `members`, `params`, `assemblies`, `connections`, `issues`, `types`, `programs`, `instructions`, `modules`, `problems`, `excluded`, `skipped`, `declarations`, `reasons`, `needs`, `additional`: **arrays of objects**, empty arrays rather than null |
 | A failure inside a result | `error` (or `identity_error`, `instance_error`, `exchange_error`) object: `kind`, `code`, `message`, and for a CIP refusal `cip_status` (number) and `extended_status` (array of numbers); omitted when there is none |
-| Fatal error | one object `{"error": {"kind", "code", "message"[, "cip_status", "extended_status"][, "where", "line"]}}` on stdout (`where` and `line`: the declaration and the line of an L5X file, where known), nothing else; see [exitcodes.md](exitcodes.md) |
+| Fatal error | one object `{"error": {"kind", "code", "message"[, "cip_status", "extended_status"][, "where", "line"][, "outcome"]}}` on stdout (`where` and `line`: the declaration and the line of an L5X file, where known; `outcome`: see [Outcome of a change](#outcome-of-a-change)), nothing else; see [exitcodes.md](exitcodes.md) |
+
+## Outcome of a change
+
+The fatal error of a command that changes a device (the ones that need `--yes`; `forward-open` and `io` only with what makes them need it) always has `outcome`, and no other error has it:
+
+| `outcome` | The change |
+|-----------|------------|
+| `"not_sent"` | was not sent |
+| `"refused"` | was refused: the target answered that it did not do it |
+| `"unknown"` | was sent, and may have been carried out: no answer came, or none that settles it. Also the output data of an `io` connection that ended with an error: nothing confirms them |
+| `"written"` | was carried out: the target confirmed it, and something after it failed. For `forward-open` and `io` with `--config-data`, the target took the configuration data |
+
+These are the words of `tags[].outcome` of `tag write-many`, whose result tells each tag apart. A command line that cannot be parsed (an unknown flag, a missing argument) gives a text error on stderr and no JSON; nothing was sent then.
 
 ## Identity
 
@@ -52,7 +65,7 @@ Used by `identify`, `status` and `discover`.
 | `tag read`, `tag decode` | `target`, `route`, `connected`, `tag`, `type` (`"DINT"`, `"STRING"`, `"struct"`), `handle` (structures), `struct` (the structure's name, `tag decode`), `count`, `data`, `values` (atomic types and STRING), `fields` (decoded structures: `name`, `type`, `value` or `data` or nested `fields`), `rtt_ms` |
 | `tag write` | `target`, `route`, `connected`, `tag`, `type`, `count`, `values`, `bit` (a bit written with Read-Modify-Write), `rtt_ms` |
 | `tag read-many` | `target`, `route`, `connected`, `count`, `failed` (tags whose outcome is not `"read"`), `tags`: `tag`, `outcome` (`"read"`, `"refused"`: answered with a CIP status, `"failed"`: no usable answer), `type`, `handle` (structures), `values` (one element) or `data` (structures), `error`; `exchange_error` (why the reading ended before the last tag; an error object), `rtt_ms` |
-| `tag write-many` | `target`, `route`, `connected`, `count`, `failed` (tags whose outcome is not `"written"`), `tags`: `tag`, `outcome` (`"written"`, `"refused"`, `"not_sent"`, `"unknown"`: sent without an answer), `type`, `count`, `values` (as asked for), `error`; `exchange_error`, `rtt_ms` |
+| `tag write-many` | `target`, `route`, `connected`, `count`, `failed` (tags whose outcome is not `"written"`), `tags`: `tag`, `outcome` (`"written"`, `"refused"`, `"not_sent"`, `"unknown"`: sent without an answer that settles it), `type`, `count`, `values` (as asked for), `error`; `exchange_error`, `rtt_ms` |
 | `tag list` | `target`, `route`, `connected`, `program` (`""` for controller scope), `program_name` (the project, where reported), `count`, `tags`: `name`, `type` (`"DINT"`, `"STRING"`, a structure's name such as `"Motor"`, or `"struct 0x0123"` when its template cannot be read), `dims` (array lengths), `instance`, `template` (structures), `system` |
 | `tag types` | `target`, `route`, `connected`, `id`, `name`, `handle`, `size`, `members`: `name`, `type` (`"DINT[4]"`), `offset`, `info`, `hidden` |
 | `eds inspect` | `file`, `device` (`vendor_id`, `vendor_name`, `device_type`, `device_type_name`, `product_code`, `revision`, `product_name`, `catalog`), `sections`, `params` (`number`, `name`, `type`, `size`, `units`, `min`, `max`, `default`, `path`, `enum_count`), `assemblies` (`number`, `name`, `instance`, `size`, `member_count`), `connections` (`number`, `name`, `classes` (an array: the transport classes that the file allows, empty for none), `ot_rpi`, `to_rpi`, `ot_size`, `to_size`, `path`), `errors`, `warnings` |

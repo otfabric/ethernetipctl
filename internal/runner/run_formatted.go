@@ -17,6 +17,7 @@ type FormatRunOption func(*formatRunConfig)
 
 type formatRunConfig struct {
 	successExit func(any) int
+	changes     func() bool
 }
 
 // WithSuccessExit sets process exit after a successful formatted write (ExitOK or ExitPartial).
@@ -41,12 +42,13 @@ func AttachOutputFormat(cmd *cobra.Command, outputFormat string) (format.OutputF
 // RunFormattedChecked attaches output format, runs validate, then [RunFormattedWithOutputFormat].
 // It is the validate → collect → stdout write flow every command with one final result shares.
 func RunFormattedChecked(cmd *cobra.Command, outputFormat string, validate func() error, collect func(context.Context) (any, error), opts ...FormatRunOption) error {
+	cfg := configOf(opts)
 	outFmt, err := AttachOutputFormat(cmd, outputFormat)
 	if err != nil {
-		return err
+		return cfg.outcome(err)
 	}
 	if err := validate(); err != nil {
-		return errs.WrapValidation(err)
+		return cfg.outcome(errs.WrapValidation(err))
 	}
 	_, err = RunFormattedWithOutputFormat(cmd, outFmt, collect, opts...)
 	return err
@@ -54,11 +56,7 @@ func RunFormattedChecked(cmd *cobra.Command, outputFormat string, validate func(
 
 // RunFormattedWithOutputFormat runs collect and format.Write using an already-parsed output format.
 func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat, collect func(context.Context) (any, error), opts ...FormatRunOption) (RunResult, error) {
-	var cfg formatRunConfig
-	for _, o := range opts {
-		o(&cfg)
-	}
-
+	cfg := configOf(opts)
 	ctx := cmd.Context()
 	inv := InvocationFrom(ctx)
 	if inv != nil {
@@ -67,11 +65,11 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 
 	v, cerr := collect(ctx)
 	if cerr != nil {
-		return RunResult{}, cerr
+		return RunResult{}, cfg.outcome(cerr)
 	}
 
 	if err := format.Write(cmd.OutOrStdout(), outFmt, v); err != nil {
-		return RunResult{}, outputErr(err)
+		return RunResult{}, cfg.notShown(err, v)
 	}
 
 	code := errs.ExitOK
@@ -86,7 +84,7 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 
 // outputErr is the error of a result that was not written. Only a value that has no JSON,
 // a defect of the command, has a code of its own.
-func outputErr(err error) error {
+func outputErr(err error) *errs.Error {
 	var (
 		typ   *json.UnsupportedTypeError
 		value *json.UnsupportedValueError

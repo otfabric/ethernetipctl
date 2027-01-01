@@ -104,21 +104,24 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
-			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) })
+			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) },
+			runner.WithChange(func() bool { return cfg.ConfigData != "" }))
 	}
 	return cmd
 }
 
 func newForwardCloseCmd(g *config.Global) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "forward-close " + hostUse + " --connection-serial N --originator-serial N --output N --input N [--config N]",
+		Use:   "forward-close " + hostUse + " --connection-serial N --originator-serial N --output N --input N [--config N] --yes",
 		Short: "Close a connection with Forward_Close",
 		Long: `Send a Forward_Close for the connection the triad names (--connection-serial,
 --originator-vendor, --originator-serial, as "forward-open --keep" showed them) with its
 connection path (--config, --output, --input). Targets accept the Forward_Close of a
-connection from the host that opened it.`,
+connection from the host that opened it. Whoever uses the connection loses it, and what the
+device then does with outputs it was driven over is the device's choice: it needs --yes;
+without it nothing is sent and the exit code is 2.`,
 		Example: `
-  ethernetipctl forward-close 192.168.1.10 --connection-serial 4711 --originator-serial 305419896 --config 151 --output 152 --input 100
+  ethernetipctl forward-close 192.168.1.10 --connection-serial 4711 --originator-serial 305419896 --config 151 --output 152 --input 100 --yes
 `,
 		Args: cobra.ExactArgs(1),
 	}
@@ -127,7 +130,7 @@ connection from the host that opened it.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckForwardClose(cfg); return err },
-			func(ctx context.Context) (any, error) { return e.ForwardClose(ctx, args[0], cfg) })
+			func(ctx context.Context) (any, error) { return e.ForwardClose(ctx, args[0], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -184,7 +187,7 @@ a device.`,
 			},
 			func(ctx context.Context, out *format.StreamWriter) (int, error) {
 				return e.IO(ctx, args[0], cfg, func(s *types.IOSample) error { return out.Write(s) }, cmd.ErrOrStderr())
-			})
+			}, runner.WithChange(func() bool { return cfg.OutputSize > 0 || cfg.OutputData != "" || cfg.ConfigData != "" }))
 	}
 	return cmd
 }

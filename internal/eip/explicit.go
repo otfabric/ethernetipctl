@@ -335,14 +335,17 @@ func (e Env) Write(ctx context.Context, host, path string, cfg config.WriteConfi
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch()
 	s, err := e.Open(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
 	start := time.Now()
-	if err := s.Messenger().SetAttributeSingle(ctx, ap.Class, ap.Instance, ap.Attribute, data); err != nil {
-		return nil, WrapError(err)
+	if err := ch.send(func() error {
+		return s.Messenger().SetAttributeSingle(ctx, ap.Class, ap.Instance, ap.Attribute, data)
+	}); err != nil {
+		return nil, err
 	}
 	r := attributeResult(s, cfg.MessagingConfig, cip.ServiceSetAttributeSingle, ap, data, time.Since(start))
 	if t != 0 {
@@ -506,14 +509,15 @@ func (e Env) Reset(ctx context.Context, host string, cfg config.ResetConfig) (*t
 	if err := CheckReset(cfg); err != nil {
 		return nil, err
 	}
+	ch := e.watch()
 	s, err := e.Open(ctx, host, config.MessagingConfig{RouteConfig: cfg.RouteConfig})
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
 	start := time.Now()
-	if err := s.Client.Reset(ctx, cip.ClassIdentity, 1, cfg.Type); err != nil {
-		return nil, WrapError(err)
+	if err := ch.send(func() error { return s.Client.Reset(ctx, cip.ClassIdentity, 1, cfg.Type) }); err != nil {
+		return nil, err
 	}
 	return &types.ResetResult{Target: s.Target.String(), Route: strings.TrimSpace(cfg.Route), Type: cfg.Type, RTTMs: ms(time.Since(start))}, nil
 }

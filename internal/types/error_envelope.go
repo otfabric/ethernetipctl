@@ -19,9 +19,37 @@ type ErrorInfo struct {
 	Line  int    `json:"line,omitempty"`
 }
 
+// outcomeText ends the message of an error with an outcome. The message of a refusal says it
+// already, and so does that of a missing --yes.
+var outcomeText = map[string]string{
+	errs.OutcomeNotSent: " (the change was not sent)",
+	errs.OutcomeUnknown: " (the change may have been carried out)",
+	errs.OutcomeWritten: " (the change was carried out)",
+}
+
 // ErrorEnvelope is the top-level JSON shape for fatal errors (--format json).
 type ErrorEnvelope struct {
-	Error ErrorInfo `json:"error"`
+	Error FatalInfo `json:"error"`
+}
+
+// FatalInfo is the error object of a fatal error.
+type FatalInfo struct {
+	ErrorInfo
+	// Outcome is what became of the change, for a command that changes the target:
+	// "not_sent", "refused", "unknown" or "written"; omitted otherwise.
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// FatalInfoOf returns the error object of err, whose message ends with the outcome.
+func FatalInfoOf(err error) FatalInfo {
+	f := FatalInfo{ErrorInfo: *InfoOf(err)}
+	if e, ok := errs.As(err); ok {
+		f.Outcome = e.Outcome
+	}
+	if f.Code != errs.CodeConfirmationRequired {
+		f.Message += outcomeText[f.Outcome]
+	}
+	return f
 }
 
 // ErrorMessage returns the display/API message for an embedded error pointer.

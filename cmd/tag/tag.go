@@ -182,7 +182,7 @@ The controller alone decides about the external access of a tag.
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { _, _, err := eip.CheckTagWriteMany(args[1:], cfg.Yes); return err },
-			func(ctx context.Context) (any, error) { return e.TagWriteMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+			func(ctx context.Context) (any, error) { return e.TagWriteMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit), runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -238,7 +238,7 @@ nothing is sent and the exit code is 2.
 		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { _, _, _, err := eip.CheckTagWrite(args[1], cfg); return err },
-			func(ctx context.Context) (any, error) { return e.TagWrite(ctx, args[0], args[1], cfg) })
+			func(ctx context.Context) (any, error) { return e.TagWrite(ctx, args[0], args[1], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
