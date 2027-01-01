@@ -298,7 +298,7 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 func leftOpen(err error, t cip.Triad) error {
 	e, _ := errs.As(WrapError(err))
 	left := *e
-	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --connection-serial %d --originator-vendor %d --originator-serial %d, with the same path flags, closes it)",
+	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it)",
 		e.Message, t.Serial, t.VendorID, t.OriginatorSerial)
 	return &left
 }

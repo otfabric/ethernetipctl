@@ -3,9 +3,11 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/server"
@@ -275,36 +279,102 @@ func TestForwardOpenLeftOpen(t *testing.T) {
 	}
 }
 
-// forward-open took ETHERNETIPCTL_ROUTE until v0.17.0. With the variable set it asks for a
-// choice, before a connection: it goes neither to the device of the variable nor, in its
-// place, to the host itself.
-func TestForwardOpenNeedsARouteChoice(t *testing.T) {
-	f := startFixture(t)
-	args := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
-	f.run(t, args...).want(t, 0)
-	before := f.metrics.connects.Load()
-	for _, v := range []string{"1/2", "1/0", "x"} {
-		t.Setenv("ETHERNETIPCTL_ROUTE", v)
-		r := f.run(t, append(args, "--format", "json")...).want(t, 3).has(t, "ETHERNETIPCTL_ROUTE="+v+" is set", "--route "+v, "--route=")
-		if kind, code := r.errorCode(t); kind != "invalid_input" || code != "invalid_flag_combination" {
-			t.Errorf("%s: %s %s", v, kind, code)
-		}
-		// --yes confirms the configuration data, and is no choice of a route.
-		f.run(t, append(args, "--config-data", "00", "--yes")...).want(t, 3).errHas(t, "--route is not given")
+// changing are the commands that change a device or end somebody's connection, with arguments
+// that the fixture takes.
+func changing() [][]string {
+	ioFlags := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	return [][]string{
+		{"write", "ADDR", "@0xF5/1/8", "--type", "USINT", "--value", "5", "--yes"},
+		{"reset", "ADDR", "--yes"},
+		{"assembly", "write", "ADDR", "150", "--data", strings.Repeat("07", 32), "--yes"},
+		{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "7", "--yes"},
+		{"tag", "write-many", "ADDR", "Count=DINT:7", "--yes"},
+		append([]string{"forward-open", "ADDR"}, ioFlags...),
+		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
+		append([]string{"io", "ADDR", "--io-address", "127.0.0.1:0", "--count", "1"}, ioFlags...),
 	}
-	if n := f.metrics.connects.Load() - before; n != 0 {
-		t.Errorf("%d connections", n)
+}
+
+// With ETHERNETIPCTL_ROUTE set, a command that changes a device asks for a choice before a
+// connection: the change goes neither to the device of the variable nor, in its place, to
+// the host itself. The reading commands go on using the variable.
+func TestChangesNeedARouteChoice(t *testing.T) {
+	f := startFixture(t)
+	data := f.out.Data()
+	before := f.metrics.connects.Load()
+	for _, args := range changing() {
+		name := args[0]
+		if args[1] != "ADDR" {
+			name += " " + args[1]
+		}
+		for _, v := range []string{"1/2", "1/0", "x"} {
+			t.Setenv("ETHERNETIPCTL_ROUTE", v)
+			r := f.run(t, append(args, "--format", "json")...).want(t, 3).has(t,
+				"ETHERNETIPCTL_ROUTE="+v+" is set", name+" takes its route only from --route", "--route "+v, "--route= for the host itself")
+			if kind, code := r.errorCode(t); kind != "invalid_input" || code != "invalid_flag_combination" {
+				t.Errorf("%s %s: %s %s", name, v, kind, code)
+			}
+		}
+		help := run(t, append(strings.Fields(name), "--help")...).want(t, 0).has(t, "a change does not take ETHERNETIPCTL_ROUTE")
+		if strings.Contains(help.stdout, "[env: ETHERNETIPCTL_ROUTE]") || strings.Contains(help.stdout, `(default "1/0")`) {
+			t.Errorf("%s --help:\n%s", name, help.stdout)
+		}
+	}
+	if n := f.metrics.connects.Load() - before; n != 0 || f.resets.Load() != 0 || !bytes.Equal(f.out.Data(), data) {
+		t.Errorf("%d connections, %d resets, output %x", n, f.resets.Load(), f.out.Data())
 	}
 
-	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2") // the fixture refuses it
-	if r := f.run(t, append(args, "--route=")...).want(t, 0); strings.Contains(r.stdout, "route") || r.stderr != "" {
-		t.Errorf("stdout %q, stderr %q", r.stdout, r.stderr)
+	// The choice: the host itself, a route that the fixture takes, and one that it refuses
+	// (it has no port 2). The variable changes none of them.
+	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2")
+	for _, args := range changing() {
+		ok, routed := 0, 0
+		if args[0] == "forward-close" {
+			ok, routed = 6, 6 // there is no such connection
+		}
+		if r := f.run(t, append(args, "--route=")...).want(t, ok); strings.Contains(r.stdout+r.stderr, "ROUTE") || strings.Contains(r.stdout, "route") {
+			t.Errorf("%v --route=: stdout %q, stderr %q", args, r.stdout, r.stderr)
+		}
+		f.run(t, append(args, "--route", "1/0")...).want(t, routed)
+		if args[0] == "tag" && args[1] == "write-many" {
+			f.run(t, append(args, "--route", "1/2")...).want(t, 7)
+			continue
+		}
+		f.run(t, append(args, "--route", "1/2")...).want(t, 6)
 	}
-	f.run(t, append(args, "--route", "1/0", "--format", "json")...).want(t, 0).has(t, `"route": "1/0"`)
-	f.run(t, append(args, "--route", "1/2")...).want(t, 6)
-	run(t, "forward-open", "--help").want(t, 0).has(t, "a change does not take ETHERNETIPCTL_ROUTE")
-	t.Setenv("ETHERNETIPCTL_ROUTE", " ")
-	f.run(t, args...).want(t, 0)
+	t.Setenv("ETHERNETIPCTL_ROUTE", " ") // not set
+	f.run(t, changing()[0]...).want(t, 0)
+}
+
+// Every command that has --route either takes the variable, and says so, or is one of those
+// that need a choice: a new command that changes a device cannot be forgotten unseen.
+func TestWhichCommandsTakeTheRouteOfTheEnvironment(t *testing.T) {
+	want := map[string]bool{}
+	for _, args := range changing() {
+		n := args[0]
+		if args[1] != "ADDR" {
+			n += " " + args[1]
+		}
+		want[n] = true
+	}
+	got := map[string]bool{}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		name := strings.TrimPrefix(c.CommandPath(), c.Root().Name()+" ")
+		if r := c.Flags().Lookup("route"); r != nil && !strings.Contains(r.Usage, "[env: ETHERNETIPCTL_ROUTE]") {
+			got[name] = true
+		}
+		if c.Flags().Lookup("yes") != nil && c.Flags().Lookup("route") != nil && !want[name] {
+			t.Errorf("%s needs --yes and takes the route of the environment", name)
+		}
+		for _, s := range c.Commands() {
+			walk(s)
+		}
+	}
+	walk(NewRootCmd())
+	if !maps.Equal(got, want) {
+		t.Errorf("only from the flag: %v, want %v", got, want)
+	}
 }
 
 // A flag that would do nothing is refused, and a route that nothing took is not reported.

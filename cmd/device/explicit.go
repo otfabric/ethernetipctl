@@ -196,7 +196,6 @@ The value is --data, hex octets as the device encodes them, or --value encoded a
 	cfg := config.WriteConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, typeCompletion, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		cli.NoteEnvRouteNotUsed(cmd)
 		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, _, _, err := eip.CheckWrite(args[1], cfg); return err },
@@ -274,7 +273,6 @@ Type 0 (the default) emulates a power cycle.`,
 	cfg := config.ResetConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, enum("type", "0", "1"), cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		cli.NoteEnvRouteNotUsed(cmd)
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckReset(cfg) },
 			func(ctx context.Context) (any, error) { return e.Reset(ctx, args[0], cfg) })
@@ -349,7 +347,6 @@ connection owns the assembly.`,
 	wcfg := config.AssemblyConfig{}
 	runner.RegisterCommandCfg(write, &wcfg, cli.RouteFromFlagOnly)
 	write.RunE = func(cmd *cobra.Command, args []string) error {
-		cli.NoteEnvRouteNotUsed(cmd)
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckAssemblyWrite(args[1], wcfg); return err },
 			func(ctx context.Context) (any, error) { return e.AssemblyWrite(ctx, args[0], args[1], wcfg) })

@@ -103,12 +103,7 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
-		return Formatted(cmd, g, func() error {
-			if err := cli.RequireRouteChoice(cmd); err != nil {
-				return err
-			}
-			return eip.CheckForwardOpen(cfg)
-		},
+		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
 			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) })
 	}
 	return cmd
@@ -128,7 +123,7 @@ connection from the host that opened it.`,
 		Args: cobra.ExactArgs(1),
 	}
 	cfg := config.ForwardCloseConfig{}
-	runner.RegisterCommandCfg(cmd, &cfg)
+	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckForwardClose(cfg); return err },
@@ -178,11 +173,10 @@ a device.`,
 	cfg := config.IOConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		cli.NoteEnvRouteNotUsed(cmd)
 		e := Env(cmd, g)
 		return runner.RunStream(cmd, g.OutputFormat,
 			func() error {
-				if err := CheckGlobal(g); err != nil {
+				if err := CheckCommand(cmd, g); err != nil {
 					return err
 				}
 				_, err := eip.CheckIO(cfg)

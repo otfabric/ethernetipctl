@@ -50,11 +50,20 @@ func noCheck() error { return nil }
 // Formatted runs a command with one result: validate, then collect, then write it.
 func Formatted(cmd *cobra.Command, g *config.Global, validate func() error, collect func(context.Context) (any, error), opts ...runner.FormatRunOption) error {
 	return runner.RunFormattedChecked(cmd, g.OutputFormat, func() error {
-		if err := CheckGlobal(g); err != nil {
+		if err := CheckCommand(cmd, g); err != nil {
 			return err
 		}
 		return validate()
 	}, collect, opts...)
+}
+
+// CheckCommand validates what every command that addresses a device has: the global flags,
+// and the choice of a route of one that changes it.
+func CheckCommand(cmd *cobra.Command, g *config.Global) error {
+	if err := CheckGlobal(g); err != nil {
+		return err
+	}
+	return cli.RequireRouteChoice(cmd)
 }
 
 // CheckGlobal validates the global flags.

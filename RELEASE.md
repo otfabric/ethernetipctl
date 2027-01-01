@@ -18,7 +18,7 @@ Corrections from a review of every command: a number that readers disagree about
 
 ### Commands that change a device
 
-- **`forward-open` takes a route only from `--route`**, no longer from `ETHERNETIPCTL_ROUTE`. With the variable set and no `--route` it is refused before a connection (exit 3, `invalid_flag_combination`), so that it goes neither to the device of the variable nor, in its place, to the host itself. `--route 1/0` or `--route=` (the host itself) is the choice.
+- **A change needs a choice of route.** With `ETHERNETIPCTL_ROUTE` set and no `--route`, `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close` and `io` are refused before a connection (exit 3, `invalid_flag_combination`). `forward-open` and `forward-close` took the variable before; the others went to the host itself, with a line on stderr. Give `--route 1/0`, or `--route=` for the host itself. A script that sets the variable and changes something has to say which.
 - **`write` and `tag write` with a string type need `--value`.** Without it they wrote an empty string. `--value ""` does that now.
 
 ### Exit codes and errors
@@ -48,8 +48,12 @@ Corrections from a review of every command: a number that readers disagree about
 ### Fixed
 
 - **Text of an EDS file** is escaped on a terminal, as other texts of files and devices are.
-- **`forward-open`** whose Forward_Close is refused says that the connection is open, and gives the three numbers that `forward-close` needs.
+- **`forward-open`** whose Forward_Close is refused says that the connection is open, and gives the three numbers that `forward-close` needs, and that it needs the same `--route`.
 - **`adapter --check`** checks `--io-address`, as it does `--listen`.
+
+### Dependencies
+
+- go-ethernetip v0.26.0: among others, a session that the device no longer knows (0x64) ends, a deadline is named also when the socket fails first, and `eds validate` warns of a number that was read as octal.
 
 ### Documentation
 
