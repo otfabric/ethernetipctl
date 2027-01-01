@@ -98,4 +98,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go test -race -count=5 -cpu=1,2,4 ./...
+      # One package holds most of the tests: 15 rounds of it take about the 10 minutes
+      # that go test allows by default.
+      - run: go test -race -count=5 -cpu=1,2,4 -timeout 30m ./...
