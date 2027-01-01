@@ -173,7 +173,9 @@ Claims about the tool stand at one of these levels, as in go-ethernetip's [INTER
 ethernetipctl <command> [arguments] [flags]
 ```
 
-Numbers, in arguments and flags, are decimal or hex with `0x`, and may have a sign. A decimal number with a leading zero is refused, because readers disagree about it (`0100` is one hundred or the octal 64): write `100`. There is no octal and no binary notation. Only a floating-point value (`--type REAL`) may have leading zeros.
+Numbers, in arguments and flags, are decimal or hex with `0x`, and may have a sign. A decimal number with a leading zero is refused, because readers disagree about it (`0100` is one hundred or the octal 64): write `100`. There is no octal and no binary notation.
+
+A value of type `REAL` or `LREAL` is a decimal number: an optional sign, digits, then a fraction and an exponent where there are any (`5`, `-1.5`, `2.5e-3`), and it may have leading zeros. Nothing else is taken: no hex, no `_`, no `inf` or `nan`, and a digit on each side of the point (`0.5`, not `.5`). The text is rounded once, to the nearest value of the type; a number beyond the largest is refused.
 
 A device is named as `host[:port]`: an IPv4 address or a host name, port 44818 unless `--port` or the host says otherwise. IPv6, prefixes, ranges, lists and wildcards are refused: every command addresses one device.
 

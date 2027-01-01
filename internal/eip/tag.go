@@ -285,8 +285,9 @@ func tagValue(typ, value string) (logix.Value, []any, error) {
 	// The other types go through the library's constructors: Ints for the
 	// signed types, Uints for the unsigned ones (ULINT and LWORD take their
 	// whole range), Floats for REAL and LREAL (a REAL beyond float32 is
-	// refused, not stored as infinity). The text is parsed in 64 bits; the
-	// library checks the type's range.
+	// refused, not stored as infinity). An integer is parsed in 64 bits, and the
+	// library checks its type's range; a REAL is rounded once, from the text
+	// to 32 bits.
 	var (
 		v    logix.Value
 		ints []int64
@@ -300,7 +301,7 @@ func tagValue(typ, value string) (logix.Value, []any, error) {
 		}
 		switch {
 		case t == cip.TypeREAL || t == cip.TypeLREAL:
-			f, err := strconv.ParseFloat(p, 64)
+			f, err := number.Float(p, 8*t.Size())
 			if err != nil {
 				return logix.Value{}, nil, bad(err)
 			}

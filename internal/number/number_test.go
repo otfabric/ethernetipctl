@@ -67,3 +67,42 @@ func TestAmbiguous(t *testing.T) {
 		}
 	}
 }
+
+// Float takes the notation of the document and no other, and rounds the text once.
+func TestFloat(t *testing.T) {
+	for in, want := range map[string]float64{
+		"0": 0, "5": 5, "+5": 5, "-1.5": -1.5, "007.50": 7.5, "2.5e-3": 0.0025, "1E3": 1000, "1e+03": 1000, "0.1": 0.1,
+		"1.7976931348623157e308": math.MaxFloat64, "1e-400": 0,
+	} {
+		if got, err := Float(in, 64); err != nil || got != want {
+			t.Errorf("Float(%q) = %v, %v, want %v", in, got, err, want)
+		}
+	}
+	if v, err := Float("-0", 64); err != nil || !math.Signbit(v) {
+		t.Errorf("-0: %v, %v", v, err)
+	}
+	for _, in := range []string{"", "+", "-", ".", ".5", "5.", "-.5", "1e", "1e+", "e3", "1_0", "1_000.5", "0x10", "0x1p0", "0x1.8p1", "0b1", "0o7",
+		"inf", "+Inf", "-inf", "infinity", "nan", "NaN", "--1", "1,5", "1.5.2", " 1", "1 ", "1.5f", "1.5\n", "\u0661"} {
+		if v, err := Float(in, 64); !errors.Is(err, ErrNotation) {
+			t.Errorf("Float(%q) = %v, %v, want ErrNotation", in, v, err)
+		}
+	}
+	for _, c := range []struct {
+		in   string
+		bits int
+	}{{"1e309", 64}, {"340282356779733661637539395458142568448", 32}, {"1e39", 32}} {
+		if v, err := Float(c.in, c.bits); !errors.Is(err, strconv.ErrRange) {
+			t.Errorf("Float(%q, %d) = %v, %v, want a range error", c.in, c.bits, v, err)
+		}
+	}
+	// Just above the middle of 1 and the next float32, and just below the middle of the
+	// largest and the first beyond it: a float64 holds neither.
+	for in, want := range map[string]float32{
+		"1.00000005960464477539062500001": math.Nextafter32(1, 2), "1.000000059604644775390625": 1,
+		"3.40282356779733661637539395458e38": math.MaxFloat32,
+	} {
+		if got, err := Float(in, 32); err != nil || float32(got) != want || got != float64(want) {
+			t.Errorf("Float(%q, 32) = %v, %v, want %v", in, got, err, want)
+		}
+	}
+}

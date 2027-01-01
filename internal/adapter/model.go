@@ -546,15 +546,15 @@ func addTag(ts *logix.TagServer, t Tag) error {
 	case "STRUCT":
 		return fmt.Errorf("a structure tag has no initial value in the model")
 	case "REAL", "LREAL":
+		dt, _ := cip.ParseDataType(upper)
 		var fs []float64
 		for p := range strings.SplitSeq(t.Value, ",") {
-			f, perr := strconv.ParseFloat(strings.TrimSpace(p), 64)
+			f, perr := number.Float(strings.TrimSpace(p), 8*dt.Size())
 			if perr != nil {
-				return fmt.Errorf("value %q", p)
+				return fmt.Errorf("value %q: %w", p, perr)
 			}
 			fs = append(fs, f)
 		}
-		dt, _ := cip.ParseDataType(upper)
 		v, err = logix.Floats(dt, fs...)
 	default:
 		// Signed types and BOOL as int64, the unsigned ones as uint64:

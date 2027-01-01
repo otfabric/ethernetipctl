@@ -202,13 +202,13 @@ func encodeOne(b []byte, t cip.DataType, s string) ([]byte, error) {
 		}
 		return append(b, 0), nil
 	case t == cip.TypeREAL:
-		f, err := strconv.ParseFloat(s, 32)
+		f, err := number.Float(s, 32)
 		if err != nil {
 			return nil, bad(err)
 		}
 		return cip.AppendFloat32(b, float32(f)), nil
 	case t == cip.TypeLREAL:
-		f, err := strconv.ParseFloat(s, 64)
+		f, err := number.Float(s, 64)
 		if err != nil {
 			return nil, bad(err)
 		}

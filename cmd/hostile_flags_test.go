@@ -318,8 +318,7 @@ func TestTagWriteValueBounds(t *testing.T) {
 	}
 }
 
-// A REAL tag written with a value above the largest float32 was sent as +Inf: the explicit
-// write refuses it (ParseFloat with 32 bits) but tag write parses 64 bits and narrows.
+// A value above the largest float32 is refused for a REAL tag, and not written as +Inf.
 func TestTagWriteREALOverflowIsRefused(t *testing.T) {
 	f := startFixture(t)
 	for _, v := range []string{"3.5e38", "-3.5e38", "1e39", "1.7976931348623157e308"} {

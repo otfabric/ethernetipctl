@@ -1,22 +1,43 @@
 // SPDX-License-Identifier: MIT
 
-// Package number reads the integers of the command line, of the environment and of the
+// Package number reads the numbers of the command line, of the environment and of the
 // adapter's files.
 //
 // An integer is decimal, or hex with the prefix 0x. A decimal number with a leading zero is
 // refused: 0100 is one hundred to one reader and the octal 64 to another, Go's own syntax and
 // ethernetipctl before v0.18.0 among them. So are the other forms of Go's syntax (0b, 0o,
 // digits separated by "_").
+//
+// A floating-point number is decimal: an optional sign, digits, and a fraction and an exponent
+// where there are any (5, -1.5, 2.5e-3). A leading zero changes nothing there. The other
+// forms of Go's syntax are refused: hex, "_", "inf", "nan", no digit on a side of the point.
 package number
 
 import (
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
 // ErrAmbiguous is the error of a number that readers disagree about.
 var ErrAmbiguous = errors.New("not clear: write it in decimal without a leading zero, or as 0x hex")
+
+// ErrNotation is the error of a floating-point number in another notation than the one of this
+// package.
+var ErrNotation = errors.New("not a decimal number such as 5, -1.5 or 2.5e-3")
+
+var decimal = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+
+// Float reads a floating-point number, rounded once to the nearest one of bits bits (32 or
+// 64), to even in the middle. Its errors are ErrNotation, and that of [strconv.ParseFloat]
+// for a number beyond the largest.
+func Float(s string, bits int) (float64, error) {
+	if !decimal.MatchString(s) {
+		return 0, ErrNotation
+	}
+	return strconv.ParseFloat(s, bits)
+}
 
 // Uint reads an unsigned integer of at most bits bits. Its errors are ErrAmbiguous and those
 // of [strconv.ParseUint].
