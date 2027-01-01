@@ -61,7 +61,7 @@ func TestVersionHelpAndUsage(t *testing.T) {
 
 	run(t, "nope").want(t, 2).errHas(t, `error: unknown command "nope"`)
 	run(t, "tag", "nope").want(t, 2).errHas(t, `unknown command "nope" for "ethernetipctl tag"`)
-	run(t, "eds", "inspec").want(t, 2).errHas(t, "Did you mean this?\n\tinspect")
+	run(t, "eds", "inspec").want(t, 2).errHas(t, "; Did you mean this? inspect\n")
 	run(t, "identify", "--nope", "x").want(t, 2).errHas(t, "unknown flag")
 	run(t, "identify").want(t, 2).errHas(t, "accepts 1 arg(s)")
 	run(t, "read", "10.0.0.1").want(t, 2)

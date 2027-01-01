@@ -49,14 +49,24 @@ type untilDone struct {
 	begun bool
 }
 
+// ended is ErrInterrupted once ctx ended; nothing follows then.
+func (u *untilDone) ended() error {
+	if u.ctx.Err() == nil {
+		return nil
+	}
+	if o, ok := u.w.(*once); ok {
+		o.end(ErrInterrupted)
+	}
+	return ErrInterrupted
+}
+
 func (u *untilDone) Write(p []byte) (int, error) {
 	n := 0
 	for {
-		if u.begun && u.ctx.Err() != nil {
-			if o, ok := u.w.(*once); ok {
-				o.end(ErrInterrupted)
+		if u.begun {
+			if err := u.ended(); err != nil {
+				return n, err
 			}
-			return n, ErrInterrupted
 		}
 		u.begun = true
 		part := p[n:min(len(p), n+partSize)]

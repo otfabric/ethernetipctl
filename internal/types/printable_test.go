@@ -73,8 +73,8 @@ func rowsOf(v format.TableMarshaler) (rows [][]string) {
 
 // Every string a device sends is escaped in text and table output.
 func TestDeviceStringsEscaped(t *testing.T) {
-	const odd = "x\x1b]0;t\x07\r\n\x7f\xc2\x85\xe2\x80\xa8\xff"
-	id := Identity{ProductName: odd}
+	const odd = "x\x1b]0;t\x07\r\nforged\t\x7f\xc2\x85\xe2\x80\xa8\xff"
+	id, oddErr := Identity{ProductName: odd}, &ErrorInfo{Message: odd}
 	h := uint16(0x0BEE)
 	oddInfo := SnapshotInfo{Controller: &SnapshotController{Name: odd}, Project: &SnapshotProject{Fingerprint: "l5x1:0"}}
 	oddTags := []SnapshotTag{{Name: odd, Type: odd, Dims: []int{2}, Project: &SnapshotTagProject{Outcome: "o", Codes: []string{"c"}}, Unreadable: format.ItemsOf([]SnapshotUnreadable{{Name: odd, Reason: odd}})}}
@@ -109,13 +109,15 @@ func TestDeviceStringsEscaped(t *testing.T) {
 		"adapter": &AdapterEvent{Timestamp: "t", Event: "tag-write", Address: odd, Remote: odd, Service: odd, Status: odd, Tag: odd, Detail: odd,
 			Conn: &Connection{Path: odd}},
 		"eds inspect":   &EDSInspectResult{File: odd},
-		"eds validate":  &EDSValidateResult{File: odd},
+		"eds validate":  &EDSValidateResult{File: odd, Issues: []EDSIssue{{Severity: "error", Section: odd, Message: odd}}},
 		"file":          &FileResult{Output: odd},
-		"adapter check": &AdapterCheckResult{ProjectSource: ProjectSource{File: odd}},
-		"diagnose":      &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},
+		"adapter check": &AdapterCheckResult{ProjectSource: ProjectSource{File: odd}, Served: []string{odd}, Findings: []AdapterFinding{{Kind: "tag", Name: odd, Message: odd}}},
+		"diagnose":      &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}, {Name: "identity", Error: oddErr}}},
+		"object":        &ObjectResult{ClassAttributes: []AttributeValue{{Name: "revision", Error: oddErr}}, InstanceError: oddErr},
+		"connections":   &ConnectionsResult{Counters: []Counter{{Name: "open_requests", Error: oddErr}}},
 	} {
 		text := textOf(v)
-		if b := bad(text); len(b) > 0 {
+		if b := bad(text); len(b) > 0 || strings.Contains(text, "\nforged") || strings.Contains(text, "forged\t") {
 			t.Errorf("%s text: not escaped %v in %q", name, b, text)
 		}
 		for _, row := range rowsOf(v) {

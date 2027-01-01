@@ -18,7 +18,7 @@ func RenderFatal(inv *Invocation, err error, stdout, stderr io.Writer, debug boo
 	if inv != nil && inv.HasOutputFormat && inv.OutputFormat == format.FormatJSON {
 		if werr := writeFatalJSON(stdout, stderr, err, debug, inv.Stream); werr != nil {
 			if !errors.Is(err, werr) {
-				_, _ = fmt.Fprintf(stderr, "error: failed to write the JSON error object: %s\n", format.PrintableLines(werr.Error()))
+				_, _ = fmt.Fprintf(stderr, "error: failed to write the JSON error object: %s\n", format.OneLine(werr.Error()))
 			}
 			// What happened is still to be told: a change may have been carried out.
 			writeFatalText(stderr, err, debug)
@@ -42,7 +42,7 @@ func fatalExitCode(err error) int {
 
 func writeFatalText(w io.Writer, err error, debug bool) {
 	info := types.FatalInfoOf(err)
-	_, _ = fmt.Fprintf(w, "error: %s\n", format.PrintableLines(info.Message))
+	_, _ = fmt.Fprintf(w, "error: %s\n", format.OneLine(info.Message))
 	if debug {
 		writeCauseChain(w, err)
 	}
@@ -63,6 +63,6 @@ func writeFatalJSON(stdout, stderr io.Writer, err error, debug, compact bool) er
 
 func writeCauseChain(w io.Writer, err error) {
 	for c := errors.Unwrap(err); c != nil; c = errors.Unwrap(c) {
-		_, _ = fmt.Fprintf(w, "cause: %s\n", format.PrintableLines(c.Error()))
+		_, _ = fmt.Fprintf(w, "cause: %s\n", format.OneLine(c.Error()))
 	}
 }

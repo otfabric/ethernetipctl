@@ -225,7 +225,7 @@ func (r *DiagnoseResult) WriteText(b format.TextWriter) {
 // detailText renders the detail of a check, or its error.
 func (c Check) detailText() string {
 	if c.Error != nil {
-		return c.Error.Message
+		return printable(c.Error.Message)
 	}
 	return DetailText(c.Detail)
 }

@@ -150,7 +150,7 @@ type AttributeValue struct {
 
 func (a AttributeValue) text() string {
 	if a.Error != nil {
-		return "error: " + a.Error.Message
+		return "error: " + printable(a.Error.Message)
 	}
 	if a.Value != nil {
 		return fmt.Sprintf("%v (%s)", a.Value, hexDump(a.Data))
@@ -180,7 +180,7 @@ func (r *ObjectResult) WriteText(b format.TextWriter) {
 	}
 	_, _ = fmt.Fprintf(b, "Instance %d (Get_Attributes_All):\n", r.Instance)
 	if r.InstanceError != nil {
-		_, _ = fmt.Fprintf(b, "  error: %s\n", r.InstanceError.Message)
+		_, _ = fmt.Fprintf(b, "  error: %s\n", printable(r.InstanceError.Message))
 	} else {
 		_, _ = b.WriteString("  ")
 		_, _ = b.WriteString(r.instanceText())
@@ -208,7 +208,7 @@ func (r *ObjectResult) TableRows(row func(cells ...string)) {
 	}
 	v := r.instanceText()
 	if r.InstanceError != nil {
-		v = "error: " + r.InstanceError.Message
+		v = "error: " + printable(r.InstanceError.Message)
 	}
 	row(strconv.Itoa(int(r.Instance)), "all", "Get_Attributes_All", v)
 }
@@ -252,7 +252,7 @@ type Counter struct {
 
 func (c Counter) text() string {
 	if c.Error != nil {
-		return "error: " + c.Error.Message
+		return "error: " + printable(c.Error.Message)
 	}
 	return strconv.FormatUint(*c.Value, 10)
 }

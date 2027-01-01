@@ -137,6 +137,21 @@ func Execute() int {
 // code. It is Execute without the process: what the tests drive.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	stdout = format.NewOutput(stdout)
+	notes := format.NewNotes(stderr)
+	inv := &runner.Invocation{}
+	code := execute(ctx, inv, args, stdout, notes)
+	if inv.Stream {
+		// A stream ends at its time, also when nobody reads what it says of itself.
+		ended, cancel := context.WithCancel(ctx)
+		cancel()
+		ctx = ended
+	}
+	notes.End(ctx)
+	return code
+}
+
+// execute is Run with the writers of one invocation.
+func execute(ctx context.Context, inv *runner.Invocation, args []string, stdout, stderr io.Writer) int {
 	root := newRoot()
 	if err := runner.EnvironmentError(root); err != nil {
 		// The configuration of every command is read when the tree is built.
@@ -144,7 +159,6 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if ferr != nil {
 			cmd = root
 		}
-		inv := &runner.Invocation{}
 		if f, ok := runner.RequestedFormat(cmd, args); ok {
 			inv.SetOutputFormat(f)
 		}
@@ -154,7 +168,6 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	inv := &runner.Invocation{}
 	ctx = runner.WithInvocation(ctx, inv)
 	cmd, err := root.ExecuteContextC(ctx)
 	trace, _ := root.PersistentFlags().GetBool("debug")

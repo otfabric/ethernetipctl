@@ -222,3 +222,22 @@ func TestRequestedFormat(t *testing.T) {
 		})
 	}
 }
+
+// An error and each of its causes is one line on stderr, whatever names of a device or file are in
+// it, and with --format json as well.
+func TestFatalIsOneLine(t *testing.T) {
+	cause := errors.Join(errors.New("value is not of template T\nerror: the change was written\tx"), errors.New("second"))
+	err := errs.New(errs.KindProtocol, errs.CodeProtocolViolation, "protocol error: "+cause.Error(), cause)
+	const line = `value is not of template T; error: the change was written\tx; second` + "\n"
+	for _, inv := range []*Invocation{nil, {HasOutputFormat: true, OutputFormat: format.FormatJSON}} {
+		var stdout, stderr bytes.Buffer
+		RenderFatal(inv, err, &stdout, &stderr, true)
+		want := "cause: " + line
+		if inv == nil {
+			want = "error: protocol error: " + line + want
+		}
+		if stderr.String() != want {
+			t.Errorf("%q, want %q", stderr.String(), want)
+		}
+	}
+}

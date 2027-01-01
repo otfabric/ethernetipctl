@@ -16,7 +16,7 @@ import (
 //   - text: one [TextMarshaler] rendering per record;
 //   - json: one compact JSON object per line (JSON Lines);
 //   - table: a header before the first record, then one line per row. Column widths are
-//     fixed by the first record; wider cells are not truncated.
+//     fixed by the first record, at maxColumnWidth at most; wider cells are not truncated.
 type StreamWriter struct {
 	w      io.Writer
 	f      OutputFormat
@@ -63,9 +63,9 @@ func (s *StreamWriter) writeTable(tm TableMarshaler) error {
 			widths[i] = max(len(h), minStreamColumnWidth)
 		}
 	}
-	if err := checkRows(tm, headers, func(j int, c string) {
+	if err := checkRows(s.w, tm, headers, func(j int, c string) {
 		if first {
-			widths[j] = max(widths[j], len(c))
+			widths[j] = max(widths[j], min(len(c), maxColumnWidth))
 		}
 	}); err != nil {
 		return err

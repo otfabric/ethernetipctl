@@ -11,15 +11,21 @@ import (
 	"unicode/utf8"
 )
 
-// writeTable writes the rows under their headers, each column as wide as its widest cell and two
-// spaces between them. It keeps no row.
+// maxColumnWidth is the widest that a column is made, in characters: every row has its width. A
+// longer cell is written whole, and only the rest of its own row is out of line.
+const maxColumnWidth = 256
+
+// writeTable writes the rows under their headers, each column as wide as its widest cell, up to
+// maxColumnWidth, and two spaces between them. It keeps no row.
 func writeTable(w io.Writer, tm TableMarshaler) error {
 	headers := tm.TableHeaders()
 	width := make([]int, len(headers))
 	for i, h := range headers {
 		width[i] = max(utf8.RuneCountInString(h), 1)
 	}
-	if err := checkRows(tm, headers, func(j int, c string) { width[j] = max(width[j], utf8.RuneCountInString(c)) }); err != nil {
+	if err := checkRows(w, tm, headers, func(j int, c string) {
+		width[j] = max(width[j], min(utf8.RuneCountInString(c), maxColumnWidth))
+	}); err != nil {
 		return err
 	}
 	bw := bufio.NewWriterSize(w, partSize)
@@ -27,7 +33,7 @@ func writeTable(w io.Writer, tm TableMarshaler) error {
 		for j, c := range printableCells(cells) {
 			_, _ = bw.WriteString(c)
 			if j < len(cells)-1 { // no spaces at the end of a line
-				for range width[j] - utf8.RuneCountInString(c) + 2 {
+				for range max(width[j]-utf8.RuneCountInString(c), 0) + 2 {
 					_ = bw.WriteByte(' ')
 				}
 			}
@@ -46,13 +52,18 @@ func writeTable(w io.Writer, tm TableMarshaler) error {
 	return bw.Flush() // the first error of the writes
 }
 
-// checkRows tells of a table that is not rectangular, and calls cell for each cell of its rows.
-func checkRows(tm TableMarshaler, headers []string, cell func(column int, c string)) error {
+// checkRows tells of a table that is not rectangular, and calls cell for each cell of its rows. It
+// ends, with ErrInterrupted, with the output of [UntilDone].
+func checkRows(w io.Writer, tm TableMarshaler, headers []string, cell func(column int, c string)) error {
 	if len(headers) == 0 {
 		return fmt.Errorf("table has no headers")
 	}
 	var err error
+	out, _ := w.(*untilDone)
 	tm.TableRows(func(cells ...string) {
+		if out != nil && err == nil {
+			err = out.ended()
+		}
 		if len(cells) != len(headers) {
 			err = cmp.Or(err, fmt.Errorf("table row has %d columns, want %d", len(cells), len(headers)))
 		}

@@ -65,6 +65,29 @@ func PrintableLines(s string) string {
 	return b.String()
 }
 
+// OneLine is [Printable] for an error: the lines that it has, as an error about several things
+// does, are parts of one line.
+func OneLine(s string) string {
+	if !strings.Contains(s, "\n") {
+		return Printable(s)
+	}
+	var b strings.Builder
+	sep := ""
+	for l := range strings.Lines(s) {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		b.WriteString(sep)
+		b.WriteString(Printable(l))
+		sep = "; "
+		if strings.ContainsRune(":?", rune(l[len(l)-1])) {
+			sep = " "
+		}
+	}
+	return b.String()
+}
+
 // escapeJSON writes the characters of a JSON document that do not print (DEL, C1, those
 // that turn the direction of the text, and so on) as \uXXXX, which encoding/json does for
 // C0 and U+2028 only. They are in strings, so the document has the same value. It returns
@@ -99,4 +122,13 @@ func escapeJSON(doc []byte) []byte {
 	}
 	b.Write(doc[from:])
 	return b.Bytes()
+}
+
+// Shorten is s when it has at most n octets, and otherwise its first n with what was cut: "abc...
+// (1000 octets)". It is for a text of a file or device that stands in every row of a result.
+func Shorten(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return fmt.Sprintf("%s... (%d octets)", strings.ToValidUTF8(s[:n], ""), len(s))
 }
