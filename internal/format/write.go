@@ -21,7 +21,8 @@ type TableMarshaler interface {
 
 // Write renders v to w according to f. JSON always uses encoding/json.
 // Text requires TextMarshaler; table requires TableMarshaler.
-// Text and table outputs get exactly one trailing newline after successful write.
+// Text and table outputs get exactly one trailing newline after successful write, and what does
+// not print in them is escaped, whatever string of a result it is in.
 // JSON is encoded fully into memory first, then written in one Write (no partial JSON on encode
 // failure), except for a [List].
 func Write(w io.Writer, f OutputFormat, v any) error {
@@ -62,6 +63,7 @@ func Write(w io.Writer, f OutputFormat, v any) error {
 }
 
 func writeTextWithTrailingNewline(w io.Writer, s string) error {
+	s = PrintableLines(s)
 	if !strings.HasSuffix(s, "\n") {
 		s += "\n"
 	}

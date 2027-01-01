@@ -89,7 +89,7 @@ type EDSInspectResult struct {
 func (r *EDSInspectResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
 	d := r.Device
-	_, _ = fmt.Fprintf(&b, "%s: %q rev %s, vendor %d (%s), %s (type %d), product code %d\n", r.File, d.ProductName, d.Revision, d.VendorID, orDash(printable(d.VendorName)), orDash(printable(d.TypeName)), d.DeviceType, d.ProductCode)
+	_, _ = fmt.Fprintf(&b, "%s: %q rev %s, vendor %d (%s), %s (type %d), product code %d\n", printable(r.File), d.ProductName, d.Revision, d.VendorID, orDash(printable(d.VendorName)), orDash(printable(d.TypeName)), d.DeviceType, d.ProductCode)
 	if d.Catalog != "" {
 		kv(&b, "  ", "catalog", printable(d.Catalog))
 	}
@@ -157,7 +157,7 @@ func (r *EDSValidateResult) MarshalTextOutput() (string, error) {
 	if !r.Valid {
 		verdict = "INVALID"
 	}
-	_, _ = fmt.Fprintf(&b, "%s: %s, %d error(s), %d warning(s)\n", r.File, verdict, r.Errors, r.Warnings)
+	_, _ = fmt.Fprintf(&b, "%s: %s, %d error(s), %d warning(s)\n", printable(r.File), verdict, r.Errors, r.Warnings)
 	for _, i := range r.Issues {
 		_, _ = fmt.Fprintf(&b, "  %-7s line %-4d [%s] %s\n", i.Severity, i.Line, printable(i.Section), printable(i.Message))
 	}
@@ -190,7 +190,7 @@ type FileResult struct {
 
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *FileResult) MarshalTextOutput() (string, error) {
-	return fmt.Sprintf("wrote %s (%s, %d octets, sha256 %s)", r.Output, r.Kind, r.Bytes, r.SHA256), nil
+	return fmt.Sprintf("wrote %s (%s, %d octets, sha256 %s)", printable(r.Output), r.Kind, r.Bytes, r.SHA256), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -198,5 +198,5 @@ func (r *FileResult) TableHeaders() []string { return []string{"OUTPUT", "KIND",
 
 // TableRows implements format.TableMarshaler.
 func (r *FileResult) TableRows() [][]string {
-	return [][]string{{r.Output, r.Kind, strconv.Itoa(r.Bytes), r.SHA256}}
+	return [][]string{{printable(r.Output), r.Kind, strconv.Itoa(r.Bytes), r.SHA256}}
 }

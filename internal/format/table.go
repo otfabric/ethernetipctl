@@ -11,8 +11,9 @@ import (
 )
 
 // writeTable writes n rows under headers, each column as wide as its widest cell and two
-// spaces between them. It calls row twice for each row and keeps none.
-func writeTable(w io.Writer, headers []string, n int, row func(i int) []string) error {
+// spaces between them. It calls rowOf twice for each row and keeps none.
+func writeTable(w io.Writer, headers []string, n int, rowOf func(i int) []string) error {
+	row := func(i int) []string { return printableCells(rowOf(i)) }
 	if len(headers) == 0 {
 		return fmt.Errorf("table has no headers")
 	}
@@ -53,4 +54,12 @@ func writeTable(w io.Writer, headers []string, n int, row func(i int) []string) 
 		line(row(i))
 	}
 	return bw.Flush() // the first error of the writes
+}
+
+// printableCells escapes what does not print in the cells of a row, in place.
+func printableCells(cells []string) []string {
+	for i, c := range cells {
+		cells[i] = Printable(c)
+	}
+	return cells
 }

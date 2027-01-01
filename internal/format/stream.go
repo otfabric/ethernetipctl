@@ -62,7 +62,7 @@ func (s *StreamWriter) writeTable(tm TableMarshaler) error {
 		return fmt.Errorf("table has no headers")
 	}
 	for _, row := range rows {
-		if len(row) != len(headers) {
+		if len(printableCells(row)) != len(headers) {
 			return fmt.Errorf("table row has %d columns, want %d", len(row), len(headers))
 		}
 	}

@@ -19,14 +19,7 @@ import (
 // do not print) and every octet that is not UTF-8 is written as its Go escape ("\x1b",
 // "\r", "\u2028", "\xff"); everything else is kept as it is. [escapeJSON] does the same for JSON.
 func Printable(s string) string {
-	plain := true
-	for _, r := range s {
-		if r == utf8.RuneError || !strconv.IsPrint(r) {
-			plain = false
-			break
-		}
-	}
-	if plain {
+	if prints(s, false) {
 		return s
 	}
 	var b strings.Builder
@@ -46,8 +39,21 @@ func Printable(s string) string {
 	return b.String()
 }
 
-// PrintableLines is [Printable] for a message of several lines: a newline and a tab stay.
+// prints tells whether [Printable], or [PrintableLines] with lines, has nothing to escape in s.
+func prints(s string, lines bool) bool {
+	for _, r := range s {
+		if (r == utf8.RuneError || !strconv.IsPrint(r)) && (!lines || r != '\n' && r != '\t') {
+			return false
+		}
+	}
+	return true
+}
+
+// PrintableLines is [Printable] for a text of several lines: a newline and a tab stay.
 func PrintableLines(s string) string {
+	if prints(s, true) {
+		return s
+	}
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		n := strings.IndexAny(s[i:], "\n\t")
@@ -169,9 +175,9 @@ func writeListJSON(w io.Writer, l List) error {
 func writeListText(w io.Writer, l List) error {
 	_, n := l.JSONHead()
 	bw := bufio.NewWriterSize(w, listBuffer)
-	_, _ = bw.WriteString(l.TextHead() + "\n")
+	_, _ = bw.WriteString(PrintableLines(l.TextHead()) + "\n")
 	for i := range n {
-		_, _ = bw.WriteString(l.TextItem(i))
+		_, _ = bw.WriteString(PrintableLines(l.TextItem(i)))
 		_ = bw.WriteByte('\n')
 	}
 	return bw.Flush()

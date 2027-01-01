@@ -236,7 +236,7 @@ func (r *ProjectInspectResult) MarshalTextOutput() (string, error) {
 		b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
 	}
 	c := r.Controller
-	line("%s: controller %s", r.File, quoteName(c.Name))
+	line("%s: controller %s", printable(r.File), quoteName(c.Name))
 	kv(&b, "  ", "processor", orDash(printable(c.Processor))+", firmware "+orDash(printable(c.Revision)))
 	kv(&b, "  ", "export of", fmt.Sprintf("%s %s, %s", printable(r.TargetType), quoteName(r.TargetName), extent(r.Complete)))
 	kv(&b, "  ", "written by", "Studio 5000 "+orDash(printable(r.SoftwareRevision))+", schema "+printable(r.SchemaRevision))
@@ -400,7 +400,7 @@ func (r *ProjectValidateResult) MarshalTextOutput() (string, error) {
 	line := func(format string, args ...any) {
 		b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
 	}
-	line("%s: valid, %s, %s: %d unresolved, %d note(s), %d excluded", r.File, extent(r.Complete), r.Outcome, r.Unresolved, r.Notes, len(r.Excluded))
+	line("%s: valid, %s, %s: %d unresolved, %d note(s), %d excluded", printable(r.File), extent(r.Complete), r.Outcome, r.Unresolved, r.Notes, len(r.Excluded))
 	if s := r.Accepted.text(r.Outcome); s != "" {
 		line("  %s", s)
 	}
@@ -525,11 +525,11 @@ func (r *ProjectCompareResult) MarshalTextOutput() (string, error) {
 func (r *ProjectCompareResult) sides() string {
 	with := ""
 	if r.Actual != nil {
-		with = r.Actual.File
+		with = printable(r.Actual.File)
 	} else if r.Controller != nil {
 		with = "the controller " + r.Controller.via()
 	}
-	return with + " against " + r.Required.File
+	return with + " against " + printable(r.Required.File)
 }
 
 func needsText(needs []ProjectName) string {
