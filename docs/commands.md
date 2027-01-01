@@ -2,7 +2,7 @@
 
 Every command of `ethernetipctl` with its own flags, taken from `ethernetipctl <command> --help`. The global flags (`--format`, `--timeout`, `--port`, `--debug`) work with every command and are listed once, under the root; `-h`, `--help` prints the help of any command. The [README](../README.md#usage) explains what the commands do; [examples.md](examples.md) shows real runs. A number is decimal or hex with `0x`. A decimal integer with a leading zero is refused, and there is no octal, binary or underscore notation.
 
-`--port` and `ETHERNETIPCTL_PORT` apply to every command that addresses a device, those that write included. `--route` can come from `ETHERNETIPCTL_ROUTE` only where the flag says so; a command that changes a device is refused when the variable is set and `--route` is not given (`--route=` is the host itself).
+`--port` and `ETHERNETIPCTL_PORT` apply to every command that addresses a device, those that write included; a command that changes a device says so on stderr when the variable gives it another port than 44818. `--route` can come from `ETHERNETIPCTL_ROUTE` only where the flag says so; a command that changes a device is refused when the variable is set and `--route` is not given (`--route=` is the host itself).
 
 ## `ethernetipctl` (global flags)
 

@@ -105,7 +105,7 @@ A Logix BOOL member is a bit of a hidden host member, as the controllers lay the
 
 ### Bounds
 
-A file, a model or a scenario, holds at most 16 MiB, also with each YAML alias written out. Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
+A file, a model or a scenario, holds at most 16 MiB, also with each YAML alias written out, and at most 262144 values, with at most 64 keys in one mapping. The values are counted before the file is decoded, by the characters `,` `:` `?` `[` `{` `-` and `#` wherever they stand: a comment counts, and so does each element of `1,2,3`. Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
 
 ## A Logix project
 
@@ -187,4 +187,4 @@ The adapter writes one record per event to stdout (`--format text`, `json` for J
 
 ## Listening
 
-`--listen host[:port]` (default `127.0.0.1`, loopback only: give an interface address, or `0.0.0.0` for every interface, to serve the network; port `--port` or 44818; port 0 picks a free one, which the `listening` event names) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.
+`--listen host[:port]` (default `127.0.0.1`, loopback only: give an interface address, or `0.0.0.0` for every interface, to serve the network; port `--port` or 44818; port 0 picks a free one, which the `listening` event names; when `ETHERNETIPCTL_LISTEN` gives an address beyond loopback, a line on stderr says so) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.

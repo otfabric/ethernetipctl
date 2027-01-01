@@ -517,14 +517,14 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 |---|---|
 | `ETHERNETIPCTL_FORMAT` (`ETHERNETIPCTL_OUTPUT_FORMAT` stays accepted) | `--format` |
 | `ETHERNETIPCTL_TIMEOUT` | `--timeout` |
-| `ETHERNETIPCTL_PORT` | `--port` |
+| `ETHERNETIPCTL_PORT` | `--port`; a command that changes a device tells of it on stderr when it is not 44818 |
 | `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close`, `io`) |
 | `ETHERNETIPCTL_CONNECTED` | `--connected` |
 | `ETHERNETIPCTL_TYPE` | `read --type` |
 | `ETHERNETIPCTL_DISCOVER_ADDRESS` | `discover --address` |
 | `ETHERNETIPCTL_IO_ADDRESS` | `io --io-address`, `adapter --io-address` |
 | `ETHERNETIPCTL_ADAPTER_CONFIG` | `adapter --config` |
-| `ETHERNETIPCTL_LISTEN` | `adapter --listen` |
+| `ETHERNETIPCTL_LISTEN` | `adapter --listen`; an address that is not loopback is told of on stderr |
 | `ETHERNETIPCTL_ADAPTER_PROJECT` | `adapter --project` |
 | `ETHERNETIPCTL_ADAPTER_SCENARIO` | `adapter --scenario` |
 
