@@ -267,18 +267,18 @@ func TestForwardOpenLeftOpen(t *testing.T) {
 	f := startFixture(t)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		// The reply to Forward_Close (0x4E) becomes a refusal.
-		if i := strings.Index(string(b), "\xCE\x00\x00\x00"); i >= 40 {
+		if len(b) >= 44 && string(b[40:44]) == "\xCE\x00\x00\x00" {
 			b = append([]byte{}, b...)
-			b[i+2] = 0x01
+			b[42] = 0x01
 		}
 		return b, true
 	})
-	args := []string{"forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
+	args := []string{"forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json"}
 	// The configuration data was taken with the connection: that is the change of this command.
 	for outcome, more := range map[string][]string{"": nil, "written": {"--config-data", "a1a2a3a4a5a6a7a8a9aa", "--yes"}} {
 		r := run(t, slices.Concat(args, more)...).want(t, 6)
-		r.has(t, "the connection was opened", "(forward-close --yes --connection-serial 77 --originator-vendor 65535 --originator-serial 1234", `"cip_status": 1`)
+		r.has(t, "the connection was opened", "Forward_Close failed: the target answered with an error: ", "(forward-close --yes --connection-serial 77 --originator-vendor 65535 --originator-serial 1234", `"cip_status": 1`)
 		if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" {
 			t.Errorf("%s %s", kind, code)
 		}
@@ -304,7 +304,7 @@ func TestForwardOpenKeepSaysHowToClose(t *testing.T) {
 // changing are the commands that change a device or end somebody's connection, with arguments
 // that the fixture takes.
 func changing() [][]string {
-	ioFlags := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	ioFlags := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}
 	return [][]string{
 		{"write", "ADDR", "@0xF5/1/8", "--type", "USINT", "--value", "5", "--yes"},
 		{"reset", "ADDR", "--yes"},

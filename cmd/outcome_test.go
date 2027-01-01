@@ -315,7 +315,7 @@ func TestNoOutcomeWithoutAChange(t *testing.T) {
 			t.Errorf("%v: %s", args, r.stdout)
 		}
 	}
-	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}
 	for _, args := range [][]string{
 		{"read", addr, "@1/1/7"}, {"tag", "read", addr, "Count"}, {"identify", addr}, {"session", addr, "--connected"},
 		append([]string{"forward-open", addr}, heartbeat...), append([]string{"io", addr, "--io-address", "127.0.0.1:0"}, heartbeat...),
@@ -368,8 +368,22 @@ func TestOutcomeOfAnInvocationThatDoesNotRun(t *testing.T) {
 				{"identify", "192.0.2.1"}, {"assembly", "read", "192.0.2.1", "100"}, {"nope"}, {"version"},
 				{"forward-open", "192.0.2.1", "--", "--config-data"}, {"io", "192.0.2.1", "--config", "151", "--output-size", "0"},
 				{"io", "192.0.2.1", "--config-data=", "--output-sizes", "1"}, {"io", "192.0.2.1", "--output-size"},
+				{"forward-open", "192.0.2.1", "--", "--config-data", "01"}, {"io", "192.0.2.1", "--", "--output-size=4"},
+				{"io", "192.0.2.1", "--output-size-max", "4"}, {"io", "192.0.2.1", "--output-size-max=4", "--config-datas=01"},
+				{"io", "192.0.2.1", "--output-size", "4", "--output-size", "0"}, {"io", "192.0.2.1", "--output-size=4", "--output-size=0x0"},
+				{"io", "192.0.2.1", "--output-size", "00"}, {"io", "192.0.2.1", "--output-size=+0"},
+				{"io", "192.0.2.1", "--config-data", "01", "--config-data="}, {"io", "192.0.2.1", "--input", "--output-size=4"},
 			} {
 				if r := run(t, append([]string{"--format", "json"}, args...)...).want(t, 3).has(t, variable); r.outcome(t) != "" {
+					t.Errorf("%v: %s", args, r.stdout)
+				}
+			}
+			for _, args := range [][]string{
+				{"io", "192.0.2.1", "--output-data", "01"}, {"io", "192.0.2.1", "--output-data=0"}, {"io", "192.0.2.1", "--config-data", "00"},
+				{"io", "192.0.2.1", "--output-size", "0", "--output-size", "4"}, {"io", "192.0.2.1", "--output-size", "0x4"},
+				{"io", "192.0.2.1", "--output-size", "many"}, {"forward-open", "192.0.2.1", "--config-data=", "--config-data", "01"},
+			} {
+				if r := run(t, append([]string{"--format", "json"}, args...)...).want(t, 3).has(t, variable); r.outcome(t) != "not_sent" {
 					t.Errorf("%v: %s", args, r.stdout)
 				}
 			}

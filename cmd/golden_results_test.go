@@ -103,7 +103,9 @@ func TestGoldenJSONOfChangesAndFiles(t *testing.T) {
 	golden(t, "eds-generate", j("eds", "generate", "--from-device", "ADDR", "--output", path("d.eds")).want(t, 0).replaced(t, slash, "DIR/", sum, `"sha256": "<dynamic>"`, size, `"bytes": "<dynamic>"`), f.addr)
 	golden(t, "eds-codegen", j("eds", "codegen", adapterEDS, "--output", path("e.go")).want(t, 0).replaced(t, slash, "DIR/", sum, `"sha256": "<dynamic>"`, size, `"bytes": "<dynamic>"`), "")
 	golden(t, "generate-go", j("generate", "go", "--project", lineL5X, "--output", path("g.go")).want(t, 0).replaced(t, slash, "DIR/", sum, `"sha256": "<dynamic>"`, size, `"bytes": "<dynamic>"`), "")
-	golden(t, "version", run(t, "version", "--json").want(t, 0).replaced(t, `"(version|tag|commit|built|go|platform)":"[^"]*"`, `"$1":"<dynamic>"`), "")
+	// A test binary of Go 1.26 does not know its modules: the list is empty there.
+	golden(t, "version", run(t, "version", "--json").want(t, 0).replaced(t, `"(version|tag|commit|built|go|platform)":"[^"]*"`, `"$1":"<dynamic>"`,
+		`"libraries":\[(\{"name":"go-ethernetip","version":"<dynamic>"\})?\]`, `"libraries":[{"name":"go-ethernetip","version":"<dynamic>"}]`), "")
 	golden(t, "error-outcome", run(t, "tag", "write", silentListener(t), "Count", "--type", "DINT", "--value", "1", "--yes", "--timeout", "-1s", "--format", "json").want(t, 3), "")
 }
 
@@ -111,7 +113,7 @@ func TestGoldenJSONOfDatagrams(t *testing.T) {
 	f := startFixture(t)
 	f.requireUDP(t)
 	golden(t, "discover", f.run(t, "discover", "--address", "ADDR", "--wait", "5s", "--max-devices", "1", "--format", "json").want(t, 0), f.addr)
-	r := f.run(t, "io", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "20ms", "--count", "1", "--io-address", "127.0.0.1:0", "--format", "json").want(t, 0)
+	r := f.run(t, "io", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "20ms", "--timeout-multiplier", "7", "--count", "1", "--io-address", "127.0.0.1:0", "--format", "json").want(t, 0)
 	golden(t, "io", r, f.addr)
 }
 
@@ -122,7 +124,7 @@ func TestGoldenJSONOfAdapterEvents(t *testing.T) {
 	run(t, "write", a.addr, "@4/150/3", "--data", "01020304", "--yes").want(t, 0)
 	run(t, "tag", "write", a.addr, "Count", "--type", "DINT", "--value", "7", "--yes").want(t, 0)
 	run(t, "reset", a.addr, "--yes").want(t, 0)
-	run(t, "forward-open", a.addr, "--output", "152", "--input", "100", "--input-size", "4", "--rpi", "100ms").want(t, 0)
+	run(t, "forward-open", a.addr, "--output", "152", "--input", "100", "--input-size", "4", "--rpi", "100ms", "--timeout-multiplier", "7").want(t, 0)
 	eventually(t, "the end of the connection and of a session", func() bool {
 		ev := a.events(t)
 		return ev["connection-closed"] > 0 && ev["disconnected"] > 0

@@ -39,7 +39,7 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 		{0, 0, []string{"session", "ADDR", "--connected"}},
 		{0, 0, []string{"write", "ADDR", "@0xF5/1/13", "--type", "UINT", "--value", "60", "--yes"}},
 		{0, 0, []string{"assembly", "write", "ADDR", "150", "--data", strings.Repeat("07", 32), "--yes", "--connected"}},
-		{0, 0, []string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}},
+		{0, 0, []string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}},
 		{0, 0, []string{"tag", "list", "ADDR"}},
 		{0, 0, []string{"tag", "types", "ADDR", "0x123"}},
 		{0, 0, []string{"tag", "decode", "ADDR", "Motors[0]"}},

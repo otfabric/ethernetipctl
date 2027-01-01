@@ -192,7 +192,7 @@ func TestConfigDataNeedsYes(t *testing.T) {
 	f := startFixture(t)
 	cfg := f.srv.Assembly(151)
 	zeros := strings.Repeat("00", 10)
-	open := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
+	open := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 		"--config-data", "0102030405060708090a"}
 	io := []string{"io", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--output-size", "0", "--input-size", "32",
 		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--count", "1", "--config-data", "a1a2a3a4a5a6a7a8a9aa"}
@@ -352,7 +352,7 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 func TestIOAndForwardOpenElectronicKey(t *testing.T) {
 	f := startFixture(t) // vendor 1, device type 12, product 42, revision 3.7
 	open := func(extra ...string) []string {
-		return append([]string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--format", "json"}, extra...)
+		return append([]string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7", "--format", "json"}, extra...)
 	}
 	m := f.run(t, open("--key", "1/12/42/3.7")...).want(t, 0).json(t)
 	if p := m["connection"].(map[string]any)["path"].(string); !strings.HasPrefix(p, "[key 1/12/42 3.7") {

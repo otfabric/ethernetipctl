@@ -237,7 +237,7 @@ func TestChaosInterrupt(t *testing.T) {
 	}
 	// io: a stream, exit 0, its JSON lines valid.
 	code, out := interruptAfter([]string{"io", f.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
-		"--rpi", "10ms", "--io-address", "127.0.0.1:0", "--format", "json"}, func(b *syncBuffer) bool { return strings.Contains(b.String(), "\n") })
+		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--format", "json"}, func(b *syncBuffer) bool { return strings.Contains(b.String(), "\n") })
 	if code != 0 {
 		t.Errorf("io interrupted: exit %d, want 0", code)
 	}

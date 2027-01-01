@@ -254,7 +254,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	f.run(t, "session", "ADDR", "--route", "x").want(t, 3)
 	f.run(t, "session", "ADDR", "--connected", "--size", "65535").want(t, 3)
 
-	io := []string{"--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms"}
+	io := []string{"--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7"}
 	f.run(t, append([]string{"forward-open", "ADDR"}, io...)...).want(t, 0).has(t, "Forward_Open to", "O->T 38 octets, T->O 34 octets", "closed again with Forward_Close")
 	f.run(t, append([]string{"forward-open", "ADDR", "--large", "--format", "table", "--config-data", "01020304050607080910", "--yes"}, io...)...).want(t, 0).has(t, "Large_Forward_Open")
 	if n := len(f.srv.Connections()); n != 0 {
@@ -263,7 +263,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 
 	keep := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
 		"--timeout-multiplier", "4", "--keep", "--connection-serial", "77", "--originator-serial", "1234"}
-	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--multicast").
+	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7", "--multicast").
 		want(t, 0).has(t, "closed again")
 	m = f.run(t, append(keep, "--format", "json")...).want(t, 0).json(t)
 	conn := m["connection"].(map[string]any)

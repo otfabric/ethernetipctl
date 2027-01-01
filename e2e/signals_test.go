@@ -153,7 +153,7 @@ func TestSignalIO(t *testing.T) {
 	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		t.Run(sig.String(), func(t *testing.T) {
 			io := start(t, "io", addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
-				"--rpi", "10ms", "--io-address", "127.0.0.1:0", "--format", "json")
+				"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--format", "json")
 			io.waitLine(t, `"seq":1`)
 			if code := io.signal(t, sig); code != 0 {
 				t.Errorf("io after %v: exit %d, want 0\n%s", sig, code, io.errOut())

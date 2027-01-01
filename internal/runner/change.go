@@ -4,6 +4,7 @@ package runner
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -35,7 +36,7 @@ func Changes(cmd *cobra.Command, flags ...string) {
 // command of [Changes].
 func NotRun(cmd *cobra.Command, args []string, err error) error {
 	flags, ok := cmd.Annotations[changesTarget]
-	if !ok || flags != "" && !slices.ContainsFunc(strings.Split(flags, ","), func(f string) bool { return given(args, f) }) {
+	if !ok || flags != "" && !slices.ContainsFunc(strings.Split(flags, ","), func(f string) bool { return given(cmd, args, f) }) {
 		return err
 	}
 	e, ok := errs.As(err)
@@ -45,26 +46,30 @@ func NotRun(cmd *cobra.Command, args []string, err error) error {
 	return e.WithOutcome(errs.OutcomeNotSent)
 }
 
-// given tells whether the flag is among args, which may not parse, with a value other than none.
-func given(args []string, flag string) bool {
-	for i, a := range args {
-		if a == "--" {
+// given tells whether args, which may not parse, give the flag of cmd a value other than none: ""
+// or, for a number, zero. As everywhere the last value counts.
+func given(cmd *cobra.Command, args []string, flag string) bool {
+	value := ""
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		name, v, hasValue := strings.Cut(args[i], "=")
+		name, long := strings.CutPrefix(name, "--")
+		if !long {
+			continue
+		}
+		if f := cmd.Flag(name); !hasValue && f != nil && f.NoOptDefVal == "" && i+1 < len(args) {
+			i++
+			v = args[i]
+		}
+		if name == flag {
+			value = v
+		}
+	}
+	if f := cmd.Flag(flag); f != nil && f.Value.Type() != "string" {
+		if n, err := strconv.ParseInt(value, 0, 64); err == nil && n == 0 {
 			return false
 		}
-		value, ok := strings.CutPrefix(a, "--"+flag)
-		switch {
-		case !ok:
-			continue
-		case value == "" && i+1 < len(args):
-			value = args[i+1]
-		case value == "" || value[0] != '=':
-			continue
-		default:
-			value = value[1:]
-		}
-		return value != "" && value != "0"
 	}
-	return false
+	return value != ""
 }
 
 func configOf(opts []FormatRunOption) *formatRunConfig {

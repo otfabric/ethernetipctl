@@ -23,7 +23,7 @@ import (
 // unconfirmed are the changes of a device, each with all it needs but --yes.
 func unconfirmed(addr string) map[string][]string {
 	data := strings.Repeat("07", 32)
-	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}
 	return map[string][]string{
 		"write":                      {"write", addr, "@0xF5/1/8", "--type", "USINT", "--value", "5"},
 		"reset":                      {"reset", addr},
@@ -35,9 +35,9 @@ func unconfirmed(addr string) map[string][]string {
 		"forward-open --config-data": append([]string{"forward-open", addr, "--config-data", "0102"}, heartbeat...),
 		"forward-close":              {"forward-close", addr, "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
 		"io --config-data":           append([]string{"io", addr, "--config-data", "0102", "--io-address", "127.0.0.1:0"}, heartbeat...),
-		"io with output data": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms",
+		"io with output data": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 			"--output-data", data, "--io-address", "127.0.0.1:0"},
-		"io with zeros": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms",
+		"io with zeros": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 			"--io-address", "127.0.0.1:0"},
 	}
 }

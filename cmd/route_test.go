@@ -23,7 +23,7 @@ func TestEveryResultNamesItsRoute(t *testing.T) {
 		{"reset", "ADDR", "--yes"},
 		{"assembly", "read", "ADDR", "100"},
 		{"assembly", "write", "ADDR", "150", "--data", strings.Repeat("07", 32), "--yes"},
-		slices.Concat([]string{"forward-open", "ADDR", "--input-size", "32", "--rpi", "100ms"}, path),
+		slices.Concat([]string{"forward-open", "ADDR", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}, path),
 		{"tag", "list", "ADDR"},
 		{"tag", "read", "ADDR", "Count"},
 		{"tag", "read-many", "ADDR", "Count", "Speed"},
