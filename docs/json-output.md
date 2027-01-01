@@ -95,18 +95,18 @@ Up to v0.19.0 some fields of `checks[].detail` had a type or a name of their own
 | Check | v0.19.0 and before | Later | With `jq`, for both |
 |---|---|---|---|
 | `register-session` | `session`: `"0x40BFB1C2"` | `session`: `1086304706` | `.detail.session \| num` |
-| `list-identity` | `status`: `"0x0000"` | `device_status`: `0` | `.detail \| .device_status // .status \| num` |
+| `list-identity` | `status`: `"0x0000"`, with the flags behind it when there are any: `"0x0100 MINOR_RECOVERABLE_FAULT"` | `device_status`: `256`; the flags are in `status_flags` | `.detail \| .device_status // .status \| num` |
 | `list-identity` | `state`: `"operational"` | `state_name`: `"operational"`; `state` is the number, `3` | `.detail \| .state_name // .state` |
 | `identity` | `serial_number`: `"0x00000001"` | `serial_number`: `1` | `.detail.serial_number \| num` |
 | `tcpip-interface` | `status`: `1` | `interface_status`: `1` | `.detail \| .interface_status // .status` |
-| `list-services` | `services`: `"Communications"` | `services`: an array of objects | `.detail.services \| if type == "array" then map(.name) \| join(", ") else . end` |
+| `list-services` | `services`: `"Communications"`, several with `,` between them | `services`: an array of objects | `.detail.services \| if type == "array" then map(.name) \| join(",") else . end` |
 
 `num` reads both forms of a number. For example the status word of the device, whichever version wrote the report:
 
 ```sh
 ethernetipctl diagnose 192.168.1.10 --format json | jq '
   def num: if type == "string"
-    then ascii_downcase | ltrimstr("0x") | explode | reduce .[] as $c (0; . * 16 + $c - (if $c > 57 then 87 else 48 end))
+    then split(" ")[0] | ascii_downcase | ltrimstr("0x") | explode | reduce .[] as $c (0; . * 16 + $c - (if $c > 57 then 87 else 48 end))
     else . end;
   .checks[] | select(.name == "list-identity") | .detail | .device_status // .status | num'
 ```

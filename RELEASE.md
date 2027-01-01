@@ -27,7 +27,7 @@ Nothing here was used with a physical controller.
   |---|---|---|
   | `session` | `"0x543DF9CE"` | `1413347790` |
   | `serial_number` | `"0x00000001"` | `1` |
-  | `status` of `list-identity` | `"0x0000"` | `device_status`: `0` |
+  | `status` of `list-identity` | `"0x0000"`, or with flags `"0x0100 MINOR_RECOVERABLE_FAULT"` | `device_status`: `0`, and the flags in `status_flags` |
   | `status` of `tcpip-interface` | `1` | `interface_status`: `1` |
   | `state` | `"operational"` | `3`, with the name in the new `state_name` |
   | `services` | `"Communications"` | an array of objects, as `services` has them |
@@ -38,7 +38,7 @@ Nothing here was used with a physical controller.
   ```sh
   ethernetipctl diagnose 192.168.1.10 --format json | jq '
     def num: if type == "string"
-      then ascii_downcase | ltrimstr("0x") | explode | reduce .[] as $c (0; . * 16 + $c - (if $c > 57 then 87 else 48 end))
+      then split(" ")[0] | ascii_downcase | ltrimstr("0x") | explode | reduce .[] as $c (0; . * 16 + $c - (if $c > 57 then 87 else 48 end))
       else . end;
     .checks[] | select(.name == "list-identity") | .detail | .device_status // .status | num'
   ```
@@ -48,12 +48,26 @@ Nothing here was used with a physical controller.
 - **Messages of a failed change** end in ` (the change was not sent)`, ` (the change may have been carried out)` or ` (the change was carried out)`. Where the outcome is `unknown` although the target answered, the message begins with `the target answered with an error: ` and no longer with `the target refused the request: `, also in `tags[].error` and `exchange_error` of `tag write-many`. Scripts that compare the whole `message` have to follow; `code` is the stable part.
 - **`tag write-many` interrupted before its first packet** is an error: exit `130`, `interrupted`, `outcome` `not_sent`. Before: a result with every tag `unknown`, although nothing was sent.
 - **After a write to stdout that failed or was taken in part, nothing more is written to stdout.** Before: with `--format json` an error object followed there when stdout took it, behind a part of the result. The error (`output_write_failed`, exit `10`) is text on stderr, with what became of a change.
-- **`discover --max-devices` is at most 65536**; more is `invalid_value`, exit `3`. Before: no limit. A device needs at most 365 octets of memory and the output is written device by device: 65536 devices take the command up to 64 MB, in any format.
-- **`discover` ends with a `--timeout` of the command line that is shorter than `--wait`.** Before: `--timeout` did nothing. `ETHERNETIPCTL_TIMEOUT` is for requests and does not shorten it. `wait_ms` is the time that counted.
-- **A result that is interrupted while it is written is an error**: exit `130`, `context_canceled`, text on stderr (`interrupted: the output is not complete`), nothing more on stdout, in every format. Before: a large result was written to its end after an interrupt. A result of at most 64 KiB is still written whole.
+- **`discover --max-devices` is at most 65536**; more is `invalid_value`, exit `3`. Before: no limit. A device needs at most 365 octets of memory and the output is written device by device: 65536 devices took the command at most 77 MB, in any format.
+- **`discover` ends with a `--timeout` of the command line that is shorter than `--wait`.** Before: `--timeout` did nothing. `--timeout 0` is 5 s, as for every command. `ETHERNETIPCTL_TIMEOUT` is for requests and does not shorten it. `wait_ms` is the time that counted.
+- **A result that is interrupted while it is written is an error**: exit `130`, `context_canceled`, text on stderr (`interrupted: the output is not complete`), nothing more on stdout, in every format. Before: a large result was written to its end after an interrupt. A result of at most 64 KiB is still written whole once it has begun.
+- **An interrupt ends commands without a network too**, before their result and before a file is written: `snapshot compare` and `inspect`, `project inspect`, `validate` and `compare`, `generate go`, `eds`, and the reading of every file. Exit `130`, `interrupted`, nothing on stdout, within a second at the limits. Before: they did all of their work and wrote it, with exit `0` or `1`. What was done and stays (a file, a change, a connection) is told of as before.
+- **`generate go` and `eds codegen`: other identifiers for names that are in conflict.** When several names of a file would be one identifier in Go, each has an ending of its own now and none goes without. Before, the first kept the identifier and the others were numbered, so that a new tag could give an old identifier another meaning. The ending is made of the full name in a project, and is the number of the parameter, assembly or connection in an EDS file, or the value of an enumeration:
+
+  | File | Before | Now |
+  |---|---|---|
+  | Project: the tag `Main_Speed`, and the tag `Speed` of the program `Main` | `TagMain_Speed`, `TagMain_Speed_2` | `TagMain_Speed_9e107fd8`, `TagMain_Speed_75ab6e58` |
+  | EDS: the parameters 2 and 5, both `Speed setpoint` | `ParamSpeedSetpoint`, `ParamSpeedSetpoint5` | `ParamSpeedSetpoint_2`, `ParamSpeedSetpoint_5` |
+  | EDS: the values 1 and 2 of `Mode`, both `Reserved` | `ModeValueReserved`, `ModeValueReserved2` | `ModeValueReserved_V1`, `ModeValueReserved_V2` |
+
+  Generate again, and the compiler names every use that has to follow. No identifier that v0.19.0 gave has another meaning now. Names that are not in conflict give the same code.
+- **Projects that are refused or judged in another way** (`project`, `generate go`, `adapter --project`, `snapshot take --project`): a tag whose name begins with `Program:`, an Add-On Instruction with the name `BOOL`, `SINT`, `INT`, `DINT`, `REAL` or `STRING`, a name space above 512 octets and an alias to a name above the limit are `invalid_l5x` or `l5x_limit_exceeded`, exit `3`; before, they were read. What has the type of an Add-On Instruction with the name of another predefined type (`TIME`) is not described. `project compare` compares members field by field and can find a difference that it overlooked; a project that needs encoded data types is `indeterminate`, and a data type that is missing beside encoded Add-On Instructions alone is `incompatible`. A project that gives more than 64 MiB of source is `l5x_limit_exceeded`, exit `3`, for `generate go`.
+- **`eds validate` has other findings**, one for all numbers of an entry that look octal and one for all missing members of an assembly, and errors for a path that does not decode and for an entry number or a connection size out of range. A size, a descriptor or a number of bits that is written as a string is an error; it was read as 0.
+- **`adapter`: a configuration assembly does not change while an I/O connection uses it.** Set_Attribute_Single is refused with 0x0C, and a Forward_Open with other configuration data with 0x01 and extended status 0x0106. Before: both succeeded.
+- **`adapter` has limits for I/O connections.** One whose timeout (RPI x 4 << multiplier) is above 120 s is refused with 0x01 and extended status 0x0133 (0x0112 when no multiplier would do), and one with which the production would be above 40000 datagrams a second in all, or 10000 for one client host, with 0x01 and 0x0302. Before: no limit. `--max-io-timeout` and `--max-io-production` set others. The `--keep` example of `forward-open` uses `--timeout-multiplier 4` (64 s); the earlier one (7, 512 s) is refused.
 - **`snapshot compare`: a tag or a member of which the type and the dimensions both differ has a difference for each** (before: `dimensions` alone).
 - **Adapter models and scenarios**: aliases count written out. The texts of a file are at most 16 MiB in all and a scenario has at most 1048576 elements; more is `invalid_config`, exit `3`.
-- **Adapter models and scenarios: at most 262144 values in a file and 64 keys in one mapping**, looked at before it is decoded; more is `invalid_config`, exit `3`. The values are counted by the characters `,` `:` `?` `[` `{` `-` and `#`, in a text and a comment too: a tag with an initial value for each of 300000 elements is refused, and one that starts at zero is not. Before: 16 MiB alone, for which the decoder took up to 6.5 GB and 44 seconds, and 5 seconds for 40000 keys in 0.5 MB, without an end at Ctrl-C. Now a file takes 175 MB and a second at most, one above the limit 45 MB, and the first Ctrl-C ends it (exit `130`). Real files are far smaller: the largest model of this repository, with every kind of entry, has 142 values, no mapping of the format has more than 10 fields, and a model with the 4096 tags that are the limit, each with its type, dimensions and ten initial values, has 62000.
+- **Adapter models and scenarios: at most 262144 values in a file and 64 keys in one mapping**, looked at before it is decoded; more is `invalid_config`, exit `3`. The values are counted by the characters `,` `:` `?` `[` `{` `-` and `#`, in a text and a comment too: a tag with an initial value for each of 300000 elements is refused, and one that starts at zero is not. Before: 16 MiB alone, for which the decoder took up to 6.5 GB and 44 seconds, and 5 seconds for 40000 keys in 0.5 MB, without an end at Ctrl-C. Now a file took at most 190 MB and a second, one above the limit 100 MB, and the first Ctrl-C ends it (exit `130`). Real files are far smaller: the largest model of this repository, with every kind of entry, has 142 values, no mapping of the format has more than 10 fields, and a model with the 4096 tags that are the limit, each with its type, dimensions and ten initial values, has 62000.
 - **`tag decode`: exit `6`, `protocol_violation`, when the value of a structure and its template do not go together** (another handle, a member beyond the size). Before: exit `3`, `invalid_input`, although both come from the controller. The command line is not at fault.
 - **An error on stderr is one line**, with what it consists of joined by `; `: the suggestions of an unknown command (`...; Did you mean this? inspect`), the errors of a YAML file, and a name from a device or a file with a line break in it. Before: several lines. Of a model with many errors the first 10 are shown, with at most 256 octets of each, and the number of the rest. JSON has the message as it was.
 - **`tag list`: a structure type with a name longer than 256 octets is `struct 0x0123`**, in every format, as one whose template cannot be read; `tag types` has the name whole. Names in Logix have at most 40 characters. **`eds validate`: `section` of an issue has at most 256 octets** of the name, then `... (N octets)`; `eds inspect` has it whole. Before: both stood whole in every row, so that one long name could make a result of gigabytes.
@@ -71,6 +85,7 @@ Nothing here was used with a physical controller.
 
 - **`io` closes its connection the moment its stream ends**, before the last records, the summary or any other message is written: outputs of the device are not driven on because nobody reads stdout or stderr. `tag watch` and every other command close theirs in the same way, also with `--debug`. Messages for a stderr that is not read wait, up to 1 MiB, and hold nothing up; what is left out after that is counted. The end of a stream waits a second at most for that reader.
 - **`forward-open` closes what it opened after an interrupt too**, and waits `--timeout` at most for the answer: exit `130`, `interrupted: the connection was opened, and closed again`, `outcome` `written` where the error has one. Before: the connection was left open until the device timed it out.
+- **A help text or `version` that stdout does not take is an error**: exit `10`, `output_write_failed`, as for every other output. Before: exit `0` without a word.
 - **A connection that may be left at the device is told of**: by `forward-open` and `io` when their Forward_Open had no answer that settles it, with the `forward-close` command line for `forward-open`; by `io`, in a line on stderr, when its close had no answer.
 - A column of a table is at most 256 characters wide. A longer cell is written whole and only its own row is out of line; before, every row was padded to its length. Tables without such a cell are the same, octet for octet.
 - `tag decode`: a STRING member whose length is beyond its text shows its `data`, and an array of STRING its values; before, both had nothing.
@@ -80,12 +95,13 @@ Nothing here was used with a physical controller.
 - The outcome of a failed request to a tag or an object is judged by its class: the write of a bit that a device on the way answered with a connection failure (0x01 and an extended status) is `unknown`, as that of a word, and not `refused`.
 - A STRING of a scenario counts as one element, whatever commas its text has.
 - docs/exitcodes.md: the outcomes `unknown` and `written` can come with exit `8` too. docs/json-output.md: a command line that cannot be parsed gives a JSON object with `--format json`, as it did.
-- **Large results need no memory of their own.** Every result of every command is written in parts of 64 KiB, in text, table and JSON, while it is made, and the octets are the same as before. `snapshot compare` of two files at the limits (32 MiB, 262144 values, names of 32 MiB in the report) takes up to 270 MB, before up to 1510 MB; ordinary files of 262144 numbers 110 MB, before up to 365 MB.
+- **Large results need no memory of their own.** Every result of every command is written in parts of 64 KiB, in text, table and JSON, while it is made, and the octets are the same as before. `snapshot compare` of two files at the limits (32 MiB, 262144 values, names of 32 MiB in the report) took at most 300 MB, before up to 1510 MB; files of 262140 numbers 120 MB, before up to 365 MB. `snapshot inspect` of a file at the limits: 210 MB. What was measured, and where, is in LIMITATIONS.md.
 - `tag list` of 780,000 tags: text 436 to 205 MB, JSON 747 to 198 MB, table 376 to 229 MB.
 - The text of `forward-open` and `forward-close`, and the tables of `identify`, `session`, `forward-open` and `forward-close`, name the route, as the JSON does; the tables of `identify` and `forward-open` have a row `target`.
 - The help of `io --count`: a sample is input data with a new sequence count.
 - docs/exitcodes.md: an unknown `--format` is a text error, exit `3`, never a JSON object (the behaviour is as before).
-- LIMITATIONS.md has the bounds that were missing.
+- LIMITATIONS.md has the bounds that were missing, the memory of `project inspect` and `project compare`, and says that `discover` asks once: a datagram that is lost can hide a device.
+- docs/json-output.md: the `jq` expressions that read `diagnose` of v0.19.0 and of this version give the same of both, also for a device with a status flag and with several services. They are run by a test.
 
 ### With go-ethernetip v0.28.0
 
@@ -93,7 +109,6 @@ Nothing here was used with a physical controller.
 - **`tag write-many` sends nothing more once an answer leaves a write open**: the tags of the same message have what was answered to them, those after it are `not_sent`, and `exchange_error` is that of the open write. Before: the next messages were sent.
 - **`discover` lists each IP address once.** Before: once for each address and port.
 - `snapshot take` and `project compare --controller` end with their session: when it is lost between two requests the rest is not asked in another one.
-- `adapter` refuses an I/O connection whose timeout (RPI x 4 << multiplier) is above 120 s (0x0133 or 0x0112), and production above 40000 datagrams a second in all or 10000 for one client host (0x01 with extended status 0x0302, network bandwidth not available for data). The `--keep` example uses `--timeout-multiplier 4` (64 s); the earlier one (7, 512 s) is refused by the adapter. `--max-io-timeout` and `--max-io-production` set other limits.
 
 ---
 

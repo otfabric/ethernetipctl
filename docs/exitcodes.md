@@ -13,8 +13,8 @@
 | 6 | Refused or protocol error (`KindRefused`, `KindProtocol`): the target answered with a CIP general status other than success (the JSON error carries `cip_status` and `extended_status`), refused a Forward_Open, or violated the protocol, such as a structure whose value and template do not go together (`tag decode`) |
 | 7 | Partial (`ExitPartial`): a valid result was written and some items failed: `tag read-many` and `tag write-many` when a tag has another outcome than read or written, `tag watch` when a tag had no value in some round, `snapshot take` when a tag was not read in full |
 | 8 | Unsupported (`KindUnsupported`): the target does not support the command or service: code `unsupported` |
-| 10 | Output / internal (`KindOutput`, `KindInternal`): the result could not be written, or something unexpected happened |
-| 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result, or while it was written |
+| 10 | Output / internal (`KindOutput`, `KindInternal`): the result, a help text or `version` could not be written, or something unexpected happened |
+| 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result, or while it was written. This goes for commands without a network too (`snapshot compare`, `project inspect`, `generate go`, `eds`, `adapter --check`): nothing is written then, to stdout or to a file. What was done and stays is told of all the same, with the exit code that it has: a file that was written, a change, a connection |
 
 **A `--format` that is none** (`--format xml`) exits `3` with a text error on stderr and nothing on stdout: there is no format for an error object. The code `invalid_format` is the name of that error inside the tool only.
 

@@ -240,7 +240,7 @@ ethernetipctl status 192.168.1.10
 ethernetipctl services 192.168.1.10
 ```
 
-`discover` sends exactly one datagram; devices delay their answer to a broadcast by up to `--max-delay` (their default is 2 s), so keep `--wait` longer. A `--timeout` on the command line that is shorter than `--wait` ends it earlier; `ETHERNETIPCTL_TIMEOUT` does not.
+`discover` sends exactly one datagram; devices delay their answer to a broadcast by up to `--max-delay` (their default is 2 s), so keep `--wait` longer. A `--timeout` on the command line that is shorter than `--wait` ends it earlier (`--timeout 0` is 5 s, here as everywhere); `ETHERNETIPCTL_TIMEOUT` does not. A datagram can be lost, and the device that it was for or from is then missing without a word: run the command again when a device that you expect is not listed.
 
 ### Read and write attributes
 
@@ -505,7 +505,7 @@ Every command writes `--format json`: one indented document, or JSON Lines for t
 | 7 | Partial: `tag read-many`, `tag write-many`, `tag watch` or `snapshot take` with a tag that failed |
 | 8 | Unsupported by the peer |
 | 10 | Output or internal error |
-| 130 | Interrupted before a result |
+| 130 | Interrupted before a result, or while it was written |
 
 See [docs/json-output.md](docs/json-output.md) (field conventions, a stable contract) and [docs/exitcodes.md](docs/exitcodes.md) (every kind and code).
 
