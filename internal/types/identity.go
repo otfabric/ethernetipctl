@@ -116,7 +116,7 @@ func (r *IdentifyResult) TableHeaders() []string { return []string{"ATTRIBUTE", 
 
 // TableRows implements format.TableMarshaler.
 func (r *IdentifyResult) TableRows() [][]string {
-	rows := [][]string{{"socket", r.ListIdentity.Socket}}
+	rows := [][]string{{"target", r.via()}, {"socket", r.ListIdentity.Socket}}
 	rows = append(rows, r.ListIdentity.Identity.rows("list_identity.")...)
 	if r.Identity != nil {
 		rows = append(rows, r.Identity.rows("identity.")...)

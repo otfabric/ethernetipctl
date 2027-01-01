@@ -83,7 +83,7 @@ func (r *SessionResult) TableHeaders() []string { return []string{"ATTRIBUTE", "
 
 // TableRows implements format.TableMarshaler.
 func (r *SessionResult) TableRows() [][]string {
-	rows := [][]string{{"target", r.Target}, {"local", r.Local}, {"session", fmt.Sprintf("0x%08X", r.Session)}}
+	rows := [][]string{{"target", Messaging{Target: r.Target, Route: r.Route}.via()}, {"local", r.Local}, {"session", fmt.Sprintf("0x%08X", r.Session)}}
 	if r.Connection != nil {
 		rows = append(rows, r.Connection.rows("connection.")...)
 	}
@@ -109,7 +109,7 @@ type ForwardOpenResult struct {
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *ForwardOpenResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s to %s accepted in %.1f ms (%s, O->T %d octets, T->O %d octets)\n", r.Service, r.Target, r.RTTMs, r.Transport, r.OTSize, r.TOSize)
+	_, _ = fmt.Fprintf(&b, "%s to %s accepted in %.1f ms (%s, O->T %d octets, T->O %d octets)\n", r.Service, r.via(), r.RTTMs, r.Transport, r.OTSize, r.TOSize)
 	r.Connection.lines(&b, "  ")
 	if r.Closed {
 		b.WriteString("closed again with Forward_Close\n")
@@ -125,10 +125,13 @@ func (r *ForwardOpenResult) TableHeaders() []string { return []string{"ATTRIBUTE
 
 // TableRows implements format.TableMarshaler.
 func (r *ForwardOpenResult) TableRows() [][]string {
-	rows := [][]string{{"service", r.Service}, {"transport", r.Transport}}
+	rows := [][]string{{"target", r.via()}, {"service", r.Service}, {"transport", r.Transport}}
 	rows = append(rows, r.Connection.rows("")...)
 	return append(rows, []string{"closed", strconv.FormatBool(r.Closed)})
 }
+
+// via names the device that answered: the target, and the route through it.
+func (r *ForwardOpenResult) via() string { return Messaging{Target: r.Target, Route: r.Route}.via() }
 
 // ForwardCloseResult is the result of `forward-close`.
 type ForwardCloseResult struct {
@@ -144,7 +147,7 @@ type ForwardCloseResult struct {
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *ForwardCloseResult) MarshalTextOutput() (string, error) {
 	return fmt.Sprintf("Forward_Close of connection serial %d vendor %d originator %d (%s) at %s accepted in %.1f ms",
-		r.ConnectionSerial, r.OriginatorVendor, r.OriginatorSerial, r.Path, r.Target, r.RTTMs), nil
+		r.ConnectionSerial, r.OriginatorVendor, r.OriginatorSerial, r.Path, r.via(), r.RTTMs), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -154,8 +157,10 @@ func (r *ForwardCloseResult) TableHeaders() []string {
 
 // TableRows implements format.TableMarshaler.
 func (r *ForwardCloseResult) TableRows() [][]string {
-	return [][]string{{r.Target, strconv.Itoa(int(r.ConnectionSerial)), strconv.Itoa(int(r.OriginatorVendor)), strconv.FormatUint(uint64(r.OriginatorSerial), 10), r.Path}}
+	return [][]string{{r.via(), strconv.Itoa(int(r.ConnectionSerial)), strconv.Itoa(int(r.OriginatorVendor)), strconv.FormatUint(uint64(r.OriginatorSerial), 10), r.Path}}
 }
+
+func (r *ForwardCloseResult) via() string { return Messaging{Target: r.Target, Route: r.Route}.via() }
 
 // IOSample is one record of the `io` stream: input data as it arrived.
 type IOSample struct {

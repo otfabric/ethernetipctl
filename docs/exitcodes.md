@@ -16,12 +16,14 @@
 | 10 | Output / internal (`KindOutput`, `KindInternal`): the result could not be written, or something unexpected happened |
 | 130 | Interrupted (`KindInterrupted`): Ctrl-C or SIGTERM before a one-shot command had its result |
 
+**A `--format` that is none** (`--format xml`) exits `3` with a text error on stderr and nothing on stdout: there is no format for an error object. The code `invalid_format` is the name of that error inside the tool only.
+
 **Kind vs code:** `kind` drives the exit code; `code` in the JSON error object is stable for machines. Do not parse the human `message`.
 
 | `kind` | `code` values |
 |--------|---------------|
 | `usage` | `invalid_input`, or `confirmation_required` (a change without `--yes`) |
-| `invalid_input` | `invalid_input`, `invalid_format`, `invalid_address`, `invalid_path`, `invalid_value`, `invalid_flag_combination`, `invalid_config`, `invalid_eds`, `invalid_l5x` (no L5X file, or one that contradicts itself), `unsupported_l5x` (a schema revision that is not read), `l5x_limit_exceeded`, `tag_not_declared` (a `--tag` that the project does not have), `tag_not_described` (a `--tag` that the project excludes, or a part of what the file does not describe), `invalid_snapshot` (no snapshot, or not in the one form of its version), `unsupported_snapshot` (another version of the format), `snapshot_limit_exceeded`, `input_file_open_failed`, `output_file_create_failed` (an `--output` file exists without `--force`) |
+| `invalid_input` | `invalid_input`, `invalid_format` (never in a JSON object: see above), `invalid_address`, `invalid_path`, `invalid_value`, `invalid_flag_combination`, `invalid_config`, `invalid_eds`, `invalid_l5x` (no L5X file, or one that contradicts itself), `unsupported_l5x` (a schema revision that is not read), `l5x_limit_exceeded`, `tag_not_declared` (a `--tag` that the project does not have), `tag_not_described` (a `--tag` that the project excludes, or a part of what the file does not describe), `invalid_snapshot` (no snapshot, or not in the one form of its version), `unsupported_snapshot` (another version of the format), `snapshot_limit_exceeded`, `input_file_open_failed`, `output_file_create_failed` (an `--output` file exists without `--force`) |
 | `transport` | `transport_connect_failed`, `connection_lost`, `listen_failed` |
 | `timeout` | `request_timeout` |
 | `refused` | by CIP general status: `connection_failure` (0x01, a Forward_Open or Forward_Close refused by the Connection Manager; `extended_status` holds its extended status such as 0x0107 connection not found or 0x0106 ownership conflict), `resource_unavailable` (0x02), `path_segment_error` (0x04), `path_destination_unknown` (0x05, also an unknown Logix tag), `service_not_supported` (0x08), `invalid_attribute_value` (0x09), `state_conflict` (0x0C, 0x10), `attribute_not_settable` (0x0E), `privilege_violation` (0x0F), `not_enough_data` (0x13), `attribute_not_supported` (0x14), `too_much_data` (0x15), `cip_error` (any other status) |

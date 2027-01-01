@@ -130,7 +130,7 @@ type IOConfig struct {
 	// address of the interface.
 	MulticastInterface string        `desc:"Interface the multicast group is joined on, by name (eth1) or IPv4 address (default: the system's choice); needs --multicast and an --io-address that is not one unicast address" flag:"multicast-interface"`
 	Duration           time.Duration `desc:"Stop after this long (0 = until interrupted)" flag:"duration"`
-	Count              uint32        `desc:"Stop after this many input samples (0 = until interrupted)" flag:"count"`
+	Count              uint32        `desc:"Stop after this many input samples (0 = until interrupted); a sample is input data with a new sequence count, so that an input which does not change may never reach it" flag:"count"`
 	Changes            bool          `desc:"Only write a sample when the input data or run state changes" flag:"changes"`
 	OutputData         string        `desc:"Output data to send, as hex (--output-size octets; default zeros); needs --yes" flag:"output-data"`
 	Idle               bool          `desc:"Send the output in idle instead of run" flag:"idle"`

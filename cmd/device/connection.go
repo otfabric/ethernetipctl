@@ -142,7 +142,9 @@ func newIOCmd(g *config.Global) *cobra.Command {
 		Long: `Open a Class 1 I/O connection with the scanner of go-ethernetip and write every input
 (T->O) sample as it arrives: one line of text, one JSON object per line (JSON Lines) or one
 table row. It runs until interrupted (Ctrl-C), --duration, --count samples, or the end of
-the connection (a timeout of the target exits 5). Connection state and a summary go to
+the connection (a timeout of the target exits 5). A sample is input data with a new
+sequence count: a device that sends the same data again with the old one adds none, so that
+--count may never be reached while an input does not change. Connection state and a summary go to
 stderr. Up to 1024 samples, with at most 4 MiB of data as hex, wait for stdout: when stdout
 is slower than the target, the oldest are dropped, the summary counts them and "seq" shows
 the gap. After Ctrl-C only the samples already waiting are written.

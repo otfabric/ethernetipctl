@@ -245,7 +245,7 @@ Usage: `ethernetipctl io <host[:port]> --output N --input N --rpi D [--output-si
 | `--changes` |  | Only write a sample when the input data or run state changes |
 | `--config uint32` |  | Configuration assembly instance (0 = none; sent as instance 0 in the path) |
 | `--config-data string` |  | Configuration data sent in the connection path, as hex (an even number of octets); the target writes it to its configuration assembly, so it needs --yes |
-| `--count uint32` |  | Stop after this many input samples (0 = until interrupted) |
+| `--count uint32` |  | Stop after this many input samples (0 = until interrupted); a sample is input data with a new sequence count, so that an input which does not change may never reach it |
 | `--duration duration` |  | Stop after this long (0 = until interrupted) |
 | `--idle` |  | Send the output in idle instead of run |
 | `--input uint32` |  | T->O connection point: the input assembly |
