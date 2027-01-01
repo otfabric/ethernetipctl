@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/otfabric/go-ethernetip/server"
 	"gopkg.in/yaml.v3"
 
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 )
 
@@ -212,10 +214,22 @@ func DemoLogix() *Logix {
 // MaxModelSize is the largest model file Load reads.
 const MaxModelSize = 16 << 20
 
-// Load reads a model file: YAML, or JSON for a .json file.
-func Load(path string) (*Model, error) {
+// The bounds of what a file says, which are looked at before it is decoded: a value takes the
+// decoder some hundred octets of memory, and two in the file.
+const (
+	// maxParts bounds its values, by the characters that separate them.
+	maxParts = 1 << 18
+	// maxNodes bounds the same values as the YAML parser has them, with each alias written out.
+	maxNodes = 2*maxParts + 2
+	// maxKeys bounds the keys of one mapping. The YAML decoder compares each with each, before it
+	// looks at their names. No mapping of a model or scenario has half as many.
+	maxKeys = 64
+)
+
+// Load reads a model file: YAML, or JSON for a .json file. The end of ctx ends it.
+func Load(ctx context.Context, path string) (*Model, error) {
 	m := &Model{}
-	if err := decodeFile(path, m); err != nil {
+	if err := decodeFile(ctx, path, m); err != nil {
 		return nil, err
 	}
 	return m, nil
@@ -223,7 +237,7 @@ func Load(path string) (*Model, error) {
 
 // decodeFile reads a YAML file, or a JSON file by its .json extension, into v. A field
 // that v does not have is an error.
-func decodeFile(path string, v any) error {
+func decodeFile(ctx context.Context, path string, v any) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -231,29 +245,156 @@ func decodeFile(path string, v any) error {
 	defer func() { _ = f.Close() }()
 	// A model is a few kilobytes; a larger file (or a device such as
 	// /dev/zero) is refused rather than read into memory.
-	data, err := io.ReadAll(io.LimitReader(f, MaxModelSize+1))
+	data, err := io.ReadAll(untilDone{ctx, io.LimitReader(f, MaxModelSize+1)})
 	if err != nil {
 		return err
 	}
 	if len(data) > MaxModelSize {
 		return fmt.Errorf("%s: model file larger than %d octets", path, MaxModelSize)
 	}
-	if strings.EqualFold(filepath.Ext(path), ".json") {
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.DisallowUnknownFields()
-		err = onlyDocument(v, dec.Decode)
-	} else {
-		dec := yaml.NewDecoder(bytes.NewReader(data))
-		dec.KnownFields(true)
-		err = onlyDocument(v, dec.Decode)
+	switch in := (untilDone{ctx, bytes.NewReader(data)}); {
+	case parts(data) > maxParts:
+		err = fmt.Errorf("more than %d values: counted by the , : ? [ { - and # in the file", maxParts)
+	case strings.EqualFold(filepath.Ext(path), ".json"):
+		err = decodeJSON(in, v)
+	default:
+		if err = checkYAML(in); err == nil {
+			dec := yaml.NewDecoder(untilDone{ctx, bytes.NewReader(data)})
+			dec.KnownFields(true)
+			err = dec.Decode(v)
+		}
 	}
 	if err == nil && textSize(reflect.ValueOf(v)) > MaxModelSize {
 		err = fmt.Errorf("with each alias written out, the file is larger than %d octets", MaxModelSize)
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", path, shown(err))
 	}
 	return nil
+}
+
+// What an error of a file shows: the YAML decoder has one for each value that does not fit, with
+// the value in it.
+const (
+	maxShown     = 10
+	maxShownText = 256
+)
+
+// shown is err with at most maxShown errors of the YAML decoder, and says how many more there are.
+func shown(err error) error {
+	te, ok := errors.AsType[*yaml.TypeError](err)
+	if !ok {
+		return err
+	}
+	out := &yaml.TypeError{Errors: slices.Clone(te.Errors[:min(len(te.Errors), maxShown)])}
+	for i, s := range out.Errors {
+		out.Errors[i] = format.Shorten(s, maxShownText)
+	}
+	if n := len(te.Errors) - maxShown; n > 0 {
+		out.Errors = append(out.Errors, fmt.Sprintf("and %d more", n))
+	}
+	return out
+}
+
+// untilDone is a reader that ctx ends.
+type untilDone struct {
+	ctx context.Context //nolint:containedctx // it is that of reading one file
+	r   io.Reader
+}
+
+func (u untilDone) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.r.Read(p[:min(len(p), 64<<10)])
+}
+
+// parts counts the characters that begin a value in YAML or JSON, wherever they are: there are
+// twice as many nodes at most. A - before a digit, a letter or a point is a sign, or part of a word.
+// A # counts because the parser keeps comments too.
+func parts(data []byte) int {
+	n := 0
+	for i, c := range data {
+		switch c {
+		case ',', ':', '?', '[', '{', '#':
+			n++
+		case '-':
+			if i+1 == len(data) || !strings.ContainsRune(signed, rune(data[i+1])) {
+				n++
+			}
+		default:
+		}
+	}
+	return n
+}
+
+// signed is what follows a - that begins no value.
+const signed = ".0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+var errSecond = errors.New("something follows the first document: a file holds one")
+
+// decodeJSON decodes the one document of a file into v.
+func decodeJSON(r io.Reader, v any) error {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errSecond
+	}
+	return nil
+}
+
+// checkYAML parses a file, without a look at what it means: one document, and no more of it than
+// the decoder takes in a short time. A second document would be left out without a word, and the
+// adapter would serve half of what the file says.
+func checkYAML(r io.Reader) error {
+	dec := yaml.NewDecoder(r)
+	var doc, more yaml.Node
+	if err := dec.Decode(&doc); err != nil {
+		return err
+	}
+	if err := dec.Decode(&more); !errors.Is(err, io.EOF) {
+		return errSecond
+	}
+	n, err := nodes(&doc, map[*yaml.Node]int{})
+	if err == nil && n > maxNodes {
+		err = fmt.Errorf("with each alias written out, the file has more than %d values", maxParts)
+	}
+	return err
+}
+
+// nodes counts the nodes of n with each alias written out, up to a few above maxNodes. of has the
+// count of each anchor, and 0 while that is made: the decoder refuses one that is in itself.
+func nodes(n *yaml.Node, of map[*yaml.Node]int) (int, error) {
+	if n.Kind == yaml.AliasNode {
+		n = n.Alias
+		if c, ok := of[n]; ok {
+			return c, nil
+		}
+	}
+	if n.Kind == yaml.MappingNode && len(n.Content) > 2*maxKeys {
+		return 0, fmt.Errorf("line %d: a mapping with %d keys: at most %d", n.Line, len(n.Content)/2, maxKeys)
+	}
+	if n.Anchor != "" {
+		of[n] = 0
+	}
+	sum := 1
+	for _, c := range n.Content {
+		k, err := nodes(c, of)
+		if err != nil {
+			return 0, err
+		}
+		sum = min(sum+k, maxNodes+1)
+	}
+	if n.Anchor != "" {
+		of[n] = sum
+	}
+	return sum, nil
 }
 
 // textSize returns the octets of the texts in v. A YAML alias costs a file a few octets and
@@ -281,19 +422,6 @@ func textSize(v reflect.Value) int64 {
 	default: // a number or a bool
 	}
 	return n
-}
-
-// onlyDocument decodes the one document of a file into v. A second one would be left out
-// without a word, and the adapter would serve half of what the file says.
-func onlyDocument(v any, decode func(any) error) error {
-	if err := decode(v); err != nil {
-		return err
-	}
-	var more any
-	if err := decode(&more); !errors.Is(err, io.EOF) {
-		return errors.New("something follows the first document: a file holds one")
-	}
-	return nil
 }
 
 // assemblyKinds maps the kinds of a model.

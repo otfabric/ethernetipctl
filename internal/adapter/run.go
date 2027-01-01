@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,21 +18,22 @@ import (
 	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/eip"
 	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // Resolve returns the model `adapter` serves: the model file of --config, or the defaults,
 // with the identity flags, --assembly, --echo and --logix applied.
-func Resolve(cfg *config.AdapterConfig) (*Model, error) {
+func Resolve(ctx context.Context, cfg *config.AdapterConfig) (*Model, error) {
 	if err := checkLimits(cfg); err != nil {
 		return nil, err
 	}
 	m := &Model{Identity: DefaultIdentity}
 	if cfg.Config != "" {
-		loaded, err := Load(cfg.Config)
+		loaded, err := Load(ctx, cfg.Config)
 		if err != nil {
-			return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid adapter model: %v", err), err)
+			return nil, fileErr(ctx, err, "invalid adapter model")
 		}
 		m = loaded
 	}
@@ -72,6 +74,14 @@ func Resolve(cfg *config.AdapterConfig) (*Model, error) {
 		return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid adapter model: %v", err), err)
 	}
 	return m, nil
+}
+
+// fileErr is the error of a model or scenario file, or of the interrupt that ended the reading.
+func fileErr(ctx context.Context, err error, what string) error {
+	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return eip.WrapError(err)
+	}
+	return errs.InvalidInput(errs.CodeInvalidConfig, what+": "+err.Error(), err)
 }
 
 // The largest values of --max-io-timeout and --max-io-production: above what the connections of
@@ -121,6 +131,20 @@ func ListenAddress(listen string, port uint16) (string, error) {
 		return net.JoinHostPort(t.Host, "0"), nil
 	}
 	return t.Addr(), nil
+}
+
+// Loopback tells whether the address of --listen is reached from this computer alone.
+func Loopback(listen string) bool {
+	listen = strings.TrimSpace(listen)
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		host = listen
+	}
+	if host == "" {
+		return listen == "" // ":44818" is every interface
+	}
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
 }
 
 // eventQueue is the number of events that wait for the output; drainTimeout how long Run
@@ -308,7 +332,7 @@ type Prepared struct {
 }
 
 // Prepare reads and checks what `adapter` serves: a project with its scenario, or a model.
-func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
+func Prepare(ctx context.Context, cfg *config.AdapterConfig) (*Prepared, error) {
 	if err := checkProjectFlags(cfg); err != nil {
 		return nil, err
 	}
@@ -318,7 +342,7 @@ func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
 		}
 	}
 	if cfg.Project == "" {
-		m, err := Resolve(cfg)
+		m, err := Resolve(ctx, cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -327,7 +351,7 @@ func Prepare(cfg *config.AdapterConfig) (*Prepared, error) {
 	if err := checkLimits(cfg); err != nil {
 		return nil, err
 	}
-	s, err := loadSimulation(cfg)
+	s, err := loadSimulation(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -416,7 +440,7 @@ func build(p *Prepared, logger ethernetip.Logger, e *emitter) (*server.Server, e
 
 // Run prepares the adapter of cfg and serves it (Prepared.Run).
 func Run(ctx context.Context, cfg *config.AdapterConfig, global *config.Global, logger ethernetip.Logger, log func(types.AdapterEvent)) error {
-	p, err := Prepare(cfg)
+	p, err := Prepare(ctx, cfg)
 	if err != nil {
 		return err
 	}

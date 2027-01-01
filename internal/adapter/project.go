@@ -188,7 +188,7 @@ var errNotNamed = errors.New("the client is not named by --allow-client")
 
 // loadSimulation reads the project and the scenario and makes the controller. Nothing
 // listens yet.
-func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
+func loadSimulation(ctx context.Context, cfg *config.AdapterConfig) (*simulation, error) {
 	s := &simulation{}
 	var err error
 	if !cfg.AllowAnyClient {
@@ -205,17 +205,17 @@ func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
 		return nil, errs.InvalidInput(errs.CodeInvalidL5X, fmt.Sprintf("%s: %v", cfg.Project, err), err)
 	}
 	if cfg.Scenario != "" {
-		if err := s.load(cfg.Scenario); err != nil {
-			return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid scenario: %s: %v", cfg.Scenario, err), err)
+		if err := s.load(ctx, cfg.Scenario); err != nil {
+			return nil, fileErr(ctx, err, "invalid scenario: "+cfg.Scenario)
 		}
 	}
 	return s, nil
 }
 
 // load reads the scenario file and checks it against the tags.
-func (s *simulation) load(path string) error {
+func (s *simulation) load(ctx context.Context, path string) error {
 	f := &Scenario{}
-	if err := decodeFile(path, f); err != nil {
+	if err := decodeFile(ctx, path, f); err != nil {
 		return err
 	}
 	if len(f.Steps) == 0 && len(f.Faults) == 0 {
@@ -369,8 +369,8 @@ func clientText(p netip.Prefix) string {
 }
 
 // Check runs `adapter --check`: everything is read and made, and nothing listens.
-func Check(cfg *config.AdapterConfig) (*types.AdapterCheckResult, error) {
-	p, err := Prepare(cfg)
+func Check(ctx context.Context, cfg *config.AdapterConfig) (*types.AdapterCheckResult, error) {
+	p, err := Prepare(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

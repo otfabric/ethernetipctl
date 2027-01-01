@@ -75,7 +75,7 @@ func TestStepsAtZeroAreDoneBeforeListening(t *testing.T) {
 	if err := os.WriteFile(file, []byte("steps: [{at: 0s, set: [{tag: Count, type: DINT, value: \"77\"}]}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := loadSimulation(&config.AdapterConfig{Project: "../../testdata/adapter.L5X", Scenario: file, AllowAnyClient: true})
+	s, err := loadSimulation(t.Context(), &config.AdapterConfig{Project: "../../testdata/adapter.L5X", Scenario: file, AllowAnyClient: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestAliasesCountInFull(t *testing.T) {
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return decodeFile(file, v)
+		return decodeFile(t.Context(), file, v)
 	}
 	const refused = "with each alias written out"
 	value := strings.Repeat("x", 1<<20-4) // with the name of the tag of 4 octets, 1 MiB

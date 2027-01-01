@@ -28,7 +28,7 @@ func resolveModel(t *testing.T, model string) (*Model, error) {
 	if err := os.WriteFile(p, []byte(model), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Resolve(&config.AdapterConfig{Config: p})
+	return Resolve(t.Context(), &config.AdapterConfig{Config: p})
 }
 
 // wantInvalidConfig fails unless err is the refusal of a model: invalid_config, exit 3.
