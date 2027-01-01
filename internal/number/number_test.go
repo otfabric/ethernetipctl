@@ -12,14 +12,14 @@ import (
 
 func TestUint(t *testing.T) {
 	for in, want := range map[string]uint64{
-		"0": 0, "00": 0, "42": 42, "0100": 100, "08": 8, "0x10": 16, "0X1f": 31, "0x0010": 16,
+		"0": 0, "42": 42, "0x10": 16, "0X1f": 31, "0x0010": 16,
 		"18446744073709551615": math.MaxUint64, "0xFFFFFFFFFFFFFFFF": math.MaxUint64,
 	} {
 		if got, err := Uint(in, 64); err != nil || got != want {
 			t.Errorf("Uint(%q) = %d, %v, want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "0x", "0b11", "0o17", "1_000", "0x_1", "0x1_0", "+1", "-1", "0x+1", "0x-1", " 1", "1 ", "1.0", "1e3", "ten"} {
+	for _, in := range []string{"", "0x", "+1", "-1", "0x+1", "0x-1", " 1", "1 ", "1.0", "1e3", "ten"} {
 		if v, err := Uint(in, 64); !errors.Is(err, strconv.ErrSyntax) || !strings.Contains(err.Error(), strconv.Quote(in)) {
 			t.Errorf("Uint(%q) = %d, %v, want a syntax error that names it", in, v, err)
 		}
@@ -31,14 +31,14 @@ func TestUint(t *testing.T) {
 
 func TestInt(t *testing.T) {
 	for in, want := range map[string]int64{
-		"0": 0, "-0100": -100, "+7": 7, "010": 10, "-0x10": -16, "+0x10": 16,
+		"0": 0, "-0": 0, "-100": -100, "+7": 7, "-0x10": -16, "+0x10": 16,
 		"-9223372036854775808": math.MinInt64, "-0x8000000000000000": math.MinInt64, "9223372036854775807": math.MaxInt64,
 	} {
 		if got, err := Int(in, 64); err != nil || got != want {
 			t.Errorf("Int(%q) = %d, %v, want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "-", "+", "--1", "+-1", "0x-5", "0x+5", "-0x", "-0x-5", "0b1", "-0b1", "0o7", "1_0", "- 1"} {
+	for _, in := range []string{"", "-", "+", "--1", "+-1", "0x-5", "0x+5", "-0x", "-0x-5", "- 1"} {
 		if v, err := Int(in, 64); !errors.Is(err, strconv.ErrSyntax) {
 			t.Errorf("Int(%q) = %d, %v, want a syntax error", in, v, err)
 		}
@@ -51,10 +51,19 @@ func TestInt(t *testing.T) {
 func TestAmbiguous(t *testing.T) {
 	for in, want := range map[string]bool{
 		"0": false, "7": false, "100": false, "0x10": false, "192.168.1.10": false, "plc_1": false, "": false,
-		"00": true, "010": true, "08": true, "0b11": true, "0o17": true, "1_0": true, "0x1_0": true,
+		"00": true, "010": true, "08": true, "0b11": true, "0o17": true, "1_0": true, "0x1_0": true, "0x_1": true,
+		"-010": true, "+01": true, "-0b1": true, "-1_0": true, "-10": false, "-0x10": false, "-": false, "1.010": false,
 	} {
 		if got := Ambiguous(in); got != want {
 			t.Errorf("Ambiguous(%q) = %v, want %v", in, got, want)
+		}
+		_, uerr := Uint(in, 64)
+		_, ierr := Int(in, 64)
+		if errors.Is(uerr, ErrAmbiguous) != want || errors.Is(ierr, ErrAmbiguous) != want {
+			t.Errorf("%q: Uint %v, Int %v", in, uerr, ierr)
+		}
+		if got := Hint("1", " "+in+" "); (got != "") != want || want && !strings.Contains(got, strconv.Quote(in)) {
+			t.Errorf("Hint(%q) = %q", in, got)
 		}
 	}
 }

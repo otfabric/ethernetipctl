@@ -481,7 +481,7 @@ func memberTypeName(m logix.Member) string {
 func (e Env) TagTemplate(ctx context.Context, host, id string, cfg config.MessagingConfig) (*types.TemplateResult, error) {
 	n, err := number.Uint(strings.TrimSpace(id), 16)
 	if err != nil || n == 0 || n > 0x0FFF {
-		return nil, invalid(errs.CodeInvalidValue, "invalid template ID %q: 1 to 0x0FFF (the template of a structure tag in tag list)", id)
+		return nil, invalid(errs.CodeInvalidValue, "invalid template ID %q: 1 to 0x0FFF (the template of a structure tag in tag list)%s", id, number.Hint(id))
 	}
 	s, lc, err := e.openLogix(ctx, host, cfg)
 	if err != nil {

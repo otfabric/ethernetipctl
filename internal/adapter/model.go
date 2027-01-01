@@ -282,13 +282,13 @@ func ParseAssembly(s string) (Assembly, error) {
 	}
 	in, err := number.Uint(parts[0], 32)
 	if err != nil {
-		return Assembly{}, fmt.Errorf("invalid --assembly %q: instance %q", s, parts[0])
+		return Assembly{}, fmt.Errorf("invalid --assembly %q: instance %q%s", s, parts[0], number.Hint(parts[0]))
 	}
 	a := Assembly{Instance: uint32(in), Kind: strings.ToLower(parts[1])}
 	if len(parts) == 3 {
 		n, err := number.Uint(parts[2], 16)
 		if err != nil {
-			return Assembly{}, fmt.Errorf("invalid --assembly %q: size %q", s, parts[2])
+			return Assembly{}, fmt.Errorf("invalid --assembly %q: size %q%s", s, parts[2], number.Hint(parts[2]))
 		}
 		a.Size = int(n)
 	}
@@ -569,14 +569,14 @@ func addTag(ts *logix.TagServer, t Tag) error {
 			if signed {
 				n, perr := number.Int(p, 64)
 				if perr != nil {
-					return fmt.Errorf("value %q", p)
+					return fmt.Errorf("value %q%s", p, number.Hint(p))
 				}
 				is = append(is, n)
 				continue
 			}
 			n, perr := number.Uint(p, 64)
 			if perr != nil {
-				return fmt.Errorf("value %q", p)
+				return fmt.Errorf("value %q%s", p, number.Hint(p))
 			}
 			us = append(us, n)
 		}

@@ -69,7 +69,7 @@ func ParseRoute(s string) (cip.Path, error) {
 		port, link, _ := strings.Cut(strings.TrimSpace(hop), "/")
 		for _, n := range []string{port, link} {
 			if number.Ambiguous(n) {
-				return nil, invalid(errs.CodeInvalidPath, "invalid --route %s: %q is not clear, write it in decimal without a leading zero or as 0x hex", strings.TrimSpace(s), n)
+				return nil, invalid(errs.CodeInvalidPath, "invalid --route %s%s", strings.TrimSpace(s), number.Hint(n))
 			}
 		}
 	}

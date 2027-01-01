@@ -7,18 +7,18 @@
 
 ## Summary
 
-Corrections from a review of every command: numbers are read one way, a command that drives outputs ends when it is told to, and what cannot work is refused before a connection. Some invocations that were accepted are refused now, and some exit codes were wrong and changed: see Changed behaviour. The format of snapshots does not change.
+Corrections from a review of every command: a number that readers disagree about is refused, a command that drives outputs ends when it is told to, and what cannot work is refused before a connection. Some invocations that were accepted are refused now, and some exit codes were wrong and changed: see Changed behaviour. The format of snapshots does not change.
 
 ## Changed behaviour
 
 ### Numbers
 
-- **A leading zero means nothing.** `0100` is one hundred in every argument, flag, adapter model text and EDS specification. It was octal (64), and `tag write --value 0100` wrote 64. Decimal and `0x` hex are the two notations: `0b11`, `0o17` and `1_000` are refused. A path or a route with a leading zero (`@4/0100/3`, `--route 1/01`) is refused, exit 3. A bare number in a YAML file is still YAML's to read ([docs/adapter-config.md](docs/adapter-config.md)).
-- **Environment variables** take `0x` hex too.
+- **An ambiguous number is refused**, in every argument, flag, environment variable, adapter model text and EDS specification, before a connection: an integer with a leading zero (`0100`), and `0b11`, `0o17` and `1_000`. They were read by Go's syntax: `tag write --value 0100` wrote 64. Nothing is reinterpreted: what is still accepted has the value that it had. Write decimal without a leading zero, or `0x` hex. The exit code is 3, or 2 for a flag that is a number. A floating-point value may have leading zeros; it never was octal. A bare number in a YAML file is still YAML's to read ([docs/adapter-config.md](docs/adapter-config.md)).
+- **Environment variables** take `0x` hex too. `ETHERNETIPCTL_PORT=044818`, which was decimal, is refused.
 
 ### Commands that change a device
 
-- **`forward-open` takes a route only from `--route`**, no longer from `ETHERNETIPCTL_ROUTE`, and says so on stderr.
+- **A change needs a choice of route.** With `ETHERNETIPCTL_ROUTE` set and no `--route`, `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close` and `io` are refused before a connection (exit 3, `invalid_flag_combination`). `forward-open` and `forward-close` took the variable before; the others went to the host itself, with a line on stderr. Give `--route 1/0`, or `--route=` for the host itself. A script that sets the variable and changes something has to say which.
 - **`write` and `tag write` with a string type need `--value`.** Without it they wrote an empty string. `--value ""` does that now.
 
 ### Exit codes and errors
@@ -48,8 +48,12 @@ Corrections from a review of every command: numbers are read one way, a command 
 ### Fixed
 
 - **Text of an EDS file** is escaped on a terminal, as other texts of files and devices are.
-- **`forward-open`** whose Forward_Close is refused says that the connection is open, and gives the three numbers that `forward-close` needs.
+- **`forward-open`** whose Forward_Close is refused says that the connection is open, and gives the three numbers that `forward-close` needs, and that it needs the same `--route`.
 - **`adapter --check`** checks `--io-address`, as it does `--listen`.
+
+### Dependencies
+
+- go-ethernetip v0.26.0: among others, a session that the device no longer knows (0x64) ends, a deadline is named also when the socket fails first, and `eds validate` warns of a number that was read as octal.
 
 ### Documentation
 

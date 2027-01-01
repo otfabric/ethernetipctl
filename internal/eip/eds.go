@@ -196,7 +196,7 @@ func parseSpecAssembly(s string) (eds.SpecAssembly, error) {
 	in, err1 := number.Uint(strings.TrimSpace(parts[0]), 32)
 	size, err2 := number.Uint(strings.TrimSpace(parts[1]), 16)
 	if err1 != nil || err2 != nil || in == 0 {
-		return eds.SpecAssembly{}, invalid(errs.CodeInvalidValue, "invalid --assembly %q: instance:size[:name]", s)
+		return eds.SpecAssembly{}, invalid(errs.CodeInvalidValue, "invalid --assembly %q: instance:size[:name]%s", s, number.Hint(parts[:2]...))
 	}
 	a := eds.SpecAssembly{Instance: uint32(in), Size: int(size), Name: fmt.Sprintf("Assembly %d", in)}
 	if len(parts) == 3 && strings.TrimSpace(parts[2]) != "" {
@@ -207,8 +207,8 @@ func parseSpecAssembly(s string) (eds.SpecAssembly, error) {
 
 // parseSpecConnection parses config:output:input:output-size:input-size[:rpi[:name]].
 func parseSpecConnection(s string) (eds.SpecConnection, error) {
-	bad := invalid(errs.CodeInvalidValue, "invalid --connection %q: config:output:input:output-size:input-size[:rpi[:name]]", s)
 	parts := strings.SplitN(s, ":", 7)
+	bad := invalid(errs.CodeInvalidValue, "invalid --connection %q: config:output:input:output-size:input-size[:rpi[:name]]%s", s, number.Hint(parts[:min(5, len(parts))]...))
 	if len(parts) < 5 {
 		return eds.SpecConnection{}, bad
 	}

@@ -381,16 +381,12 @@ func TestIOAndForwardOpenElectronicKey(t *testing.T) {
 	}
 }
 
-// TestIORoute: io takes --route, as forward-open does, and only from the command line:
-// ETHERNETIPCTL_ROUTE is not used, and one line on stderr says so.
+// TestIORoute: io takes --route, as forward-open does, and refuses a malformed one.
 func TestIORoute(t *testing.T) {
 	f := startFixture(t)
 	f.run(t, ioArgs("152", "0", "--route", "1/0", "--count", "1")...).want(t, 0)
 	f.run(t, ioArgs("152", "0", "--route", "1/2", "--count", "1")...).want(t, 6)
 	f.run(t, ioArgs("152", "0", "--route", "x/y", "--count", "1")...).want(t, 3).errHas(t, "--route")
-	// The fixture has no port 2: the variable's route would be refused.
-	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2")
-	f.run(t, ioArgs("152", "0", "--count", "1")...).want(t, 0).errHas(t, "ETHERNETIPCTL_ROUTE=1/2 is not used")
 }
 
 // TestForwardCloseTable: forward-close --format table names the target, the triad and the

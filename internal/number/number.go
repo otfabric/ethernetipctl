@@ -3,9 +3,10 @@
 // Package number reads the integers of the command line, of the environment and of the
 // adapter's files.
 //
-// An integer is decimal, or hex with the prefix 0x. Digits after a leading zero stay
-// decimal: 0100 is one hundred, and not the octal 64 that Go's own syntax makes of it. What
-// other forms Go's syntax has (0b, 0o, digits separated by "_") are no numbers here.
+// An integer is decimal, or hex with the prefix 0x. A decimal number with a leading zero is
+// refused: 0100 is one hundred to one reader and the octal 64 to another, Go's own syntax and
+// ethernetipctl before v0.18.0 among them. So are the other forms of Go's syntax (0b, 0o,
+// digits separated by "_").
 package number
 
 import (
@@ -14,39 +15,64 @@ import (
 	"strings"
 )
 
-// Uint reads an unsigned integer of at most bits bits. Its errors are those of
-// [strconv.ParseUint].
+// ErrAmbiguous is the error of a number that readers disagree about.
+var ErrAmbiguous = errors.New("not clear: write it in decimal without a leading zero, or as 0x hex")
+
+// Uint reads an unsigned integer of at most bits bits. Its errors are ErrAmbiguous and those
+// of [strconv.ParseUint].
 func Uint(s string, bits int) (uint64, error) {
+	if Ambiguous(s) {
+		return 0, ErrAmbiguous
+	}
 	digits, base := prefix(s)
 	v, err := strconv.ParseUint(digits, base, bits)
 	return v, named(err, s)
 }
 
 // Int reads an integer of at most bits bits, with an optional sign before its digits or its
-// prefix (-5, -0x5). Its errors are those of [strconv.ParseInt].
+// prefix (-5, -0x5). Its errors are ErrAmbiguous and those of [strconv.ParseInt].
 func Int(s string, bits int) (int64, error) {
-	sign, rest := "+", s
-	if s != "" && (s[0] == '-' || s[0] == '+') {
-		sign, rest = s[:1], s[1:]
+	if Ambiguous(s) {
+		return 0, ErrAmbiguous
 	}
+	sign, rest := split(s)
 	digits, base := prefix(rest)
 	v, err := strconv.ParseInt(sign+digits, base, bits)
 	return v, named(err, s)
 }
 
-// Ambiguous tells whether s is a number that readers disagree about: one that Go's syntax
-// takes for another number than this package does, or that it takes and this package does
-// not. go-ethernetip reads the numbers of a path and of a route by Go's syntax.
+// Ambiguous tells whether s, with or without a sign, is a number that readers disagree
+// about: one in decimal digits with a leading zero, or one that only Go's syntax has.
 func Ambiguous(s string) bool {
+	_, s = split(s)
 	if len(s) > 1 && s[0] == '0' && strings.Trim(s, "0123456789") == "" {
 		return true
 	}
-	theirs, err := strconv.ParseUint(s, 0, 64)
-	if err != nil {
+	if _, err := strconv.ParseUint(s, 0, 64); err != nil {
 		return false
 	}
-	ours, err := Uint(s, 64)
-	return err != nil || ours != theirs
+	digits, base := prefix(s)
+	_, err := strconv.ParseUint(digits, base, 64)
+	return err != nil
+}
+
+// Hint is what to add to a message that refuses one of parts as a number: why, when it is
+// ambiguous, and nothing otherwise.
+func Hint(parts ...string) string {
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); Ambiguous(p) {
+			return ": " + strconv.Quote(p) + " is " + ErrAmbiguous.Error()
+		}
+	}
+	return ""
+}
+
+// split returns the sign of s, "+" without one, and the rest.
+func split(s string) (sign, rest string) {
+	if s != "" && (s[0] == '-' || s[0] == '+') {
+		return s[:1], s[1:]
+	}
+	return "+", s
 }
 
 func prefix(s string) (digits string, base int) {

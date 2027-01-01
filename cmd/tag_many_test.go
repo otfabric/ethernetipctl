@@ -87,10 +87,6 @@ func TestTagWriteMany(t *testing.T) {
 	if n := writes.Load(); n != 0 {
 		t.Errorf("%d writes by invalid invocations", n)
 	}
-	t.Setenv("ETHERNETIPCTL_ROUTE", "1/2")
-	if r := f.run(t, "tag", "write-many", "ADDR", "Flags=DINT:1", "--yes").want(t, 0); !strings.Contains(r.stderr, "ETHERNETIPCTL_ROUTE=1/2 is not used") {
-		t.Errorf("stderr %q", r.stderr)
-	}
 }
 
 // A connection that ends after the request leaves the writes of that message unknown and

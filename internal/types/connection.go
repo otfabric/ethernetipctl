@@ -114,7 +114,7 @@ func (r *ForwardOpenResult) MarshalTextOutput() (string, error) {
 	if r.Closed {
 		b.WriteString("closed again with Forward_Close\n")
 	} else {
-		_, _ = fmt.Fprintf(&b, "kept open: close it with forward-close %s --connection-serial %d --originator-vendor %d --originator-serial %d and the same path flags\n",
+		_, _ = fmt.Fprintf(&b, "kept open: close it with forward-close %s --connection-serial %d --originator-vendor %d --originator-serial %d and the same --route and path flags\n",
 			r.Target, r.Connection.ConnectionSerial, r.Connection.OriginatorVendor, r.Connection.OriginatorSerial)
 	}
 	return b.String(), nil

@@ -173,7 +173,7 @@ Claims about the tool stand at one of these levels, as in go-ethernetip's [INTER
 ethernetipctl <command> [arguments] [flags]
 ```
 
-Numbers, in arguments and flags, are decimal or hex with `0x`, and may have a sign. A leading zero means nothing: `0100` is one hundred. There is no octal and no binary notation.
+Numbers, in arguments and flags, are decimal or hex with `0x`, and may have a sign. A decimal number with a leading zero is refused, because readers disagree about it (`0100` is one hundred or the octal 64): write `100`. There is no octal and no binary notation. Only a floating-point value (`--type REAL`) may have leading zeros.
 
 A device is named as `host[:port]`: an IPv4 address or a host name, port 44818 unless `--port` or the host says otherwise. IPv6, prefixes, ranges, lists and wildcards are refused: every command addresses one device.
 
@@ -274,7 +274,7 @@ $ echo $?
 6
 ```
 
-Paths are `@class/instance/attribute` with decimal or `0x` hex numbers, or the hex octets of a padded EPATH (`"20 01 24 01 30 07"`). A number with leading zeros is refused in a path and in a route. Classes in `object` are numbers or names (`identity`, `tcp/ip interface`, `0xF6`).
+Paths are `@class/instance/attribute` with decimal or `0x` hex numbers, or the hex octets of a padded EPATH (`"20 01 24 01 30 07"`). Classes in `object` are numbers or names (`identity`, `tcp/ip interface`, `0xF6`).
 
 ### Connections and I/O
 
@@ -463,7 +463,7 @@ The container image `ghcr.io/otfabric/ethernetipctl` (linux/amd64 and linux/arm6
 
 - **Writes need explicit intent.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `io` with output data (`--output-size` above 0), and `forward-open` and `io` with `--config-data` do nothing without `--yes`: they validate the invocation, open no connection, send nothing and exit `2` (`confirmation_required`). `--yes` has no environment variable on purpose.
 - **No scanning.** `discover` sends one ListIdentity datagram to the one address you give (a broadcast address reaches one segment); every other command talks to one device. Prefixes, ranges, lists and wildcards are refused.
-- **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open` and `io` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route`, they send the change to the host on the command line and say on stderr that the variable is not used. `ETHERNETIPCTL_PORT` does apply to them: it is the port of a host that names none.
+- **A change goes where the command line says.** `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close` and `io` take a route only from `--route`. With `ETHERNETIPCTL_ROUTE` set and no `--route` they are refused before a connection (exit 3): give `--route 1/0`, or `--route=` for the host itself. `ETHERNETIPCTL_PORT` does apply to them: it is the port of a host that names none.
 - **`--config-data` writes the configuration assembly.** `forward-open` and `io` send it in the connection path, and the device takes it as its configuration when it accepts the connection: hence `--yes`.
 - **Requests are never repeated.** After a timeout, a write may or may not have been executed: read back before you write again.
 - **I/O connections write outputs.** An exclusive-owner connection sends output data at every RPI: `--output-data` (zeros without it) from the first datagram on, in idle mode from the first datagram with `--idle`. Use an input-only connection (`--output` the heartbeat point, `--output-size 0`) to watch inputs without writing anything.
@@ -513,7 +513,7 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 | `ETHERNETIPCTL_FORMAT` (`ETHERNETIPCTL_OUTPUT_FORMAT` stays accepted) | `--format` |
 | `ETHERNETIPCTL_TIMEOUT` | `--timeout` |
 | `ETHERNETIPCTL_PORT` | `--port` |
-| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `io`) |
+| `ETHERNETIPCTL_ROUTE` | `--route` of the reading commands (not of `write`, `reset`, `assembly write`, `tag write`, `tag write-many`, `forward-open`, `forward-close`, `io`) |
 | `ETHERNETIPCTL_CONNECTED` | `--connected` |
 | `ETHERNETIPCTL_TYPE` | `read --type` |
 | `ETHERNETIPCTL_DISCOVER_ADDRESS` | `discover --address` |
@@ -523,7 +523,7 @@ See [docs/json-output.md](docs/json-output.md) (field conventions, a stable cont
 | `ETHERNETIPCTL_ADAPTER_PROJECT` | `adapter --project` |
 | `ETHERNETIPCTL_ADAPTER_SCENARIO` | `adapter --scenario` |
 
-A flag on the command line wins over its variable. A command that changes the device takes its route only from `--route`: with `ETHERNETIPCTL_ROUTE` set and no `--route`, it goes to the host on the command line and prints `ETHERNETIPCTL_ROUTE=1/0 is not used: a change takes its route only from --route` on stderr. A malformed value (`ETHERNETIPCTL_PORT=banana`) is an error (exit 3) before anything runs.
+A flag on the command line wins over its variable. A command that changes the device takes its route only from `--route`: with `ETHERNETIPCTL_ROUTE` set and no `--route` it is refused (exit 3) until `--route` says which: `--route 1/0`, or `--route=` for the host itself. A malformed value (`ETHERNETIPCTL_PORT=banana`) is an error (exit 3) before anything runs.
 
 ---
 
