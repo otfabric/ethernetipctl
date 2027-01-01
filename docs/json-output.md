@@ -55,9 +55,9 @@ Used by `identify`, `status` and `discover`.
 | `interfaces` | `target`, `count`, `interfaces`: `type`, `type_name`, `data` |
 | `read`, `write`, `assembly read`, `assembly write` | `target`, `route`, `connected`, `service` (`"Get_Attribute_Single"`, `"Get_Attributes_All"`, `"Set_Attribute_Single"`), `path`, `class`, `class_name`, `instance`, `attribute` (omitted for Get_Attributes_All), `length`, `data`, `type` and `value` (with `--type`, which the assembly commands do not have), `rtt_ms` |
 | `objects` | `target`, `route`, `connected`, `count`, `objects`: `class`, `hex` (`"0xF5"`), `name`, `vendor_specific` |
-| `object` | `target`, `route`, `connected`, `class`, `class_name`, `class_attributes` (`attribute`, `name`: `revision`, `max_instance`, `number_of_instances`, `max_class_attribute`, `max_instance_attribute`; `data` and `value`, or `error`), `instance`, `instance_data` or `instance_error` |
+| `object` | `target`, `route`, `connected`, `class`, `class_name`, `class_attributes` (`attribute`, `name`: `revision`, `max_instance`, `number_of_instances`, `max_class_attribute`, `max_instance_attribute`; `data` and `value`, or `error`, which an answer that is no number has next to its `data`), `instance`, `instance_data` (`""` for an instance that answers without data) or `instance_error` |
 | `reset` | `target`, `route`, `type`, `rtt_ms` |
-| `connections` | `target`, `route`, `connected`, `max_connections` and `active_connections` (omitted where the device lacks them), `counters`: `attribute`, `name` (`open_requests`, `open_format_rejects`, `open_resource_rejects`, `open_other_rejects`, `close_requests`, `close_format_rejects`, `close_other_rejects`, `connection_timeouts`), `value` or `error` |
+| `connections` | `target`, `route`, `connected`, `max_connections` and `active_connections` (omitted where the device lacks them or answers with no number), `counters`: `attribute`, `name` (`open_requests`, `open_format_rejects`, `open_resource_rejects`, `open_other_rejects`, `close_requests`, `close_format_rejects`, `close_other_rejects`, `connection_timeouts`), `value` or `error` |
 | `session` | `target`, `route` (with `--connected`), `local`, `session` (the handle), `connection` (with `--connected`), `held_ms`, `duration_ms` |
 | `forward-open` | `target`, `route`, `service` (`"Forward_Open"`, `"Large_Forward_Open"`), `transport` (`"class 1 cyclic"`), `ot_size`, `to_size` (connection sizes), `connection`, `closed`, `rtt_ms` |
 | `forward-close` | `target`, `route`, `connection_serial`, `originator_vendor`, `originator_serial`, `path`, `rtt_ms` |
@@ -82,7 +82,7 @@ Used by `identify`, `status` and `discover`.
 
 A `connection` object has `class`, `ot_connection_id`, `to_connection_id`, `connection_serial`, `originator_vendor`, `originator_serial` (the triad forward-close needs), `ot_rpi_ms`, `to_rpi_ms`, `path`.
 
-The `detail` of the `diagnose` checks: `tcp-connect` `address`; `register-session` `session` (`"0x…"`); `list-identity` `product_name`, `vendor_id`, `revision`, `state`, `status`; `list-services` `services` (names, comma-separated); `identity` `product_name`, `product_code`, `serial_number`; `tcpip-interface` `status`, `ip`, `mask`, `gateway`, `host_name` (when set); `ethernet-link` `speed_mbps`, `link_active`, `full_duplex`, `mac`; `connection-manager` the eight counters by name.
+The `detail` of the `diagnose` checks: `tcp-connect` `address`; `register-session` `session`; `list-identity` `product_name`, `vendor_id`, `revision`, `state`, `state_name`, `status`, `status_flags`; `list-services` `services` (as `services` has them); `identity` `product_name`, `product_code`, `serial_number`; `tcpip-interface` `status`, `ip`, `mask`, `gateway`, `host_name` (when set); `ethernet-link` `speed_mbps`, `link_active`, `full_duplex`, `mac`; `connection-manager` the eight counters by name. A field of `detail` has the type that the field of its name has in the other commands: `session`, `serial_number`, `state` and `status` are numbers.
 
 ## Logix projects
 

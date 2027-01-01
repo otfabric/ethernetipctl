@@ -130,8 +130,8 @@ func (r *ObjectsResult) TableRows() [][]string {
 	return rows
 }
 
-// AttributeValue is one attribute of an object: its value as hex, decoded where its type is
-// known, or the error the target answered.
+// AttributeValue is one attribute of an object: its value as hex and as a number, or the error
+// the target answered. An answer that is no number has its error, and its octets if any.
 type AttributeValue struct {
 	Attribute uint16     `json:"attribute"`
 	Name      string     `json:"name"`
@@ -159,7 +159,7 @@ type ObjectResult struct {
 	// Instance is the instance read with Get_Attributes_All, InstanceData its data;
 	// InstanceError is set when the read failed.
 	Instance      uint32     `json:"instance"`
-	InstanceData  string     `json:"instance_data,omitempty"`
+	InstanceData  *string    `json:"instance_data,omitempty"`
 	InstanceError *ErrorInfo `json:"instance_error,omitempty"`
 }
 
@@ -175,9 +175,17 @@ func (r *ObjectResult) MarshalTextOutput() (string, error) {
 	if r.InstanceError != nil {
 		_, _ = fmt.Fprintf(&b, "  error: %s\n", r.InstanceError.Message)
 	} else {
-		_, _ = fmt.Fprintf(&b, "  %s\n", hexDump(r.InstanceData))
+		_, _ = fmt.Fprintf(&b, "  %s\n", r.instanceText())
 	}
 	return b.String(), nil
+}
+
+// instanceText is the data of the instance; an instance without an attribute has none.
+func (r *ObjectResult) instanceText() string {
+	if r.InstanceData == nil || *r.InstanceData == "" {
+		return "(no data)"
+	}
+	return hexDump(*r.InstanceData)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -191,7 +199,7 @@ func (r *ObjectResult) TableRows() [][]string {
 	for _, a := range r.ClassAttributes {
 		rows = append(rows, []string{"0", strconv.Itoa(int(a.Attribute)), a.Name, a.text()})
 	}
-	v := hexDump(r.InstanceData)
+	v := r.instanceText()
 	if r.InstanceError != nil {
 		v = "error: " + r.InstanceError.Message
 	}

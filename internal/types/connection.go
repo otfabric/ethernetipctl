@@ -189,10 +189,11 @@ func (s *IOSample) TableRows() [][]string {
 type Check struct {
 	Name string `json:"name"`
 	// Status is "ok", "error" or "skipped" (a check that needs one that failed).
-	Status     string         `json:"status"`
-	DurationMs float64        `json:"duration_ms"`
-	Detail     map[string]any `json:"detail,omitempty"`
-	Error      *ErrorInfo     `json:"error,omitempty"`
+	Status     string  `json:"status"`
+	DurationMs float64 `json:"duration_ms"`
+	// Detail has the fields of the other commands under their names, with their types.
+	Detail map[string]any `json:"detail,omitempty"`
+	Error  *ErrorInfo     `json:"error,omitempty"`
 }
 
 // DiagnoseResult is the result of `diagnose`.
@@ -225,8 +226,9 @@ func (c Check) detailText() string {
 	return DetailText(c.Detail)
 }
 
-// DetailText renders a map as key=value pairs in key order; what does not print (a
-// device's product or host name may hold anything) is escaped.
+// DetailText renders a map as key=value pairs in key order, without the texts that are empty;
+// what does not print (a device's product or host name may hold anything) is escaped.
+// Handles, serial numbers and status words are in hex, as in the other commands.
 func DetailText(m map[string]any) string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -235,7 +237,26 @@ func DetailText(m map[string]any) string {
 	sortStrings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s=%v", k, m[k]))
+		v := m[k]
+		switch x := v.(type) {
+		case string:
+			if x == "" {
+				continue
+			}
+		case uint16:
+			if k == "status" {
+				v = fmt.Sprintf("0x%04X", x)
+			}
+		case uint32:
+			v = fmt.Sprintf("0x%08X", x)
+		case []Service:
+			names := make([]string, len(x))
+			for i, s := range x {
+				names[i] = s.Name
+			}
+			v = strings.Join(names, ",")
+		}
+		parts = append(parts, fmt.Sprintf("%s=%v", k, v))
 	}
 	return printable(strings.Join(parts, " "))
 }

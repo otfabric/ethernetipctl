@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -90,25 +89,26 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 				return nil, err
 			}
 			id := IdentityOf(li.Identity, true)
-			return map[string]any{"product_name": id.ProductName, "vendor_id": id.VendorID, "revision": id.Revision, "state": id.StateName, "status": strings.TrimSpace(fmt.Sprintf("0x%04X %s", id.Status, id.StatusFlags))}, nil
+			return map[string]any{"product_name": id.ProductName, "vendor_id": id.VendorID, "revision": id.Revision,
+				"state": *id.State, "state_name": id.StateName, "status": id.Status, "status_flags": id.StatusFlags}, nil
 		}},
 		{"list-services", func() (map[string]any, error) {
 			sv, err := c.ListServices(ctx)
 			if err != nil {
 				return nil, err
 			}
-			names := make([]string, len(sv))
+			services := make([]types.Service, len(sv))
 			for i, s := range sv {
-				names[i] = s.Name
+				services[i] = serviceOf(s)
 			}
-			return map[string]any{"services": strings.Join(names, ",")}, nil
+			return map[string]any{"services": services}, nil
 		}},
 		{"identity", func() (map[string]any, error) {
 			id, err := c.Identity(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"product_name": id.ProductName, "serial_number": fmt.Sprintf("0x%08X", id.SerialNumber), "product_code": id.ProductCode}, nil
+			return map[string]any{"product_name": id.ProductName, "serial_number": id.SerialNumber, "product_code": id.ProductCode}, nil
 		}},
 		{"tcpip-interface", func() (map[string]any, error) { return tcpipDetail(ctx, c) }},
 		{"ethernet-link", func() (map[string]any, error) { return linkDetail(ctx, c) }},
@@ -120,10 +120,9 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 			m := map[string]any{}
 			for _, k := range cs {
 				if k.Error != nil {
-					// The device answered and refused the attribute (OpENer's
-					// Connection Manager instance has none): a refusal, not an
-					// internal error.
-					e := errs.New(errs.KindRefused, k.Error.Code,
+					// The device refused the attribute (OpENer's Connection Manager
+					// instance has none), or its answer is no number.
+					e := errs.New(errs.Kind(k.Error.Kind), k.Error.Code,
 						fmt.Sprintf("attribute %d (%s): %s", k.Attribute, k.Name, k.Error.Message), nil)
 					if k.Error.CIPStatus != nil {
 						e.CIP = &errs.CIPStatus{General: *k.Error.CIPStatus, Extended: k.Error.ExtendedStatus}
@@ -138,7 +137,7 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 	if dialErr != nil {
 		r.Checks = append(r.Checks, types.Check{Name: "register-session", Status: "skipped"})
 	} else {
-		add("register-session", total-dialDur, map[string]any{"session": fmt.Sprintf("0x%08X", c.Session())}, cerr)
+		add("register-session", total-dialDur, map[string]any{"session": c.Session()}, cerr)
 	}
 	for _, ch := range checks {
 		if dialErr != nil || cerr != nil {
