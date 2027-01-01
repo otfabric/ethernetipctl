@@ -8,7 +8,7 @@ A simulated one takes the place of yours. With a real controller, leave this ste
 
 ```bash
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project plant.L5X --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 ```
@@ -47,7 +47,7 @@ Another version of the project is downloaded: a member has another type, and a t
 docker rm -f plc
 sed 's/Name="High" DataType="REAL" Dimension/Name="High" DataType="DINT" Dimension/; s/Name="High" DataType="REAL" Radix="Float" Value="12.5"/Name="High" DataType="DINT" Radix="Decimal" Value="12"/; s/Tag Name="MaxSpeed"/Tag Name="TopSpeed"/' plant.L5X > other.L5X
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project other.L5X --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 ethernetipctl project compare plant.L5X --controller 127.0.0.1 --accept constant,member-access || echo "exit code $?"

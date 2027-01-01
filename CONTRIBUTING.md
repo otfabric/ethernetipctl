@@ -130,6 +130,7 @@ cmd/tag/               Rockwell Logix tag commands
 cmd/eds/               EDS commands
 cmd/project/           Logix projects: inspect, validate, compare
 cmd/generate/          Go code from a Logix project
+cmd/snapshot/          Snapshots of Logix tags: take, inspect, compare
 cmd/adapter/           Simulated adapter
 internal/eip/          What the commands do with go-ethernetip, error classification
 internal/adapter/      The adapter model and server
@@ -139,7 +140,9 @@ internal/types/        Output data models
 internal/runner/       Command wiring, formatted and streaming runs, fatal rendering
 internal/errs/         Typed errors, stable codes, exit-code mapping
 internal/cli/          Shared Cobra helpers
-docs/                  Exit codes, JSON output contract, adapter model reference
+e2e/                   Tests of the built binary
+interop/               The image against independent clients, and the guides (Docker)
+docs/                  Exit codes, JSON output contract, commands, adapter model reference, guides
 ```
 
 ## License
@@ -150,9 +153,9 @@ By contributing to `ethernetipctl`, you agree that your contributions will be li
 
 | Event | Workflow | What runs |
 |---|---|---|
-| Pull request | `pr.yml` | `docs.yml` (docsync, otfabric-policy) always; `ci.yml` unless every changed file is documentation; then `OT Fabric Required Checks` |
+| Pull request | `pr.yml` | `docs.yml` (docsync, otfabric-policy) always; `ci.yml` and `interop.yml` unless every changed file is documentation; then `OT Fabric Required Checks` |
 | Push to a branch | none | nothing; dispatch `ci.yml` to test a branch without a pull request |
-| Push to `main` | `docs.yml` | the light checks; the merged commit was tested as the pull request's merge commit |
+| Push to `main` | `docs.yml`, `ci.yml` | the light checks, and CI again |
 | Release | `release.yml` | the release workflow tests the release commit again |
 
-Documentation means an added or modified `*.md` file outside `.github/`, `testdata/` and `vendor/`, other than `AGENTS.md` and `CLAUDE.md`. A deleted or renamed document, or any other file, runs everything. `OT Fabric Required Checks` fails unless every job that applies succeeded; its summary lists them.
+Documentation means an added or modified `*.md` file outside `.github/`, `testdata/` and `vendor/`, other than `AGENTS.md`, `CLAUDE.md` and those that tests read (`code-paths` in `pr.yml`: the guides, the contracts and the command reference). A deleted or renamed document, or any other file, runs everything. `OT Fabric Required Checks` fails unless every job that applies succeeded; its summary lists them.
