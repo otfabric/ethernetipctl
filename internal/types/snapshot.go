@@ -177,7 +177,7 @@ func (r *SnapshotTakeResult) TableRows() [][]string { return tagRows(r.Tags) }
 // MarshalTextOutput implements format.TextMarshaler.
 func (r *SnapshotInspectResult) MarshalTextOutput() (string, error) {
 	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s: a snapshot, version %d, %d of %d tags read in full\n", r.File, r.Version, r.Count-r.Failed, r.Count)
+	_, _ = fmt.Fprintf(&b, "%s: a snapshot, version %d, %d of %d tags read in full\n", printable(r.File), r.Version, r.Count-r.Failed, r.Count)
 	infoLines(&b, &r.SnapshotInfo)
 	tagLines(&b, r.Tags)
 	omittedLine(&b, r.Omitted)
@@ -199,7 +199,7 @@ type SnapshotSource struct {
 
 func (s *SnapshotSource) name() string {
 	if s.SnapshotFile != nil {
-		return s.File
+		return printable(s.File)
 	}
 	return s.via()
 }
@@ -229,6 +229,9 @@ type SnapshotTagDiff struct {
 	Schema      string               `json:"schema"`
 	Values      string               `json:"values"`
 	Differences []SnapshotDifference `json:"differences"`
+	// Omitted counts the values of the tag that differ or were not read and that Differences
+	// does not list, because the report would be too large.
+	Omitted int `json:"omitted"`
 }
 
 // SnapshotCompareResult is the result of `snapshot compare`.
@@ -293,10 +296,17 @@ func (r *SnapshotCompareResult) MarshalTextOutput() (string, error) {
 	for i := range r.Tags {
 		_, _ = fmt.Fprintf(&b, "  %-24s %s\n", printable(r.Tags[i].Name), r.Tags[i].Outcome)
 		diffLines(&b, r.Tags[i].Differences)
+		if n := r.Tags[i].Omitted; n > 0 {
+			_, _ = fmt.Fprintf(&b, "      %s\n", notListed(n))
+		}
 	}
-	omittedLine(&b, r.Omitted)
+	if r.Omitted > 0 {
+		_, _ = fmt.Fprintf(&b, "Omitted  %d in all: too many to list, and part of the outcomes\n", r.Omitted)
+	}
 	return b.String(), nil
 }
+
+func notListed(n int) string { return fmt.Sprintf("and %d more values, not listed", n) }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *SnapshotCompareResult) TableHeaders() []string {
@@ -308,12 +318,15 @@ func (r *SnapshotCompareResult) TableRows() [][]string {
 	rows := make([][]string, 0, len(r.Tags))
 	for i := range r.Tags {
 		t := &r.Tags[i]
-		if len(t.Differences) == 0 {
+		if len(t.Differences) == 0 && t.Omitted == 0 {
 			rows = append(rows, []string{printable(t.Name), t.Outcome, t.Schema, t.Values, "-", "-", "-", "-"})
 		}
 		for _, d := range t.Differences {
 			before, after := d.sides()
 			rows = append(rows, []string{printable(t.Name), t.Outcome, t.Schema, t.Values, d.Code, printable(d.Name), before, after})
+		}
+		if t.Omitted > 0 {
+			rows = append(rows, []string{printable(t.Name), t.Outcome, t.Schema, t.Values, "-", notListed(t.Omitted), "-", "-"})
 		}
 	}
 	return rows

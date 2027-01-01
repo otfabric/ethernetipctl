@@ -101,20 +101,26 @@ func TestDeviceStringsEscaped(t *testing.T) {
 			Tags: []TagReadItem{{Tag: "T", Outcome: "read", Type: "STRING", Values: []any{odd}}, {Tag: "U", Outcome: "failed", Error: &ErrorInfo{Message: odd}}}},
 		"tag write-many": &TagWriteManyResult{Count: 1, Failed: 1, ExchangeError: &ErrorInfo{Message: odd},
 			Tags: []TagWriteItem{{Tag: "T", Outcome: "unknown", Type: "STRING", Values: []any{odd}, Error: &ErrorInfo{Message: odd}}}},
-		"project inspect": &ProjectInspectResult{Controller: ProjectController{Name: odd, Processor: odd, Revision: odd}, SchemaRevision: odd, SoftwareRevision: odd, TargetType: odd, TargetName: odd,
+		"project inspect": &ProjectInspectResult{ProjectSource: ProjectSource{File: odd}, Controller: ProjectController{Name: odd, Processor: odd, Revision: odd}, SchemaRevision: odd, SoftwareRevision: odd, TargetType: odd, TargetName: odd,
 			Types: []ProjectType{{Name: odd, Family: odd, Class: odd, Members: []ProjectMember{{Name: odd, Type: odd, Dims: []int{2}, Host: odd, Bit: new(int)}}}}, Programs: []ProjectProgram{{Name: odd}},
 			Tags:         []ProjectTag{{Name: odd, Type: odd, Usage: odd, Dims: []int{2}}, {Name: odd, AliasFor: odd}, {Name: odd, AliasFor: odd, Target: &ProjectTarget{Name: odd, Type: odd}}},
 			Instructions: []ProjectComponent{{Name: odd}}, Modules: []ProjectComponent{{Name: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
-		"project validate": &ProjectValidateResult{Accepted: &Accepted{Accept: []Acceptance{{Code: "type-not-described", Name: odd}}}, Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
-		"project compare": &ProjectCompareResult{Actual: &ProjectSource{}, Additional: []ProjectName{{Kind: "tag", Name: odd}},
+		"project validate": &ProjectValidateResult{ProjectSource: ProjectSource{File: odd}, Accepted: &Accepted{Accept: []Acceptance{{Code: "type-not-described", Name: odd}}}, Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
+		"project compare": &ProjectCompareResult{Required: ProjectSource{File: odd}, Actual: &ProjectSource{File: odd}, Additional: []ProjectName{{Kind: "tag", Name: odd}},
 			Declarations: []ProjectDeclaration{{ProjectName: ProjectName{Kind: "type", Name: odd}, Reasons: []ProjectReason{{Message: odd}}}, {ProjectName: ProjectName{Kind: "tag", Name: odd}, Needs: []ProjectName{{Name: odd}}}}},
 		"tag watch": &TagWatchRound{ControllerChanged: true, ExchangeError: &ErrorInfo{Message: odd},
 			Tags: []TagReadItem{{Tag: "T", Outcome: "read", Type: "STRING", Values: []any{odd}}, {Tag: "U", Outcome: "failed", Error: &ErrorInfo{Message: odd}}}},
 		"snapshot take":    &SnapshotTakeResult{SnapshotInfo: oddInfo, Tags: oddTags},
-		"snapshot inspect": &SnapshotInspectResult{SnapshotInfo: oddInfo, Tags: oddTags},
-		"snapshot compare": &SnapshotCompareResult{Before: SnapshotSource{SnapshotFile: &SnapshotFile{}}, After: SnapshotSource{Messaging: &Messaging{}},
+		"snapshot inspect": &SnapshotInspectResult{SnapshotFile: SnapshotFile{File: odd}, SnapshotInfo: oddInfo, Tags: oddTags},
+		"snapshot compare": &SnapshotCompareResult{Before: SnapshotSource{SnapshotFile: &SnapshotFile{File: odd}}, After: SnapshotSource{Messaging: &Messaging{}},
 			Types: []SnapshotTypeDiff{{Name: odd, Differences: oddDiffs}}, Tags: []SnapshotTagDiff{{Name: odd, Differences: oddDiffs}, {Name: odd}}},
-		"diagnose": &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},
+		"adapter": &AdapterEvent{Timestamp: "t", Event: "tag-write", Address: odd, Remote: odd, Service: odd, Status: odd, Tag: odd, Detail: odd,
+			Conn: &Connection{Path: odd}},
+		"eds inspect":   &EDSInspectResult{File: odd},
+		"eds validate":  &EDSValidateResult{File: odd},
+		"file":          &FileResult{Output: odd},
+		"adapter check": &AdapterCheckResult{ProjectSource: ProjectSource{File: odd}},
+		"diagnose":      &DiagnoseResult{Target: "t", Checks: []Check{{Name: "identity", Detail: map[string]any{"product": odd}}}},
 	} {
 		text, err := v.MarshalTextOutput()
 		if err != nil {
@@ -149,5 +155,30 @@ func TestResetNamesTheRoute(t *testing.T) {
 	r.Route = ""
 	if got := r.TableRows()[0][0]; got != "10.0.0.1:44818" {
 		t.Errorf("table TARGET without a route %q", got)
+	}
+}
+
+// What a comparison does not list has a line in its tag and one in all, in text and table.
+func TestOmittedOfAComparison(t *testing.T) {
+	side := SnapshotSource{SnapshotFile: &SnapshotFile{File: "f"}}
+	r := &SnapshotCompareResult{Before: side, After: side, Omitted: 7, Tags: []SnapshotTagDiff{
+		{Name: "A", Differences: []SnapshotDifference{{Code: "value", Name: "A[0]", Before: "1", After: "2"}}, Omitted: 3}, {Name: "B", Omitted: 4}, {Name: "C"},
+	}}
+	text, err := r.MarshalTextOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"A[0]: 1 -> 2\n      and 3 more values, not listed\n", " B ", "      and 4 more values, not listed\n", "Omitted  7 in all"} {
+		if !strings.Contains(text, line) {
+			t.Errorf("no %q in\n%s", line, text)
+		}
+	}
+	rows := r.TableRows()
+	if len(rows) != 4 || rows[1][5] != "and 3 more values, not listed" || rows[2][5] != "and 4 more values, not listed" || rows[3][5] != "-" {
+		t.Errorf("%v", rows)
+	}
+	r.Omitted, r.Tags = 0, r.Tags[2:]
+	if text, _ := r.MarshalTextOutput(); strings.Contains(text, "not listed") || strings.Contains(text, "Omitted") {
+		t.Error(text)
 	}
 }

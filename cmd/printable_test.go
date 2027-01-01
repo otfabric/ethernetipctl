@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,5 +96,45 @@ func TestJSONIsPrintable(t *testing.T) {
 	must(t, json.Unmarshal([]byte(r.stdout), &env))
 	if !strings.Contains(env.Error.Message, name) {
 		t.Errorf("message %q", env.Error.Message)
+	}
+}
+
+// The name of a file is escaped in a result as in an error, and is whole in JSON.
+func TestFileNamesStayPrintable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d\x1b[2J\n\u202e")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Skipf("this file system does not take the name: %v", err)
+	}
+	in := func(file string) string {
+		b, err := os.ReadFile(file)
+		must(t, err)
+		p := filepath.Join(dir, filepath.Base(file))
+		must(t, os.WriteFile(p, b, 0o600))
+		return p
+	}
+	eds, l5x, snapshot := in(adapterEDS), in(lineL5X), in(beforeJSON)
+	f := startFixture(t)
+	for _, args := range [][]string{
+		{"eds", "inspect", eds}, {"eds", "validate", eds}, {"eds", "generate", "--vendor-id", "1", "--product-name", "x", "--revision", "1.1", "--force", "--output", filepath.Join(dir, "new.eds")},
+		{"project", "inspect", l5x}, {"project", "validate", l5x}, {"project", "compare", l5x, l5x},
+		{"snapshot", "inspect", snapshot}, {"snapshot", "compare", snapshot, snapshot},
+		{"snapshot", "take", f.addr, "Count", "--force", "--output", filepath.Join(dir, "new.json")},
+		{"generate", "go", "--project", l5x, "--force", "--output", filepath.Join(dir, "new.go")},
+		{"adapter", "--project", l5x, "--check", "--allow-any-client"},
+	} {
+		for _, format := range []string{"text", "json", "table"} {
+			args := append(args, "--format", format)
+			r := run(t, args...)
+			if r.code > 1 {
+				t.Errorf("%v: exit %d, %s", args, r.code, r.stderr)
+			}
+			unprintableIn(t, r, args)
+			if format == "text" {
+				r.has(t, `d\x1b[2J\n\u202e`)
+			}
+			if format == "json" && !strings.Contains(fmt.Sprint(r.json(t)), dir) {
+				t.Errorf("%v: %s", args, r.stdout)
+			}
+		}
 	}
 }

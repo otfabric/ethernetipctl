@@ -53,6 +53,7 @@
     {
       "differences": [],
       "name": "Count",
+      "omitted": 0,
       "outcome": "equal",
       "schema": "compatible",
       "values": "equal"
@@ -60,6 +61,7 @@
     {
       "differences": [],
       "name": "Motors",
+      "omitted": 0,
       "outcome": "equal",
       "schema": "compatible",
       "values": "equal"
@@ -67,6 +69,7 @@
     {
       "differences": [],
       "name": "Name",
+      "omitted": 0,
       "outcome": "equal",
       "schema": "compatible",
       "values": "equal"
@@ -81,6 +84,7 @@
         }
       ],
       "name": "Nope",
+      "omitted": 0,
       "outcome": "indeterminate",
       "schema": "indeterminate",
       "values": "indeterminate"
@@ -88,6 +92,7 @@
     {
       "differences": [],
       "name": "Speed",
+      "omitted": 0,
       "outcome": "equal",
       "schema": "compatible",
       "values": "equal"
@@ -102,6 +107,7 @@
         }
       ],
       "name": "Values",
+      "omitted": 0,
       "outcome": "changed",
       "schema": "compatible",
       "values": "changed"

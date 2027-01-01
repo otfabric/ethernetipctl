@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -247,6 +248,7 @@ func snapshotTags(s *logixsnapshot.Snapshot) (_ []types.SnapshotTag, failed, omi
 		if t.State() != logixsnapshot.StateRead {
 			failed++
 		}
+		room.omitted += self.Tags[i].Omitted // each of them was not read: nothing else differs
 		for _, d := range self.Tags[i].Differences {
 			if d.Code != logixsnapshot.DiffUnreadable && d.Code != logixsnapshot.DiffListed {
 				continue
@@ -310,13 +312,10 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 	}
 	r.Outcome, r.Schema, r.Values = string(c.Outcome), c.Schema.String(), c.Values.String()
 	r.Identity, r.Project = c.Identity.String(), c.Project.String()
-	list, err := newLister(before, after)
-	if err != nil {
-		return nil, err
-	}
+	list := &lister{room: newRoom(), before: newUnread(before), after: newUnread(after)}
 	r.Types = make([]types.SnapshotTypeDiff, 0, len(c.Types))
 	for _, t := range c.Types {
-		r.Types = append(r.Types, types.SnapshotTypeDiff{Name: t.Name, Differences: list.differences(t.Differences)})
+		r.Types = append(r.Types, types.SnapshotTypeDiff{Name: t.Name, Differences: list.differences("", t.Differences)})
 	}
 	r.Tags = make([]types.SnapshotTagDiff, 0, len(c.Tags))
 	r.Summary = map[string]int{}
@@ -326,7 +325,11 @@ func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.Snap
 	for i := range c.Tags {
 		t := &c.Tags[i]
 		r.Summary[string(t.Outcome)]++
-		r.Tags = append(r.Tags, types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: list.differences(t.Differences)})
+		omitted := list.omitted
+		list.omitted += t.Omitted
+		x := types.SnapshotTagDiff{Name: t.Name, Outcome: string(t.Outcome), Schema: t.Schema.String(), Values: t.Values.String(), Differences: list.differences(t.Name, t.Differences)}
+		x.Omitted = list.omitted - omitted
+		r.Tags = append(r.Tags, x)
 	}
 	r.Omitted = list.omitted
 	return r, nil
@@ -338,32 +341,99 @@ var snapshotOutcomes = []logixsnapshot.Outcome{logixsnapshot.OutcomeEqual, logix
 // lister lists the differences of a comparison.
 type lister struct {
 	*room
-	before, after map[string]bool // the names of what each side could not read
+	before, after *unread
 }
 
-func newLister(before, after *logixsnapshot.Snapshot) (*lister, error) {
-	l := &lister{room: newRoom()}
-	for _, x := range []struct {
-		s  *logixsnapshot.Snapshot
-		to *map[string]bool
-	}{{before, &l.before}, {after, &l.after}} {
-		self, err := logixsnapshot.Compare(x.s, x.s)
-		if err != nil {
-			return nil, snapshotErr("", err)
+// unread tells which values a snapshot could not read. It looks at the one that is asked for: a
+// list of all of them has the full name of each, and is bounded as every report is.
+type unread struct {
+	tags    map[string]*logixsnapshot.Tag
+	types   map[string]*logixsnapshot.Type
+	members map[*logixsnapshot.Type]map[string]int
+}
+
+func newUnread(s *logixsnapshot.Snapshot) *unread {
+	u := &unread{tags: map[string]*logixsnapshot.Tag{}, types: map[string]*logixsnapshot.Type{}, members: map[*logixsnapshot.Type]map[string]int{}}
+	for i := range s.Tags {
+		u.tags[strings.ToLower(s.Tags[i].Name)] = &s.Tags[i]
+	}
+	for i := range s.Types {
+		u.types[strings.ToLower(s.Types[i].Name)] = &s.Types[i]
+	}
+	return u
+}
+
+// member returns the place of the member name in t, and -1 without one.
+func (u *unread) member(t *logixsnapshot.Type, name string) int {
+	if t == nil {
+		return -1
+	}
+	if u.members[t] == nil {
+		u.members[t] = make(map[string]int, len(t.Members))
+		for i := range t.Members {
+			u.members[t][strings.ToLower(t.Members[i].Name)] = i
 		}
-		*x.to = map[string]bool{}
-		for i := range self.Tags {
-			for _, d := range self.Tags[i].Differences {
-				if d.Code == logixsnapshot.DiffUnreadable {
-					(*x.to)[strings.ToLower(d.Path)] = true
+	}
+	if i, ok := u.members[t][strings.ToLower(name)]; ok {
+		return i
+	}
+	return -1
+}
+
+// has tells whether the value path of the tag could not be read.
+func (u *unread) has(tag, path string) bool {
+	t := u.tags[strings.ToLower(tag)]
+	if t == nil || len(path) < len(tag) {
+		return false
+	}
+	v, typ, dims, rest := &t.Value, t.Type, t.Dims, path[len(tag):]
+	for rest != "" {
+		var i int
+		if index, ok := strings.CutPrefix(rest, "["); ok {
+			index, rest, _ = strings.Cut(index, "]")
+			i, dims = elementOf(index, dims), nil
+		} else {
+			name := rest[1:]
+			if n := strings.IndexAny(name, ".["); n >= 0 {
+				name = name[:n]
+			}
+			rest = rest[1+len(name):]
+			st := u.types[strings.ToLower(typ)]
+			if i = u.member(st, name); i >= 0 {
+				typ, dims = st.Members[i].Type, nil
+				if n := st.Members[i].Elements; n > 0 {
+					dims = []int{n}
 				}
 			}
 		}
+		if i < 0 || i >= len(v.Parts) {
+			return false
+		}
+		v = &v.Parts[i]
 	}
-	return l, nil
+	return v.Unreadable != nil
 }
 
-func (l *lister) differences(ds []logixsnapshot.Difference) []types.SnapshotDifference {
+// elementOf is the place of the element "1,0" in an array of dims, the last index counting
+// fastest, and -1 without one.
+func elementOf(index string, dims []int) int {
+	at := strings.Split(index, ",")
+	if len(at) != len(dims) {
+		return -1
+	}
+	n := 0
+	for k, s := range at {
+		i, err := strconv.Atoi(s)
+		if err != nil {
+			return -1
+		}
+		n = n*dims[k] + i
+	}
+	return n
+}
+
+// differences lists those of a tag, or of a type with tag "".
+func (l *lister) differences(tag string, ds []logixsnapshot.Difference) []types.SnapshotDifference {
 	out := make([]types.SnapshotDifference, 0, len(ds))
 	for _, d := range ds {
 		if d.Code == logixsnapshot.DiffAccess {
@@ -375,10 +445,10 @@ func (l *lister) differences(ds []logixsnapshot.Difference) []types.SnapshotDiff
 		x := types.SnapshotDifference{Code: d.Code, Name: d.Path, Before: d.Before, After: d.After}
 		if d.Code == logixsnapshot.DiffUnreadable {
 			// A STRING can have the text of a reason: which of the two it is, is told.
-			if l.before[strings.ToLower(d.Path)] {
+			if l.before.has(tag, d.Path) {
 				x.Unreadable = append(x.Unreadable, "before")
 			}
-			if l.after[strings.ToLower(d.Path)] {
+			if l.after.has(tag, d.Path) {
 				x.Unreadable = append(x.Unreadable, "after")
 			}
 		}
