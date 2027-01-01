@@ -160,7 +160,7 @@ type TagEntry struct {
 	System   bool    `json:"system"`
 }
 
-func (t TagEntry) dimsText() string {
+func (t *TagEntry) dimsText() string {
 	if len(t.Dims) == 0 {
 		return ""
 	}
@@ -182,34 +182,43 @@ type TagListResult struct {
 	Tags        []TagEntry `json:"tags"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagListResult) MarshalTextOutput() (string, error) {
+// JSONHead implements format.List: a controller may have very many tags.
+func (r *TagListResult) JSONHead() (any, int) {
+	head := *r
+	head.Tags = []TagEntry{}
+	return &head, len(r.Tags)
+}
+
+// JSONItem implements format.List.
+func (r *TagListResult) JSONItem(i int) any { return &r.Tags[i] }
+
+// TextHead implements format.List.
+func (r *TagListResult) TextHead() string {
 	var b strings.Builder
 	scope := "controller scope"
 	if r.Program != "" {
-		scope = r.Program
+		scope = printable(r.Program)
 	}
 	_, _ = fmt.Fprintf(&b, "Tags of %s at %s: %d", scope, r.via(), r.Count)
 	if r.ProgramName != "" {
 		_, _ = fmt.Fprintf(&b, " (project %q)", r.ProgramName)
 	}
-	b.WriteString("\n")
-	for _, t := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-32s %-16s instance %d\n", printable(t.Name)+t.dimsText(), printable(t.Type), t.Instance)
-	}
-	return b.String(), nil
+	return b.String()
+}
+
+// TextItem implements format.List.
+func (r *TagListResult) TextItem(i int) string {
+	t := &r.Tags[i]
+	return fmt.Sprintf("  %-32s %-16s instance %d", printable(t.Name)+t.dimsText(), printable(t.Type), t.Instance)
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *TagListResult) TableHeaders() []string { return []string{"NAME", "TYPE", "DIMS", "INSTANCE"} }
 
-// TableRows implements format.TableMarshaler.
-func (r *TagListResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags))
-	for _, t := range r.Tags {
-		rows = append(rows, []string{printable(t.Name), printable(t.Type), orDash(t.dimsText()), strconv.FormatUint(uint64(t.Instance), 10)})
-	}
-	return rows
+// TableRow implements format.List.
+func (r *TagListResult) TableRow(i int) []string {
+	t := &r.Tags[i]
+	return []string{printable(t.Name), printable(t.Type), orDash(t.dimsText()), strconv.FormatUint(uint64(t.Instance), 10)}
 }
 
 // TemplateMember is a member of a structure template.

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // The escapes printable writes; built from parts so the source stays ASCII.
@@ -57,6 +59,26 @@ type textTable interface {
 	TableRows() [][]string
 }
 
+// listed makes the text and the rows of a format.List.
+type listed struct{ format.List }
+
+func (l listed) MarshalTextOutput() (string, error) {
+	_, n := l.JSONHead()
+	s := l.TextHead()
+	for i := range n {
+		s += "\n" + l.TextItem(i)
+	}
+	return s, nil
+}
+
+func (l listed) TableRows() (rows [][]string) {
+	_, n := l.JSONHead()
+	for i := range n {
+		rows = append(rows, l.TableRow(i))
+	}
+	return rows
+}
+
 // Every string a device sends is escaped in text and table output.
 func TestDeviceStringsEscaped(t *testing.T) {
 	const odd = "x\x1b]0;t\x07\r\n\x7f\xc2\x85\xe2\x80\xa8\xff"
@@ -70,7 +92,7 @@ func TestDeviceStringsEscaped(t *testing.T) {
 		"status":    &StatusResult{Target: "t", Identity: id},
 		"discover":  &DiscoverResult{Found: 1, Devices: []Device{{Address: "a", Identity: id}}},
 		"services":  &ServicesResult{Target: "t", Count: 1, Services: []Service{{Name: odd}}},
-		"tag list":  &TagListResult{Count: 1, Tags: []TagEntry{{Name: odd, Type: odd}}},
+		"tag list":  listed{&TagListResult{Count: 1, Program: "Program:" + odd, ProgramName: odd, Tags: []TagEntry{{Name: odd, Type: odd}}}},
 		"tag types": &TemplateResult{Name: odd, Members: []TemplateMember{{Name: odd, Type: "DINT"}}},
 		"tag decode": &TagReadResult{Tag: "T", Type: "struct", Struct: odd, Handle: &h, Count: 1,
 			Fields: []TagField{{Name: odd, Type: "STRUCT", Fields: []TagField{{Name: odd, Type: "STRING", Value: odd}}}}},

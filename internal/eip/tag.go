@@ -5,6 +5,7 @@ package eip
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -449,11 +450,19 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 	// Structure types are named by their template, read once per template;
 	// a template that cannot be read keeps its number.
 	names := map[uint16]string{}
+	n := 0
+	for _, t := range tags {
+		if cfg.System || !t.Type.IsSystem() {
+			n++
+		}
+	}
+	r.Tags = make([]types.TagEntry, 0, n)
+	noDims := []uint32{}
 	for _, t := range tags {
 		if t.Type.IsSystem() && !cfg.System {
 			continue
 		}
-		te := types.TagEntry{Name: t.Name, Type: symbolTypeName(t.Type), Instance: t.Instance, System: t.Type.IsSystem(), Dims: []uint32{}}
+		te := types.TagEntry{Name: t.Name, Type: symbolTypeName(t.Type), Instance: t.Instance, System: t.Type.IsSystem(), Dims: noDims}
 		if id := t.Type.Template(); t.Type.IsStruct() && id != logix.StringTemplate().ID {
 			name, ok := names[id]
 			if !ok {
@@ -468,8 +477,8 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 				te.Type = name
 			}
 		}
-		for i := 0; i < t.Type.Dims() && i < len(t.Dims); i++ {
-			te.Dims = append(te.Dims, t.Dims[i])
+		if d := min(t.Type.Dims(), len(t.Dims)); d > 0 {
+			te.Dims = slices.Clone(t.Dims[:d])
 		}
 		if t.Type.IsStruct() {
 			id := t.Type.Template()

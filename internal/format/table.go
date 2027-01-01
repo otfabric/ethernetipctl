@@ -3,36 +3,54 @@
 package format
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"strings"
-	"text/tabwriter"
+	"unicode/utf8"
 )
 
-// RenderTable renders headers and rows as column-aligned text using tabwriter.
-func RenderTable(m TableMarshaler) (string, error) {
-	headers := m.TableHeaders()
-	rows := m.TableRows()
+// writeTable writes n rows under headers, each column as wide as its widest cell and two
+// spaces between them. It calls row twice for each row and keeps none.
+func writeTable(w io.Writer, headers []string, n int, row func(i int) []string) error {
 	if len(headers) == 0 {
-		return "", fmt.Errorf("table has no headers")
+		return fmt.Errorf("table has no headers")
 	}
-	var b strings.Builder
-	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, strings.Join(headers, "\t"))
+	width := make([]int, len(headers))
+	for i, h := range headers {
+		width[i] = max(utf8.RuneCountInString(h), 1)
+	}
+	for i := range n {
+		cells := row(i)
+		if len(cells) != len(headers) {
+			return fmt.Errorf("table row has %d columns, want %d", len(cells), len(headers))
+		}
+		for j, c := range cells {
+			width[j] = max(width[j], utf8.RuneCountInString(c))
+		}
+	}
+	bw := bufio.NewWriterSize(w, listBuffer)
+	line := func(cells []string) {
+		for j, c := range cells {
+			_, _ = bw.WriteString(c)
+			if j < len(cells)-1 { // no spaces at the end of a line
+				for range width[j] - utf8.RuneCountInString(c) + 2 {
+					_ = bw.WriteByte(' ')
+				}
+			}
+		}
+		_ = bw.WriteByte('\n')
+	}
+	line(headers)
 	// The rule under each header is as wide as the header: a lone "-" reads as an empty
 	// cell, the marker of a missing value.
 	rule := make([]string, len(headers))
 	for i, h := range headers {
-		rule[i] = strings.Repeat("-", max(len(h), 1))
+		rule[i] = strings.Repeat("-", max(utf8.RuneCountInString(h), 1))
 	}
-	_, _ = fmt.Fprintln(tw, strings.Join(rule, "\t"))
-	for _, row := range rows {
-		if len(row) != len(headers) {
-			return "", fmt.Errorf("table row has %d columns, want %d", len(row), len(headers))
-		}
-		_, _ = fmt.Fprintln(tw, strings.Join(row, "\t"))
+	line(rule)
+	for i := range n {
+		line(row(i))
 	}
-	if err := tw.Flush(); err != nil {
-		return "", err
-	}
-	return b.String(), nil
+	return bw.Flush() // the first error of the writes
 }

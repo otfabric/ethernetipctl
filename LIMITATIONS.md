@@ -66,13 +66,26 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 | What | Bound | Where |
 |---|---|---|
 | Adapter model file, scenario file | 16 MiB each, in the file and with each YAML alias written out | `adapter.MaxModelSize` |
+| Adapter model | 4096 assemblies, 4096 tags and 4096 templates; 64 MiB of data in the assemblies and tags together; 65000 octets in one assembly | `internal/adapter/model.go` |
 | Scenario | 65536 values with 1048576 elements together (`1,2,3` has three), 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxScenarioElements`, `adapter.MaxFaults` |
 | Tags of `adapter --project` | 16 MiB for one, 64 MiB together; what is above is left out | go-ethernetip `logixsim` |
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
-| L5X file | 128 MiB, and limits on the declarations, values and nesting in it | go-ethernetip `l5x.DefaultLimits` |
-| I/O data of one connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |
+| L5X file | 128 MiB; XML elements 64 deep; 262144 tags, 16384 data types with 262144 members, 16384 programs, instructions and modules together; 1048576 single values, 64 MiB of values and descriptions; names of 512 octets; types nested 32 deep, aliases 16 | go-ethernetip `l5x.DefaultLimits` |
+| Snapshot | 4096 tags, 262144 values, 32 MiB of file; 32 MiB of differences in the report of `snapshot compare` | go-ethernetip `logixsnapshot`, `internal/eip/snapshot.go` |
+| `tag list` | 16 MiB of answers or 65536 answers; beyond that exit 6 (`protocol_violation`). The list needs about 300 octets of memory for each tag and the output is written tag by tag: 230 MB for the 780,000 tags with names of one letter that 16 MiB can hold | go-ethernetip `logix.WithMaxTagListData`, `logix.WithMaxTagListReplies` |
+| `tag read --count` | 1 to 65535 elements | the element count of the service |
+| One tag value, also in `tag decode`, `tag watch` and a snapshot | 16 MiB in at most 65536 answers | go-ethernetip `logix` |
+| `tag watch` | 100 tags, 100 ms between two rounds | `internal/eip/watch.go` |
+| `tag types` | template IDs 1 to 0x0FFF | the template ID of a tag's type |
+| `discover` | 1024 devices, or as many as `--max-devices` says: a larger number lets a network that answers without end use more memory | go-ethernetip `client.DiscoverOptions` |
+| Connection path of `forward-open` and `io` | 255 words, `--config-data` and `--key` included | the size field of Forward_Open |
+| Connection size of `forward-open` | 65535 octets, with the sequence count and the run/idle header: `--output-size` up to 65529, `--input-size` up to 65533 | the size field of Large_Forward_Open |
+| `--rpi`, `--timeout-multiplier` | 1 µs to 4294967295 µs; 0 to 7 | the fields of Forward_Open |
+| I/O data of one `io` connection | 65000 octets | go-ethernetip's scanner (`maxScannerSize`) |
 | `io` input samples waiting for stdout | 1024 samples or 4 MiB of hex, the latest always kept; dropped samples are counted | `internal/eip/io.go` |
+| Last record of `io` and `tag watch` | 1 s for stdout to take what is left, once the command is to end | `internal/eip/stream.go` |
 | Adapter events waiting for stdout | 1024; dropped events are counted | `internal/adapter/run.go` |
+| Adapter `--debug` entries waiting for stderr | 256; those left out are counted | `internal/adapter/run.go` |
 | Adapter sessions, TCP connections and CIP connections of one client host | 8, 18 and 16 | go-ethernetip `server.WithMaxSessionsPerSource`, `server.WithMaxConnectionsPerOriginator` |
 | Adapter output at the end | 1 s to drain the queued events | `internal/adapter/run.go` |
 | Adapter close | 5 s for the server's goroutines in the tool's code; those left are counted (`abandoned`) | go-ethernetip `server.DefaultCloseTimeout` |

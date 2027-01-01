@@ -3,6 +3,7 @@
 package format
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -100,14 +101,80 @@ func escapeJSON(doc []byte) []byte {
 // WriteJSON writes v as one JSON document in one Write: indented, or compact on one line. A
 // character that does not print is escaped. A value that has no JSON writes nothing.
 func WriteJSON(w io.Writer, v any, compact bool) error {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
+	enc := json.NewEncoder(escaping{w})
 	if !compact {
 		enc.SetIndent("", "  ")
 	}
-	if err := enc.Encode(v); err != nil {
+	return enc.Encode(v)
+}
+
+// escaping passes each Write on with [escapeJSON]: a Write has whole characters, as those of
+// a [json.Encoder] have, which writes a document at once.
+type escaping struct{ w io.Writer }
+
+func (e escaping) Write(p []byte) (int, error) {
+	if _, err := e.w.Write(escapeJSON(p)); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// List is a result whose JSON object ends with a list that may be long, and whose text and
+// table have a line for each item: they are written item by item, and not made in memory
+// first.
+type List interface {
+	// JSONHead returns the result without an item, and the number of items.
+	JSONHead() (head any, n int)
+	// JSONItem returns item i, which always has a JSON.
+	JSONItem(i int) any
+	TextHead() string
+	TextItem(i int) string
+	TableHeaders() []string
+	TableRow(i int) []string
+}
+
+// writeListJSON writes what WriteJSON would, item by item.
+func writeListJSON(w io.Writer, l List) error {
+	head, n := l.JSONHead()
+	var doc bytes.Buffer
+	if err := WriteJSON(&doc, head, false); err != nil {
 		return err
 	}
-	_, err := w.Write(escapeJSON(buf.Bytes()))
-	return err
+	const end = "]\n}\n"
+	open, ok := strings.CutSuffix(doc.String(), end)
+	if !ok || n == 0 {
+		_, err := w.Write(doc.Bytes())
+		return err
+	}
+	bw := bufio.NewWriterSize(w, listBuffer)
+	_, _ = bw.WriteString(open)
+	var item bytes.Buffer
+	enc := json.NewEncoder(escaping{&item})
+	enc.SetIndent("    ", "  ")
+	for i := range n {
+		item.Reset()
+		if err := enc.Encode(l.JSONItem(i)); err != nil {
+			return err
+		}
+		if i > 0 {
+			_ = bw.WriteByte(',')
+		}
+		_, _ = bw.WriteString("\n    ")
+		_, _ = bw.Write(bytes.TrimSuffix(item.Bytes(), []byte("\n")))
+	}
+	_, _ = bw.WriteString("\n  " + end)
+	return bw.Flush() // the first error of the writes
 }
+
+func writeListText(w io.Writer, l List) error {
+	_, n := l.JSONHead()
+	bw := bufio.NewWriterSize(w, listBuffer)
+	_, _ = bw.WriteString(l.TextHead() + "\n")
+	for i := range n {
+		_, _ = bw.WriteString(l.TextItem(i))
+		_ = bw.WriteByte('\n')
+	}
+	return bw.Flush()
+}
+
+const listBuffer = 64 << 10

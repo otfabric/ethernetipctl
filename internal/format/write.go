@@ -22,8 +22,20 @@ type TableMarshaler interface {
 // Write renders v to w according to f. JSON always uses encoding/json.
 // Text requires TextMarshaler; table requires TableMarshaler.
 // Text and table outputs get exactly one trailing newline after successful write.
-// JSON is encoded fully into memory first, then written in one Write (no partial JSON on encode failure).
+// JSON is encoded fully into memory first, then written in one Write (no partial JSON on encode
+// failure), except for a [List].
 func Write(w io.Writer, f OutputFormat, v any) error {
+	if l, ok := v.(List); ok {
+		switch f {
+		case FormatJSON:
+			return writeListJSON(w, l)
+		case FormatText:
+			return writeListText(w, l)
+		case FormatTable:
+			_, n := l.JSONHead()
+			return writeTable(w, l.TableHeaders(), n, l.TableRow)
+		}
+	}
 	switch f {
 	case FormatJSON:
 		return WriteJSON(w, v, false)
@@ -42,20 +54,17 @@ func Write(w io.Writer, f OutputFormat, v any) error {
 		if !ok {
 			return fmt.Errorf("table output is not supported for this command")
 		}
-		s, err := RenderTable(tm)
-		if err != nil {
-			return err
-		}
-		return writeTextWithTrailingNewline(w, s)
+		rows := tm.TableRows()
+		return writeTable(w, tm.TableHeaders(), len(rows), func(i int) []string { return rows[i] })
 	default:
 		return fmt.Errorf("unsupported format %q", f)
 	}
 }
 
 func writeTextWithTrailingNewline(w io.Writer, s string) error {
-	s = strings.TrimSuffix(s, "\n")
-	if _, err := io.WriteString(w, s+"\n"); err != nil {
-		return err
+	if !strings.HasSuffix(s, "\n") {
+		s += "\n"
 	}
-	return nil
+	_, err := io.WriteString(w, s)
+	return err
 }
