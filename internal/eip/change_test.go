@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: MIT
+
+package eip
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/encap"
+	"github.com/otfabric/go-ethernetip/logix"
+
+	"github.com/otfabric/ethernetipctl/internal/errs"
+)
+
+type doerFunc func(ctx context.Context, r cip.Request) (cip.Response, error)
+
+func (f doerFunc) Do(ctx context.Context, r cip.Request) (cip.Response, error) { return f(ctx, r) }
+
+func (f doerFunc) MultipleService(ctx context.Context, _ []cip.Request) ([]cip.Response, error) {
+	_, err := f(ctx, cip.Request{})
+	return nil, err
+}
+
+// An error before the packet of the change says that it was not sent, whatever was sent before
+// it: packets count, and only those with a request.
+func TestChangeIsSentWithItsPacket(t *testing.T) {
+	lost := errors.New("lost")
+	for name, c := range map[string]struct {
+		sends encap.Command
+		want  string
+	}{
+		"nothing": {0, errs.OutcomeNotSent}, "the session": {encap.CommandRegisterSession, errs.OutcomeNotSent},
+		"unconnected": {encap.CommandSendRRData, errs.OutcomeUnknown}, "connected": {encap.CommandSendUnitData, errs.OutcomeUnknown},
+	} {
+		ch := &change{}
+		ch.OnPacketSent(nil, encap.CommandSendRRData, 24) // the request of a connection
+		err := ch.send(func() error {
+			if c.sends != 0 {
+				ch.OnPacketSent(nil, c.sends, 24)
+			}
+			return lost
+		})
+		if e, ok := errs.As(err); !ok || e.Outcome != c.want || !errors.Is(err, lost) {
+			t.Errorf("%s: %+v, want %s", name, err, c.want)
+		}
+		if err := ch.send(func() error { return nil }); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		v, verr := TagValue("DINT", "1")
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		lc, lerr := logix.New(doerFunc(func(context.Context, cip.Request) (cip.Response, error) {
+			if c.sends != 0 {
+				ch.OnPacketSent(nil, c.sends, 24)
+			}
+			return cip.Response{}, lost
+		}))
+		if lerr != nil {
+			t.Fatal(lerr)
+		}
+		rs, err := ch.writeTags(t.Context(), lc, []logix.TagWrite{{Tag: "T", Value: v}})
+		if !errors.Is(err, lost) || (rs == nil) != (c.want == errs.OutcomeNotSent) {
+			t.Errorf("%s: %+v, %v", name, rs, err)
+		}
+	}
+}
+
+// The extended status of a connection request tells of a refusal where the request was one: to
+// the Connection Manager, and not of another class with the same service code.
+func TestOutcomeLooksAtTheClass(t *testing.T) {
+	cm, tag := cip.ObjectPath(cip.ClassConnectionManager, 1), cip.ObjectPath(cip.ClassSymbol, 7)
+	flags, err := logix.ParseTag("Flags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		service  cip.Service
+		path     cip.Path
+		extended []uint16
+		want     string
+	}{
+		{0x4E, cm, []uint16{0x0107}, errs.OutcomeRefused},
+		{0x54, cm, []uint16{0x0100}, errs.OutcomeRefused},
+		{0x5B, cm, []uint16{0x0100}, errs.OutcomeRefused},
+		{0x4E, tag, []uint16{0x0107}, errs.OutcomeUnknown},
+		{0x4E, flags.Path, []uint16{0x0107}, errs.OutcomeUnknown},
+		{0x54, tag, []uint16{0x0100}, errs.OutcomeUnknown},
+		{0x5B, cip.ObjectPath(0x64, 1), []uint16{0x0100}, errs.OutcomeUnknown},
+		{0x4E, nil, []uint16{0x0107}, errs.OutcomeUnknown},
+		{0x4D, cm, []uint16{0x0107}, errs.OutcomeUnknown},
+		{0x4E, cm, nil, errs.OutcomeUnknown},
+		{0x54, cm, []uint16{0x0203}, errs.OutcomeUnknown},
+		{0x54, cm, []uint16{0x0204}, errs.OutcomeUnknown},
+		{0x54, cm, []uint16{0x0207}, errs.OutcomeUnknown},
+	} {
+		err := &ethernetip.CIPError{Service: c.service, Path: c.path, Status: cip.StatusConnectionFailure, Extended: c.extended}
+		if got := outcomeOf(err); got != c.want {
+			t.Errorf("service 0x%02X of %v with %04X: %s, want %s", uint8(c.service), c.path, c.extended, got, c.want)
+		}
+	}
+}

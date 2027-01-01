@@ -17,7 +17,9 @@ func RenderFatal(inv *Invocation, err error, stdout, stderr io.Writer, debug boo
 	code := fatalExitCode(err)
 	if inv != nil && inv.HasOutputFormat && inv.OutputFormat == format.FormatJSON {
 		if werr := writeFatalJSON(stdout, stderr, err, debug, inv.Stream); werr != nil {
-			_, _ = fmt.Fprintf(stderr, "error: failed to write the JSON error object: %s\n", format.PrintableLines(werr.Error()))
+			if !errors.Is(err, werr) {
+				_, _ = fmt.Fprintf(stderr, "error: failed to write the JSON error object: %s\n", format.PrintableLines(werr.Error()))
+			}
 			// What happened is still to be told: a change may have been carried out.
 			writeFatalText(stderr, err, debug)
 			return errs.ExitInternal

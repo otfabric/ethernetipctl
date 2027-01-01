@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -36,8 +37,17 @@ func wantOutcome(t *testing.T, changes map[string][]string, code int, outcome st
 		args := slices.Concat(changes[name], []string{"--yes"}, more)
 		r := run(t, append(args, "--format", "json")...)
 		if name == "tag write-many" && (outcome == "refused" || outcome == "unknown") {
-			if got := outcomes(t, r.want(t, 7).json(t)); got != outcome+" "+outcome {
+			m := r.want(t, 7).json(t)
+			if got := outcomes(t, m); got != outcome+" "+outcome {
 				t.Errorf("%s: %s, want %s", name, got, outcome)
+			}
+			// The error of a tag, and that of the exchange, call only a refusal one.
+			x, _ := m["tags"].([]any)[0].(map[string]any)
+			for what, e := range map[string]any{"the tag": x["error"], "the exchange": m["exchange_error"]} {
+				e, ok := e.(map[string]any)
+				if msg, _ := e["message"].(string); ok && strings.Contains(msg, outcomeTexts["refused"]) != (outcome == "refused") {
+					t.Errorf("%s is %s and the error of %s says %q", name, outcome, what, msg)
+				}
 			}
 			continue
 		}
@@ -54,6 +64,12 @@ func wantOutcome(t *testing.T, changes map[string][]string, code int, outcome st
 	}
 }
 
+// toConnectionManager tells whether data, that of SendRRData, is a request to the Connection
+// Manager, @6/1, and no Unconnected_Send: the codes of its services are those of others too.
+func toConnectionManager(data []byte) bool {
+	return len(data) > 22 && data[16] != 0x52 && bytes.Equal(data[17:22], []byte{2, 0x20, 6, 0x24, 1})
+}
+
 // Every command that changes a device says of an error whether the change was sent, was
 // refused, or may have been carried out.
 func TestOutcomeOfAChange(t *testing.T) {
@@ -65,7 +81,7 @@ func TestOutcomeOfAChange(t *testing.T) {
 				b[3] = 1
 				b = append(b, extended...)
 			}
-			if s := data[16]; s == 0x54 || s == 0x5B || s == 0x4E { // and the connection triad
+			if toConnectionManager(data) { // and the connection triad
 				b = append(b, 1, 0, 0xFF, 0xFF, 1, 0, 0, 0, 0, 0)
 			}
 			_, err := c.Write(reply(h, rrData(b)))
@@ -99,7 +115,22 @@ func TestOutcomeOfAChange(t *testing.T) {
 	})
 	// A device on the way passed the request on, and got no answer.
 	t.Run("lost behind a bridge", func(t *testing.T) {
-		wantOutcome(t, connection(answer(t, 0x01, 0x04, 0x02)), 6, "unknown")
+		for _, extended := range []byte{0x03, 0x04, 0x07} {
+			wantOutcome(t, unconfirmed(answer(t, 0x01, extended, 0x02)), 6, "unknown")
+		}
+	})
+	// The status 0x01 of any other request comes from a device on the way: the write of a bit,
+	// whose service has the code of Forward_Close, is as unknown as that of a word.
+	t.Run("connection failure of a request", func(t *testing.T) {
+		for _, extended := range [][]byte{nil, {0x00, 0x01}, {0x05, 0x02}, {0x01, 0x03}, {0x11, 0x03}, {0x01, 0x20}} {
+			addr := answer(t, 0x01, extended...)
+			changes := unconfirmed(addr)
+			maps.DeleteFunc(changes, func(name string, _ []string) bool { return connection(addr)[name] != nil })
+			wantOutcome(t, changes, 6, "unknown")
+			if len(extended) > 0 {
+				wantOutcome(t, connection(addr), 6, "refused")
+			}
+		}
 	})
 	t.Run("malformed answer", func(t *testing.T) {
 		d := startFakeDevice(t, func(c net.Conn, h encapHeader, _ []byte) bool {
@@ -135,6 +166,65 @@ func TestOutcomeOfAChange(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A change over a Class 3 connection that is lost once it was sent may have been carried out.
+func TestOutcomeOfAConnectedChange(t *testing.T) {
+	f := startFixture(t)
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		if dir == "up" && len(b) > 1 && b[0] == 0x70 && b[1] == 0 { // SendUnitData
+			return nil, false
+		}
+		return b, true
+	})
+	changes := unconfirmed(p.addr)
+	for name := range changes {
+		if strings.HasPrefix(name, "forward-") || strings.HasPrefix(name, "io ") || strings.HasPrefix(name, "reset") {
+			delete(changes, name) // these have no --connected
+		}
+	}
+	if len(changes) != 5 {
+		t.Errorf("%d changes", len(changes))
+	}
+	wantOutcome(t, changes, 4, "unknown", "--connected")
+}
+
+// A request that fails before it is sent, over a session that is open, changed nothing.
+func TestOutcomeOfAChangeThatIsTooLarge(t *testing.T) {
+	d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return true })
+	r := run(t, "write", d.addr, "@1/1/1", "--data", strings.Repeat("00", 70000), "--yes", "--format", "json").want(t, 3)
+	if r.outcome(t) != "not_sent" || d.requests.Load() != 0 {
+		t.Errorf("%d requests: %s", d.requests.Load(), r.stdout)
+	}
+}
+
+// Some parts of a value were taken and the next one was refused: the tag is neither written nor
+// refused, and no error of the result says so.
+func TestOutcomeOfAValueInParts(t *testing.T) {
+	values := strings.TrimSuffix(strings.Repeat("1,", 900), ",")
+	device := func() string {
+		var n atomic.Int64
+		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+			status := byte(0)
+			if n.Add(1) == 2 {
+				status = 0x0F
+			}
+			_, err := c.Write(reply(h, rrData(cipReplyTo(data, status, nil))))
+			return err == nil
+		}).addr
+	}
+	m := run(t, "tag", "write-many", device(), "Arr=DINT:"+values, "B=DINT:1", "--yes", "--format", "json").want(t, 7).json(t)
+	if got := outcomes(t, m); got != "unknown not_sent" {
+		t.Errorf("%s", got)
+	}
+	e, _ := m["exchange_error"].(map[string]any)
+	if msg, _ := e["message"].(string); !strings.Contains(msg, "the target answered with an error: ") || strings.Contains(msg, "refused the request") {
+		t.Errorf("exchange_error %v", e)
+	}
+	r := run(t, "tag", "write", device(), "Arr", "--type", "DINT", "--value", values, "--yes", "--format", "json").want(t, 6)
+	if r.has(t, "the target answered with an error: ").outcome(t) != "unknown" {
+		t.Error(r.stdout)
+	}
 }
 
 // fullOutput is a stdout that takes nothing.
@@ -193,17 +283,96 @@ func TestOutcomeOfAnIOConnection(t *testing.T) {
 	}
 }
 
-// An error of a command that changes nothing has no outcome.
+// A command that the target does not support ends with exit 8, and the outcome is that of any
+// other error at the same place: unknown for the change, written for what comes after it.
+func TestOutcomeUnsupported(t *testing.T) {
+	device := func(from int64) string {
+		var n atomic.Int64
+		f := startFixture(t)
+		return startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+			if dir == "down" && len(b) >= 24 && b[0] == 0x6F && n.Add(1) >= from {
+				h := slices.Clone(b[:24])
+				h[2], h[3], h[8] = 0, 0, 1 // no data, status 0x0001
+				return h, true
+			}
+			return b, true
+		}).addr
+	}
+	wantOutcome(t, unconfirmed(device(1)), 8, "unknown")
+	r := run(t, "forward-open", device(2), "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
+		"--config-data", "a1a2a3a4a5a6a7a8a9aa", "--yes", "--format", "json").want(t, 8)
+	if got := r.outcome(t); got != "written" {
+		t.Errorf("%s: %s", got, r.stdout)
+	}
+}
+
+// An error of a command that changes nothing has no outcome, also when its request was sent.
 func TestNoOutcomeWithoutAChange(t *testing.T) {
 	addr := refusedAddr(t)
+	none := func(r result, args []string) {
+		t.Helper()
+		if strings.Contains(r.stdout, "outcome") || strings.Contains(r.stdout, "the change") {
+			t.Errorf("%v: %s", args, r.stdout)
+		}
+	}
 	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
 	for _, args := range [][]string{
 		{"read", addr, "@1/1/7"}, {"tag", "read", addr, "Count"}, {"identify", addr}, {"session", addr, "--connected"},
 		append([]string{"forward-open", addr}, heartbeat...), append([]string{"io", addr, "--io-address", "127.0.0.1:0"}, heartbeat...),
 	} {
-		r := run(t, append(args, "--format", "json")...).want(t, 4)
-		if strings.Contains(r.stdout, "outcome") || strings.Contains(r.stdout, "the change") {
-			t.Errorf("%v: %s", args, r.stdout)
+		none(run(t, append(args, "--format", "json")...).want(t, 4), args)
+		none(run(t, append(args, "--format", "json", "--bogus")...).want(t, 2), args)
+		// Refused, and then without an answer that can be read.
+		for _, answer := range [][]byte{{0, 0, 0x0F, 0}, {1}} {
+			args := slices.Clone(args)
+			d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+				b := slices.Clone(answer)
+				if len(b) > 1 && len(data) > 16 {
+					b[0] = data[16] | 0x80
+				}
+				_, err := c.Write(reply(h, rrData(b)))
+				return err == nil
+			})
+			args[slices.Index(args, addr)] = d.addr
+			none(run(t, append(args, "--format", "json")...).want(t, 6), args)
 		}
+	}
+}
+
+// An invocation that does not come to the command has the outcome as well: a command line that
+// does not parse, and a malformed environment variable, of this command or of another.
+func TestOutcomeOfAnInvocationThatDoesNotRun(t *testing.T) {
+	all := unconfirmed("192.0.2.1")
+	for name, args := range all {
+		for _, more := range [][]string{{"--bogus"}, {"--timeout", "soon"}, {"--yes=maybe"}} {
+			r := run(t, slices.Concat(args, more, []string{"--format", "json"})...).want(t, 2)
+			if kind, _ := r.errorCode(t); kind != "usage" || r.has(t, outcomeTexts["not_sent"]).outcome(t) != "not_sent" {
+				t.Errorf("%s %v: %s", name, more, r.stdout)
+			}
+		}
+		run(t, append(args, "--bogus")...).want(t, 2).errHas(t, outcomeTexts["not_sent"])
+		run(t, append(args, "--yes", "--format", "xml")...).want(t, 3).errHas(t, outcomeTexts["not_sent"])
+	}
+	run(t, "write", "192.0.2.1", "--format", "json").want(t, 2).has(t, `"outcome": "not_sent"`)
+	for _, variable := range []string{"ETHERNETIPCTL_TIMEOUT", "ETHERNETIPCTL_PORT", "ETHERNETIPCTL_CONNECTED"} {
+		t.Run(variable, func(t *testing.T) {
+			t.Setenv(variable, "x")
+			for name, args := range all {
+				r := run(t, append(args, "--yes", "--format", "json")...).want(t, 3).has(t, variable)
+				if kind, _ := r.errorCode(t); kind != "invalid_input" || r.outcome(t) != "not_sent" {
+					t.Errorf("%s: %s", name, r.stdout)
+				}
+				run(t, append(args, "--yes")...).want(t, 3).errHas(t, outcomeTexts["not_sent"])
+			}
+			for _, args := range [][]string{
+				{"identify", "192.0.2.1"}, {"assembly", "read", "192.0.2.1", "100"}, {"nope"}, {"version"},
+				{"forward-open", "192.0.2.1", "--", "--config-data"}, {"io", "192.0.2.1", "--config", "151", "--output-size", "0"},
+				{"io", "192.0.2.1", "--config-data=", "--output-sizes", "1"}, {"io", "192.0.2.1", "--output-size"},
+			} {
+				if r := run(t, append([]string{"--format", "json"}, args...)...).want(t, 3).has(t, variable); r.outcome(t) != "" {
+					t.Errorf("%v: %s", args, r.stdout)
+				}
+			}
+		})
 	}
 }

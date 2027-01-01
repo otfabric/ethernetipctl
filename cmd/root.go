@@ -35,10 +35,19 @@ func SetBuildMeta(version, tag, commit, buildDate string) {
 }
 
 // NewRootCmd builds the command tree. Every call returns a fresh tree, with the flags of
-// every command at the defaults the environment gives them.
+// every command at the defaults the environment gives them. A malformed variable panics.
 func NewRootCmd() *cobra.Command {
+	root := newRoot()
+	if err := runner.EnvironmentError(root); err != nil {
+		panic("ethernetipctl: " + err.Error())
+	}
+	return root
+}
+
+// newRoot builds the command tree also when a variable is malformed, without the value of that
+// one: [runner.EnvironmentError] tells of it.
+func newRoot() *cobra.Command {
 	g := config.NewGlobal()
-	config.MustLoadFromEnv(g)
 	root := &cobra.Command{
 		Use:   "ethernetipctl",
 		Short: "EtherNet/IP and CIP command-line originator, diagnostics and adapter simulator",
@@ -66,7 +75,7 @@ stderr. Exit codes are stable: see docs/exitcodes.md.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	config.RegisterFlagSet(root.PersistentFlags(), g)
+	runner.RegisterPersistentCfg(root, g)
 	runner.RegisterStdoutFormatCompletion(root)
 	root.AddCommand(device.Commands(g)...)
 	root.AddCommand(
@@ -127,16 +136,19 @@ func Execute() int {
 // Run executes ethernetipctl with args, writing to stdout and stderr, and returns the exit
 // code. It is Execute without the process: what the tests drive.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	root, err := buildRoot()
-	if err != nil {
-		// There are no flags to ask: the format is that of the arguments, or of the environment.
+	stdout = format.NewOutput(stdout)
+	root := newRoot()
+	if err := runner.EnvironmentError(root); err != nil {
+		// The configuration of every command is read when the tree is built.
+		cmd, _, ferr := root.Find(args)
+		if ferr != nil {
+			cmd = root
+		}
 		inv := &runner.Invocation{}
-		if f, ok := runner.RequestedFormat(nil, args); ok {
-			inv.SetOutputFormat(f)
-		} else if f, err := format.Parse(config.Getenv("ETHERNETIPCTL_FORMAT")); err == nil {
+		if f, ok := runner.RequestedFormat(cmd, args); ok {
 			inv.SetOutputFormat(f)
 		}
-		return runner.RenderFatal(inv, err, stdout, stderr, false)
+		return runner.RenderFatal(inv, runner.NotRun(cmd, args, err), stdout, stderr, false)
 	}
 	root.SetArgs(args)
 	root.SetOut(stdout)
@@ -154,24 +166,16 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				inv.SetOutputFormat(f)
 			}
 		}
-		return runner.RenderFatal(inv, usageError(unknownSubcommand(cmd, args, err)), stdout, stderr, trace)
+		err = usageError(unknownSubcommand(cmd, args, err))
+		if !inv.Started {
+			err = runner.NotRun(cmd, args, err)
+		}
+		return runner.RenderFatal(inv, err, stdout, stderr, trace)
 	}
 	if inv.SuccessExitSet {
 		return inv.SuccessExitCode
 	}
 	return errs.ExitOK
-}
-
-// buildRoot is NewRootCmd with a malformed environment variable reported as invalid input
-// instead of a panic: the configuration of every command is read when the tree is built.
-func buildRoot() (root *cobra.Command, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			msg := strings.TrimPrefix(fmt.Sprint(r), "ethernetipctl: ")
-			err = errs.InvalidInput(errs.CodeInvalidInput, msg, nil)
-		}
-	}()
-	return NewRootCmd(), nil
 }
 
 // unknownSubcommand returns the error for an unknown subcommand of a group command

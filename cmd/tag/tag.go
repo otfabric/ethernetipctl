@@ -179,6 +179,7 @@ The controller alone decides about the external access of a tag.
 	}
 	cfg := config.TagWriteManyConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
+	runner.Changes(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { _, _, err := eip.CheckTagWriteMany(args[1:], cfg.Yes); return err },
@@ -234,6 +235,7 @@ nothing is sent and the exit code is 2.
 	}
 	cfg := config.TagWriteConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, func(c *cobra.Command) { _ = cli.RegisterEnumFlagCompletion(c, "type", eip.TagTypes) }, cli.RouteFromFlagOnly)
+	runner.Changes(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := device.Env(cmd, g)

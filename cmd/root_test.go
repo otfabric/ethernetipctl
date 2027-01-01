@@ -189,6 +189,14 @@ func TestCommandsAreDocumented(t *testing.T) {
 	// A malformed value is an error before anything runs, whatever the command.
 	t.Setenv("ETHERNETIPCTL_PORT", "banana")
 	run(t, "version").want(t, 3).errHas(t, `error: invalid environment: ETHERNETIPCTL_PORT="banana"`)
+	func() {
+		defer func() {
+			if r, _ := recover().(string); !strings.Contains(r, "invalid environment: ETHERNETIPCTL_PORT") {
+				t.Errorf("NewRootCmd with a malformed variable: %q", r)
+			}
+		}()
+		NewRootCmd()
+	}()
 	t.Setenv("ETHERNETIPCTL_PORT", "")
 	t.Setenv("ETHERNETIPCTL_TIMEOUT", "soon")
 	run(t, "version", "--format", "json").want(t, 3)

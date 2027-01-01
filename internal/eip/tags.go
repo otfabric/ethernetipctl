@@ -144,10 +144,10 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 		return nil, err
 	}
 	defer s.Close()
-	start, before := time.Now(), ch.packets.Load()
-	rs, err := lc.WriteTags(ctx, writes)
-	if err != nil && ch.packets.Load() == before {
-		return nil, WrapError(err) // the library cannot tell, and has "unknown" for the tags
+	start := time.Now()
+	rs, err := ch.writeTags(ctx, lc, writes)
+	if err != nil && rs == nil {
+		return nil, WrapError(err)
 	}
 	r := &types.TagWriteManyResult{Messaging: messaging(s, cfg.MessagingConfig), Count: len(items), Tags: items, RTTMs: ms(time.Since(start))}
 	for i, x := range rs {
@@ -157,15 +157,11 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 		}
 		r.Failed++
 		if x.Outcome != logix.OutcomeNotSent {
-			e, _ := errs.As(WrapError(x.Err))
-			if x.Outcome == logix.OutcomeUnknown {
-				e = answered(e)
-			}
-			items[i].Error = types.InfoOf(e)
+			items[i].Error = types.InfoOf(sentError(x.Err))
 		}
 	}
 	if err != nil {
-		r.ExchangeError = types.InfoOf(WrapError(err))
+		r.ExchangeError = types.InfoOf(sentError(err))
 	}
 	return r, nil
 }

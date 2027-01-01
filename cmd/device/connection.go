@@ -101,6 +101,7 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 	}
 	cfg := config.ForwardOpenConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
+	runner.Changes(cmd, "config-data")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
@@ -127,6 +128,7 @@ without it nothing is sent and the exit code is 2.`,
 	}
 	cfg := config.ForwardCloseConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
+	runner.Changes(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckForwardClose(cfg); return err },
@@ -177,6 +179,7 @@ a device.`,
 	}
 	cfg := config.IOConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, cli.RouteFromFlagOnly)
+	runner.Changes(cmd, "config-data", "output-data", "output-size")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return runner.RunStream(cmd, g.OutputFormat,

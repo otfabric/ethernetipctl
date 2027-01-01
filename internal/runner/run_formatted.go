@@ -34,6 +34,7 @@ func AttachOutputFormat(cmd *cobra.Command, outputFormat string) (format.OutputF
 		return "", errs.FormatInvalid(ferr)
 	}
 	if inv := InvocationFrom(cmd.Context()); inv != nil {
+		inv.Started = true
 		inv.SetOutputFormat(outFmt)
 	}
 	return outFmt, nil

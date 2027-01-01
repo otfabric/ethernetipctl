@@ -297,7 +297,7 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 // leftOpen is the error of a Forward_Close that did not close the connection forward-open had
 // opened: err, with what is still there and how to close it.
 func leftOpen(err error, t cip.Triad) error {
-	e, _ := errs.As(WrapError(err))
+	e := sentError(err)
 	left := e.WithOutcome(errs.OutcomeWritten)
 	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (forward-close --yes --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it)",
 		e.Message, t.Serial, t.VendorID, t.OriginatorSerial)

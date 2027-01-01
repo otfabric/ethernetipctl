@@ -19,6 +19,8 @@ type Invocation struct {
 	// Stream is set for a command that writes JSON Lines: its fatal error
 	// is one compact line too.
 	Stream bool
+	// Started is set once the command runs: its arguments and --format are in order.
+	Started bool
 }
 
 // SetOutputFormat records the resolved stdout format after format.Parse.

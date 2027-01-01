@@ -3,6 +3,11 @@
 package runner
 
 import (
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
@@ -14,6 +19,52 @@ func Always() bool { return true }
 // one came before the change was sent.
 func WithChange(changes func() bool) FormatRunOption {
 	return func(c *formatRunConfig) { c.changes = changes }
+}
+
+// changesTarget is the annotation of [Changes]: the flags, or "" for always.
+const changesTarget = "changes-target"
+
+// Changes marks cmd as a command that changes the target: always, or when one of flags is
+// given. It is WithChange for the errors that come before the command runs.
+func Changes(cmd *cobra.Command, flags ...string) {
+	annotate(cmd, changesTarget, strings.Join(flags, ","))
+}
+
+// NotRun gives err, for which cmd did not run with args (an unknown flag, a missing argument, a
+// malformed environment variable), the outcome of a change that was not sent, when cmd is a
+// command of [Changes].
+func NotRun(cmd *cobra.Command, args []string, err error) error {
+	flags, ok := cmd.Annotations[changesTarget]
+	if !ok || flags != "" && !slices.ContainsFunc(strings.Split(flags, ","), func(f string) bool { return given(args, f) }) {
+		return err
+	}
+	e, ok := errs.As(err)
+	if !ok {
+		e = errs.Internal(err)
+	}
+	return e.WithOutcome(errs.OutcomeNotSent)
+}
+
+// given tells whether the flag is among args, which may not parse, with a value other than none.
+func given(args []string, flag string) bool {
+	for i, a := range args {
+		if a == "--" {
+			return false
+		}
+		value, ok := strings.CutPrefix(a, "--"+flag)
+		switch {
+		case !ok:
+			continue
+		case value == "" && i+1 < len(args):
+			value = args[i+1]
+		case value == "" || value[0] != '=':
+			continue
+		default:
+			value = value[1:]
+		}
+		return value != "" && value != "0"
+	}
+	return false
 }
 
 func configOf(opts []FormatRunOption) *formatRunConfig {

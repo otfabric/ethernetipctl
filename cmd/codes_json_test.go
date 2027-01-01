@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
@@ -18,30 +19,43 @@ import (
 	"github.com/otfabric/ethernetipctl/internal/runner"
 )
 
-// failsOnce is a stdout whose first write fails and whose later ones do not.
-type failsOnce struct {
-	bytes.Buffer
-	failed bool
-}
-
-func (w *failsOnce) Write(b []byte) (int, error) {
-	if !w.failed {
-		w.failed = true
-		return 0, errors.New("no space")
-	}
-	return w.Buffer.Write(b)
-}
-
-// A result that stdout did not take is told of as a JSON object when stdout takes that.
+// A result that stdout did not take, or took in part, is told of on stderr. Nothing more goes to
+// stdout, also when it takes that: an error object there would be read as a part of the result.
 func TestOutputWriteFailedInJSON(t *testing.T) {
 	f := startFixture(t)
-	var stdout failsOnce
-	var stderr syncBuffer
-	r := result{code: Run(t.Context(), []string{"identify", f.addr, "--format", "json"}, &stdout, &stderr)}
-	r.stdout, r.stderr = stdout.String(), stderr.String()
-	if kind, code := r.want(t, 10).errorCode(t); kind != "output" || code != "output_write_failed" {
-		t.Errorf("%s %s", kind, code)
+	for _, take := range []int{0, 10} {
+		for _, args := range [][]string{{"identify", f.addr}, {"tag", "list", f.addr}, {"snapshot", "take", f.addr, "Count", "--output", "-"}, {"tag", "watch", f.addr, "Count", "--count", "3", "--interval", "100ms"}} {
+			stdout := takesOnce{take: take}
+			var stderr syncBuffer
+			r := result{code: Run(t.Context(), append(args, "--format", "json"), &stdout, &stderr)}
+			r.stdout, r.stderr = stdout.String(), stderr.String()
+			r.want(t, 10).errHas(t, "broken pipe")
+			if len(r.stdout) != take || stdout.writes != 1 || strings.Count(r.stderr, "broken pipe") != 1 {
+				t.Errorf("%v: %d writes, stdout %q, stderr %q", args, stdout.writes, r.stdout, r.stderr)
+			}
+		}
 	}
+	// What became of a change is told there too.
+	stdout := takesOnce{take: 10}
+	var stderr syncBuffer
+	code := Run(t.Context(), []string{"write", f.addr, "@4/150/3", "--data", strings.Repeat("00", 32), "--yes", "--format", "json"}, &stdout, &stderr)
+	result{code: code, stderr: stderr.String()}.want(t, 10).errHas(t, outcomeTexts["written"])
+}
+
+// takesOnce is a stdout that takes the first octets of the first write, fails, and would take
+// all that comes after.
+type takesOnce struct {
+	syncBuffer
+	take, writes int
+}
+
+func (w *takesOnce) Write(b []byte) (int, error) {
+	w.writes++
+	if w.writes > 1 {
+		return w.syncBuffer.Write(b)
+	}
+	n, _ := w.syncBuffer.Write(b[:w.take])
+	return n, errors.New("broken pipe")
 }
 
 // The codes that no device and no file causes have the JSON object, the exit code and the

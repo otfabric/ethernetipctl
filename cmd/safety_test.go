@@ -146,14 +146,24 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 // them, send services that read and nothing else, over a connection too. The authorizer
 // sees each service, also those in a Multiple_Service_Packet.
 func TestReadingCommandsSendOnlyReads(t *testing.T) {
-	reads := map[cip.Service]bool{
+	// From 0x4B on, what a code means depends on the class: 0x4E closes a connection, or writes
+	// bits of a tag. A name of a tag is of the class Symbol.
+	const template = cip.Class(0x6C)
+	type of struct {
+		class   cip.Class
+		service cip.Service
+	}
+	common := map[cip.Service]bool{
 		0x01: true, // Get_Attributes_All
 		0x03: true, // Get_Attribute_List
 		0x0A: true, // Multiple_Service_Packet
 		0x0E: true, // Get_Attribute_Single
-		0x4C: true, // Read_Tag, and Read_Template of class 0x6C
-		0x52: true, // Read_Tag_Fragmented
-		0x55: true, // Get_Instance_Attribute_List
+	}
+	reads := map[of]bool{
+		{cip.ClassSymbol, 0x4C}: true, // Read_Tag
+		{template, 0x4C}:        true, // Read_Template
+		{cip.ClassSymbol, 0x52}: true, // Read_Tag_Fragmented
+		{cip.ClassSymbol, 0x55}: true, // Get_Instance_Attribute_List
 	}
 	var mu sync.Mutex
 	seen := map[string]int{}
@@ -162,7 +172,7 @@ func TestReadingCommandsSendOnlyReads(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			seen[op.Request.Service.String()]++
-			if !reads[op.Request.Service] {
+			if class, _ := op.Request.Path.Class(); !common[op.Request.Service] && !reads[of{class, op.Request.Service}] {
 				t.Errorf("service %v of %v", op.Request.Service, op.Request.Path)
 			}
 		}
