@@ -3,7 +3,6 @@
 package format
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -34,12 +33,7 @@ const minStreamColumnWidth = 8
 func (s *StreamWriter) Write(v any) error {
 	switch s.f {
 	case FormatJSON:
-		line, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		_, err = s.w.Write(append(line, '\n'))
-		return err
+		return WriteJSON(s.w, v, true)
 	case FormatText:
 		tm, ok := v.(TextMarshaler)
 		if !ok {

@@ -68,7 +68,7 @@ Requests are never repeated: after a timeout (exit 5) a write may or may not hav
 ### Output
 
 - Command output and adapter event logs contain process data, addresses and identities, which may be sensitive operational data. Be careful when storing or sharing them
-- Text and table output write what a device sends (names, product names, string values) with the characters that do not print escaped (`\x1b`, `\r`); JSON escapes them as JSON does
+- What a device sends and what a file holds (names, product names, string values) is written with the characters that do not print escaped, in results, in errors and in the causes of `--debug`: as `\x1b` or `\u202e` in text and tables, as `\u001b` or `\u202e` in JSON, whose strings keep their value. A file that a command generates (EDS, Go source, a snapshot) is not changed
 - `io` keeps up to 1024 samples (4 MiB of data as hex) waiting for stdout; when stdout is slower, the oldest are dropped and the summary counts them
 - `--debug` prints go-ethernetip's protocol log to stderr
 

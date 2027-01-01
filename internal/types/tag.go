@@ -302,7 +302,7 @@ func (e *AdapterEvent) parts() []string {
 	var p []string
 	add := func(k, v string) {
 		if v != "" {
-			p = append(p, k+"="+v)
+			p = append(p, k+"="+printable(v))
 		}
 	}
 	add("address", e.Address)

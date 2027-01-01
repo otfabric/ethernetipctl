@@ -4,6 +4,7 @@ package format
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -120,6 +121,41 @@ func TestStream(t *testing.T) {
 	} {
 		if err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// Each character that does not print is escaped in JSON, and the value stays; a document
+// without one is written as it is.
+func TestEscapeJSON(t *testing.T) {
+	for r := rune(0); r <= 0x10FFFF; r++ {
+		if r >= 0xD800 && r < 0xE000 {
+			continue
+		}
+		in := "a" + string(r) + "b"
+		doc, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := escapeJSON(doc)
+		var back string
+		if err := json.Unmarshal(out, &back); err != nil || back != in {
+			t.Fatalf("%U: %q, %v", r, out, err)
+		}
+		if s := string(out); Printable(s) != s {
+			t.Fatalf("%U stays: %q", r, out)
+		}
+	}
+	doc := []byte(`{"name":"plain \u00e9"}`)
+	if out := escapeJSON(doc); &out[0] != &doc[0] {
+		t.Error("a document that prints was copied")
+	}
+}
+
+func TestPrintableLines(t *testing.T) {
+	for in, want := range map[string]string{"": "", "a": "a", "a\n\tb\n": "a\n\tb\n", "\x1b\n\r\n\u009b": "\\x1b\n\\r\n\\u009b"} {
+		if got := PrintableLines(in); got != want {
+			t.Errorf("PrintableLines(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

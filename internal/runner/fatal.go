@@ -3,8 +3,6 @@
 package runner
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,8 +16,10 @@ import (
 func RenderFatal(inv *Invocation, err error, stdout, stderr io.Writer, debug bool) int {
 	code := fatalExitCode(err)
 	if inv != nil && inv.HasOutputFormat && inv.OutputFormat == format.FormatJSON {
-		if err := writeFatalJSON(stdout, stderr, err, debug, inv.Stream); err != nil {
-			_, _ = fmt.Fprintf(stderr, "error: failed to render JSON fatal: %v\n", err)
+		if werr := writeFatalJSON(stdout, stderr, err, debug, inv.Stream); werr != nil {
+			_, _ = fmt.Fprintf(stderr, "error: failed to write the JSON error object: %s\n", format.PrintableLines(werr.Error()))
+			// What happened is still to be told: a change may have been carried out.
+			writeFatalText(stderr, err, debug)
 			return errs.ExitInternal
 		}
 		return code
@@ -37,7 +37,7 @@ func fatalExitCode(err error) int {
 
 func writeFatalText(w io.Writer, err error, debug bool) {
 	info := errorInfoFromErr(err)
-	_, _ = fmt.Fprintf(w, "error: %s\n", info.Message)
+	_, _ = fmt.Fprintf(w, "error: %s\n", format.PrintableLines(info.Message))
 	if debug {
 		writeCauseChain(w, err)
 	}
@@ -47,17 +47,7 @@ func writeFatalText(w io.Writer, err error, debug bool) {
 // or on one compact line after the records of a stream (JSON Lines).
 func writeFatalJSON(stdout, stderr io.Writer, err error, debug, compact bool) error {
 	env := types.ErrorEnvelope{Error: errorInfoFromErr(err)}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	if !compact {
-		enc.SetIndent("", "  ")
-	}
-	if jerr := enc.Encode(env); jerr != nil {
-		_, _ = fmt.Fprintf(stderr, "error: failed to encode error envelope: %v\n", jerr)
-		return jerr
-	}
-	if _, werr := stdout.Write(buf.Bytes()); werr != nil {
-		_, _ = fmt.Fprintf(stderr, "error: write stdout: %v\n", werr)
+	if werr := format.WriteJSON(stdout, env, compact); werr != nil {
 		return werr
 	}
 	if debug {
@@ -70,6 +60,6 @@ func errorInfoFromErr(err error) types.ErrorInfo { return *types.InfoOf(err) }
 
 func writeCauseChain(w io.Writer, err error) {
 	for c := errors.Unwrap(err); c != nil; c = errors.Unwrap(c) {
-		_, _ = fmt.Fprintf(w, "cause: %v\n", c)
+		_, _ = fmt.Fprintf(w, "cause: %s\n", format.PrintableLines(c.Error()))
 	}
 }
