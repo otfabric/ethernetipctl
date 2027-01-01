@@ -16,6 +16,14 @@ concurrency:
 jobs:
   changes:
     uses: otfabric/.github/.github/workflows/pr-changes.yml@v3.10.0
+    with:
+      # Tests read these: the guides are run as they are written.
+      code-paths: |
+        docs/guides/*
+        docs/adapter-config.md
+        docs/commands.md
+        docs/exitcodes.md
+        docs/json-output.md
 
   ci:
     needs: changes

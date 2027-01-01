@@ -5,7 +5,7 @@ You have a program that reads and writes tags of a Logix controller, and want to
 ## 1. Look at what is simulated
 
 ```bash
-docker run --rm -v "$PWD:/work:ro" ghcr.io/otfabric/ethernetipctl:0.16.0 \
+docker run --rm -v "$PWD:/work:ro" ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project plant.L5X --allow-any-client --check
 ```
 
@@ -19,7 +19,7 @@ A tag of a type that cannot be simulated is left out and listed, and the exit co
 
 ```bash
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project plant.L5X --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 ethernetipctl tag read-many 127.0.0.1 LineSpeed Pump1.Speed Program:Main.Step
@@ -76,7 +76,7 @@ faults:
   - {kind: lost-answer, tag: LineSpeed, writes: true, times: 1}
 YAML
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project plant.L5X --scenario trouble.yaml --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 ethernetipctl tag write-many 127.0.0.1 LineSpeed=DINT:5 --yes --timeout 2s || echo "exit code $?"

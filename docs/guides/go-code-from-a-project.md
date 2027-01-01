@@ -67,7 +67,10 @@ func run(address string) error {
 	}
 	defer c.Close()
 	// WithExternalAccess has the controller tell which tags may be written.
-	lc := logix.NewClient(c, logix.WithExternalAccess())
+	lc, err := logix.New(c, logix.WithExternalAccess())
+	if err != nil {
+		return err
+	}
 
 	pump, err := plant.BindPump1(ctx, lc) // compares the types with the controller
 	if err != nil {
@@ -90,7 +93,7 @@ func run(address string) error {
 	return nil
 }
 GO
-go get github.com/otfabric/go-ethernetip@v0.24.0
+go get github.com/otfabric/go-ethernetip@v0.27.0
 go vet ./...
 ```
 
@@ -100,7 +103,7 @@ A processor in slot 0 behind an Ethernet module needs a route: `route, err := ci
 
 ```bash
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project plant.L5X --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 go run . 127.0.0.1
@@ -122,7 +125,7 @@ Somebody makes the speed of a pump a REAL, and downloads that. The old program m
 ```bash
 sed 's/Name="Speed" DataType="DINT" Dimension/Name="Speed" DataType="REAL" Dimension/; s/Name="Speed" DataType="DINT" Radix="Decimal" Value="1450"/Name="Speed" DataType="REAL" Radix="Float" Value="1450.0"/' plant.L5X > changed.L5X
 docker run -d --name plc -p 127.0.0.1:44818:44818 -v "$PWD:/work:ro" \
-  ghcr.io/otfabric/ethernetipctl:0.16.0 \
+  ghcr.io/otfabric/ethernetipctl:0.19.0 \
   adapter --project changed.L5X --listen 0.0.0.0 --allow-any-client --format json
 until docker logs plc | grep -q '"listening"'; do sleep 0.2; done
 go run . 127.0.0.1 || echo "refused"
