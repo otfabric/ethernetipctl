@@ -15,7 +15,7 @@ Usage: `ethernetipctl [command]`
 | `--port uint16` |  | Port of the target when the host names none (44818) [env: ETHERNETIPCTL_PORT] (default 44818) |
 | `--timeout duration` |  | Timeout of connecting and of each request (e.g. 500ms, 5s; 0 = 5s) [env: ETHERNETIPCTL_TIMEOUT] (default 5s) |
 
-Subcommands: `adapter`, `assembly`, `completion`, `connections`, `diagnose`, `discover`, `eds`, `forward-close`, `forward-open`, `generate`, `help`, `identify`, `interfaces`, `io`, `object`, `objects`, `project`, `read`, `reset`, `services`, `session`, `status`, `tag`, `version`, `write`
+Subcommands: `adapter`, `assembly`, `completion`, `connections`, `diagnose`, `discover`, `eds`, `forward-close`, `forward-open`, `generate`, `help`, `identify`, `interfaces`, `io`, `object`, `objects`, `project`, `read`, `reset`, `services`, `session`, `snapshot`, `status`, `tag`, `version`, `write`
 
 ## `ethernetipctl adapter`
 

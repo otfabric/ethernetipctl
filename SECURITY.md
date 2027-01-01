@@ -26,7 +26,7 @@ We will acknowledge your report within 48 hours and aim to provide a fix or miti
 
 ### EtherNet/IP Has No Built-In Security
 
-EtherNet/IP and CIP as most devices implement them carry no authentication and no encryption: anyone who can reach port 44818 of a device can read it, write its attributes, open I/O connections and reset it, and anyone on the path can read or alter the traffic. `ethernetipctl` does not change that. (CIP Security, EtherNet/IP over TLS on port 2221, is supported by go-ethernetip but not yet by ethernetipctl.)
+EtherNet/IP and CIP as most devices implement them carry no authentication and no encryption: anyone who can reach port 44818 of a device can read it, write its attributes, open I/O connections and reset it, and anyone on the path can read or alter the traffic. `ethernetipctl` does not change that. (go-ethernetip can carry EtherNet/IP over TLS on TCP port 2221; no command of `ethernetipctl` uses it. TLS alone is not CIP Security, which neither of them supports.)
 
 - **Use it only on devices and networks you own or are authorized to test**
 - **Keep control networks isolated and trusted**; never expose ports 44818 and 2222 to the Internet
