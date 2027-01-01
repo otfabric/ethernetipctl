@@ -95,7 +95,7 @@ ethernetipctl tag read 127.0.0.1 Count --format json
 
 ```console
 $ ethernetipctl identify 127.0.0.1
-Identity of 127.0.0.1:44818 (in 2 ms)
+Identity of 127.0.0.1:44818 (in 1 ms)
 ListIdentity:
   protocol version: 1
   socket:         127.0.0.1:44818
@@ -240,7 +240,7 @@ ethernetipctl status 192.168.1.10
 ethernetipctl services 192.168.1.10
 ```
 
-`discover` sends exactly one datagram; devices delay their answer to a broadcast by up to `--max-delay` (their default is 2 s), so keep `--wait` longer.
+`discover` sends exactly one datagram; devices delay their answer to a broadcast by up to `--max-delay` (their default is 2 s), so keep `--wait` longer. A `--timeout` on the command line that is shorter than `--wait` ends it earlier; `ETHERNETIPCTL_TIMEOUT` does not.
 
 ### Read and write attributes
 
@@ -311,8 +311,8 @@ Watching the inputs of the simulated adapter for 350 ms:
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
-I/O connection to 127.0.0.1:44818 open: O->T 0xC05EC026, T->O 0xA7F38EEF, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
-2026-10-26T13:29:45.045Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+I/O connection to 127.0.0.1:44818 open: O->T 0xBA55F576, T->O 0x8A355A3F, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
+2027-01-01T20:58:03.998Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
 ```
 
@@ -323,14 +323,14 @@ The I/O endpoint listens on UDP 2222 (`--io-address`); a different port is annou
 ```console
 $ ethernetipctl diagnose 127.0.0.1
 Diagnosis of 127.0.0.1:44818: 8 passed, 0 failed, 0 skipped in 3 ms
-  OK      tcp-connect               0.3 ms  address=127.0.0.1:44818
-  OK      register-session          0.2 ms  session=0x543DF9CE
-  OK      list-identity             0.1 ms  device_status=0x0000 product_name=ethernetipctl adapter revision=1.1 state=3 state_name=operational vendor_id=65535
-  OK      list-services             0.1 ms  services=Communications
-  OK      identity                  0.2 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
-  OK      tcpip-interface           0.4 ms  gateway=0.0.0.0 interface_status=0x00000001 ip=127.0.0.1 mask=0.0.0.0
-  OK      ethernet-link             0.4 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
-  OK      connection-manager        1.0 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
+  OK      tcp-connect               0.2 ms  address=127.0.0.1:44818
+  OK      register-session          0.2 ms  session=0x66417318
+  OK      list-identity             0.2 ms  device_status=0x0000 product_name=ethernetipctl adapter revision=1.1 state=3 state_name=operational vendor_id=65535
+  OK      list-services             0.2 ms  services=Communications
+  OK      identity                  0.1 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
+  OK      tcpip-interface           0.3 ms  gateway=0.0.0.0 interface_status=0x00000001 ip=127.0.0.1 mask=0.0.0.0
+  OK      ethernet-link             0.5 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
+  OK      connection-manager        0.9 ms  close_format_rejects=0 close_other_rejects=0 close_requests=1 connection_timeouts=0 open_format_rejects=0 open_other_rejects=0 open_requests=1 open_resource_rejects=0
 ```
 
 Exit code 0 when everything passed, 1 (findings) when a check failed or was skipped; the report is always written.
@@ -366,7 +366,7 @@ Tags of controller scope at 127.0.0.1:44818: 6 (project "OTFabric")
   Name                             STRING           instance 5
   Motors[2]                        Motor            instance 6
 $ ethernetipctl tag decode 127.0.0.1 Motors\[1\]
-Motors[1] = Motor[1] (handle 0xBEEF) at 127.0.0.1:44818 in 0.1 ms
+Motors[1] = Motor[1] (handle 0xBEEF) at 127.0.0.1:44818 in 0.3 ms
   Speed                REAL     0
   Count                DINT     [0 0 0 0]
   Running              BOOL     false
