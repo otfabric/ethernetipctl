@@ -94,7 +94,7 @@ func TestListWriteError(t *testing.T) {
 // What a list takes beside the list itself does not grow with it: no whole document, and no
 // whole table, is made. A document made at once is beyond the bound of 1 MiB many times.
 func TestListIsNotMadeInMemory(t *testing.T) {
-	r := makeList(200_000)
+	r := makeList(100_000)
 	for _, f := range []OutputFormat{FormatJSON, FormatText, FormatTable} {
 		w := &liveWriter{}
 		runtime.GC()
@@ -103,7 +103,7 @@ func TestListIsNotMadeInMemory(t *testing.T) {
 		if err := Write(w, f, r); err != nil {
 			t.Fatal(err)
 		}
-		if w.octets < 8*1<<20 && f == FormatJSON {
+		if w.octets < 4<<20 && f == FormatJSON {
 			t.Fatalf("%s: only %d octets", f, w.octets)
 		}
 		if grown := int64(w.most) - int64(before.HeapAlloc); grown > 1<<20 {

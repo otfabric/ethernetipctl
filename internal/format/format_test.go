@@ -128,11 +128,15 @@ func TestStream(t *testing.T) {
 // Each character that does not print is escaped in JSON, and the value stays; a document
 // without one is written as it is.
 func TestEscapeJSON(t *testing.T) {
-	for r := rune(0); r <= 0x10FFFF; r++ {
-		if r >= 0xD800 && r < 0xE000 {
+	for first := rune(0); first <= 0x10FFFF; first += 256 {
+		if first >= 0xD800 && first < 0xE000 {
 			continue
 		}
-		in := "a" + string(r) + "b"
+		var all strings.Builder
+		for r := first; r < first+256; r++ {
+			all.WriteString("a" + string(r) + "b")
+		}
+		in := all.String()
 		doc, err := json.Marshal(in)
 		if err != nil {
 			t.Fatal(err)
@@ -140,10 +144,10 @@ func TestEscapeJSON(t *testing.T) {
 		out := escapeJSON(doc)
 		var back string
 		if err := json.Unmarshal(out, &back); err != nil || back != in {
-			t.Fatalf("%U: %q, %v", r, out, err)
+			t.Fatalf("%U and on: %q, %v", first, out, err)
 		}
 		if s := string(out); Printable(s) != s {
-			t.Fatalf("%U stays: %q", r, out)
+			t.Fatalf("%U and on: one stays: %q", first, out)
 		}
 	}
 	doc := []byte(`{"name":"plain \u00e9"}`)
