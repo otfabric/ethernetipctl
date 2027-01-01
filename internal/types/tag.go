@@ -74,6 +74,11 @@ func (r *TagReadResult) MarshalTextOutput() (string, error) {
 	return b.String(), nil
 }
 
+// Int64Text is an integer of a 64-bit type (LINT, ULINT, LWORD) as decimal text: a string
+// in JSON, where many parsers round a number above 2^53, and bare digits in text and
+// tables. The type decides, never the value.
+type Int64Text string
+
 func valueText(v any) string {
 	if s, ok := v.(string); ok {
 		return strconv.Quote(s)

@@ -330,13 +330,13 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 	if err != nil {
 		t.Skipf("loopback multicast: %v", err)
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 	out, err := tx.Open(implicit.Config{ProducedID: 1, ProduceRPI: 10 * time.Millisecond,
 		Destination: netip.AddrPortFrom(group, rx.LocalAddr().Port())})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	select {
 	case <-got:
 		return lo

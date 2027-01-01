@@ -26,7 +26,7 @@
 | `timeout` | `request_timeout` |
 | `refused` | by CIP general status: `connection_failure` (0x01, a Forward_Open or Forward_Close refused by the Connection Manager; `extended_status` holds its extended status such as 0x0107 connection not found or 0x0106 ownership conflict), `resource_unavailable` (0x02), `path_segment_error` (0x04), `path_destination_unknown` (0x05, also an unknown Logix tag), `service_not_supported` (0x08), `invalid_attribute_value` (0x09), `state_conflict` (0x0C, 0x10), `attribute_not_settable` (0x0E), `privilege_violation` (0x0F), `not_enough_data` (0x13), `attribute_not_supported` (0x14), `too_much_data` (0x15), `cip_error` (any other status) |
 | `protocol` | `protocol_violation`, `request_busy`, `controller_changed` (the tags of a Logix controller changed while they were read: there is no result, run the command again), `session_refused` (encapsulation status: invalid session handle, unsupported protocol version) |
-| `output` | `json_encode_failed`, `table_render_failed`, `output_write_failed`, `output_file_write_failed`, `output_file_create_failed` |
+| `output` | `output_write_failed` (in every format), `json_encode_failed` (a value without JSON: a defect of ethernetipctl), `output_file_write_failed`, `output_file_create_failed` |
 | `unsupported` | `unsupported` (an encapsulation command or service the target does not support) |
 | `internal` | `internal_unexpected` |
 | `interrupted` | `context_canceled` |

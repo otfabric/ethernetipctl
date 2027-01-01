@@ -390,7 +390,10 @@ func TestGeneratedCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cl.Close() }()
-	lc := logix.NewClient(cl, logix.WithExternalAccess())
+	lc, err := logix.New(cl, logix.WithExternalAccess())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	speed, err := plant.BindLineSpeed(ctx, lc)
 	if err != nil {

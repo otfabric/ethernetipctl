@@ -57,6 +57,10 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **Explicit messages** are answered unconnected, routed to slot 0, and over Class 3 connections; no other route is served.
 - **Events can be left out.** Up to 1024 events wait for stdout; beyond that they are dropped and a `dropped` event counts them. With `--debug`, up to 256 trace entries wait for stderr, and a `log-dropped` event counts those left out. At the end, an `abandoned` event counts the server goroutines still in the tool's code after 5 s.
 
+## Releases
+
+- **The binary archives have no build provenance.** Their SHA-256 checksums are published in the same release, so they show a damaged download and not who built it. A binary names its commit (`ethernetipctl version`). The container image has a provenance attestation: `gh attestation verify oci://ghcr.io/otfabric/ethernetipctl:<version> --repo otfabric/ethernetipctl`. Attestations for the archives are planned for a later release, in the release workflow that the organisation's tools share; archives already published stay as they are.
+
 ## Bounds
 
 | What | Bound | Where |

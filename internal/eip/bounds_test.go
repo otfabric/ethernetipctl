@@ -13,6 +13,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 func codeOf(err error) string {
@@ -149,9 +150,9 @@ func TestTagValueRanges(t *testing.T) {
 		typ, value string
 		want       any
 	}{
-		{"ULINT", "18446744073709551615", uint64(math.MaxUint64)},
-		{"LWORD", "0x8000000000000000", uint64(1 << 63)},
-		{"LINT", "-9223372036854775808", int64(math.MinInt64)},
+		{"ULINT", "18446744073709551615", types.Int64Text("18446744073709551615")},
+		{"LWORD", "0x8000000000000000", types.Int64Text("9223372036854775808")},
+		{"LINT", "-9223372036854775808", types.Int64Text("-9223372036854775808")},
 		{"SINT", "-128", int64(-128)},
 		{"USINT", "255", uint64(255)},
 		{"REAL", "3.4e38", 3.4e38},

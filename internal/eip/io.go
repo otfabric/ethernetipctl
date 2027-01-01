@@ -182,7 +182,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		}
 		closed = true
 		cctx, cancel := context.WithTimeout(context.Background(), e.Timeout())
-		_ = sc.Close(cctx)
+		_ = sc.Shutdown(cctx)
 		cancel()
 	}
 	defer closeIO()

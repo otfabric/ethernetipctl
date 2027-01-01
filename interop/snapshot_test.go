@@ -175,7 +175,10 @@ func TestSnapshotValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = cl.Close() }()
-	lc := logix.NewClient(cl)
+	lc, err := logix.New(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(tag string, v logix.Value, err error) {
 		t.Helper()
 		if err == nil {

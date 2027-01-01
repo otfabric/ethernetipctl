@@ -4,6 +4,8 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
 	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/format"
@@ -69,7 +71,7 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 	}
 
 	if err := format.Write(cmd.OutOrStdout(), outFmt, v); err != nil {
-		return RunResult{}, outputWriteErr(outFmt, err)
+		return RunResult{}, outputErr(err)
 	}
 
 	code := errs.ExitOK
@@ -82,13 +84,16 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 	return RunResult{ExitCode: code}, nil
 }
 
-func outputWriteErr(f format.OutputFormat, err error) error {
-	switch f {
-	case format.FormatTable:
-		return errs.Output(errs.CodeTableRenderFailed, err)
-	case format.FormatJSON:
+// outputErr is the error of a result that was not written. Only a value that has no JSON,
+// a defect of the command, has a code of its own.
+func outputErr(err error) error {
+	var (
+		typ   *json.UnsupportedTypeError
+		value *json.UnsupportedValueError
+		own   *json.MarshalerError
+	)
+	if errors.As(err, &typ) || errors.As(err, &value) || errors.As(err, &own) {
 		return errs.Output(errs.CodeJSONEncodeFailed, err)
-	default:
-		return errs.Output(errs.CodeOutputWriteFailed, err)
 	}
+	return errs.Output(errs.CodeOutputWriteFailed, err)
 }

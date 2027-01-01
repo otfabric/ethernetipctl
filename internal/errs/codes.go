@@ -66,7 +66,6 @@ const (
 	CodeContextCanceled = "context_canceled"
 
 	CodeJSONEncodeFailed       = "json_encode_failed"
-	CodeTableRenderFailed      = "table_render_failed"
 	CodeOutputWriteFailed      = "output_write_failed"
 	CodeOutputFileWriteFailed  = "output_file_write_failed"
 	CodeOutputFileCreateFailed = "output_file_create_failed"

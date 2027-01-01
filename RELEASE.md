@@ -1,5 +1,40 @@
 # ethernetipctl Releases
 
+## v0.19.0
+
+**Status:** draft
+**Previous release:** v0.18.0
+
+## Summary
+
+The deliberate changes of the JSON output before it is frozen with v1.0.0, in one release ([ADR 0004](https://github.com/otfabric/go-ethernetip/blob/main/docs/adr/0004-api-and-cli-freeze.md) of go-ethernetip): one form for 64-bit integers, one name for one thing, one code for output that cannot be written. Text, tables and exit codes stay, except where noted. The format of snapshots does not change. Nothing was used with a physical controller.
+
+## Changed behaviour
+
+### Breaking: JSON
+
+- **A LINT, ULINT or LWORD is a decimal string**, in `value` and `values` of `read`, `write`, `assembly read`, `assembly write`, `tag read`, `tag decode`, `tag read-many`, `tag watch`, `tag write` and `tag write-many`: `"5"`, where it was `5`. A small value too: the type decides. Many parsers rounded a number above 2^53. In `jq`, write `.values[0] | tonumber` where the value is known to be small. Integers of up to 32 bits stay numbers, and so do `seq`, `round` and `size`.
+- **`eds inspect`**: `device.device_type_name` (was `type_name`), `params[].enum_count` (was `enum_values`), `assemblies[].member_count` (was `members`), and `connections[].classes`, an array of all transport classes that the file allows (was `class`, the lowest of them, or -1).
+- **`project inspect`**: `types[].members[].dims`, an array, empty for a single value (was the number `dimension`, 0 for a single value). `tags[].dims` has that form already.
+- **Output that cannot be written** has the code `output_write_failed` in every format. A table had `table_render_failed`, which is gone, and JSON had `json_encode_failed`, which is left for a value that has no JSON. The exit code stays 10.
+
+### Generated code and text
+
+- **`eds codegen`** writes two functions for a connection that allows the transport classes 0 and 1, `Connection...Class0` and `Connection...Class1`. It wrote one, for class 0, and did not say so.
+- **`eds inspect`** shows `classes 0, 1` in text and tables where a connection allows several, and `no class` where it showed `class -1`.
+
+## Changes
+
+### Documentation
+
+- [LIMITATIONS.md](LIMITATIONS.md#releases) says that the binary archives have checksums and no build provenance, and how to verify the provenance of the container image.
+
+### Dependencies
+
+- **go-ethernetip v0.26.0 → v0.27.0**, which changes its API before it is frozen. For the tool this means the transport classes of `eds inspect` and `eds codegen` above. Code that `eds codegen` of v0.18.0 wrote compiles with v0.27.0 too; write it again to get a function for each transport class.
+
+---
+
 ## v0.18.0
 
 **Date:** 2027-01-01

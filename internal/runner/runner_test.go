@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -64,13 +66,25 @@ func TestRunFormatted(t *testing.T) {
 		t.Errorf("validation error: %+v", err)
 	}
 
-	// A result that cannot be written is an output error.
-	for f, code := range map[string]string{"table": errs.CodeTableRenderFailed, "text": errs.CodeOutputWriteFailed, "json": errs.CodeJSONEncodeFailed} {
+	// A result that cannot be written is an output error with one code, whatever the
+	// format; a value without JSON has its own.
+	for _, tc := range []struct {
+		format, code string
+		out          io.Writer
+		value        any
+	}{
+		{"table", errs.CodeOutputWriteFailed, failing{}, grid{}},
+		{"text", errs.CodeOutputWriteFailed, failing{}, text("x")},
+		{"json", errs.CodeOutputWriteFailed, failing{}, 1},
+		{"json", errs.CodeJSONEncodeFailed, io.Discard, math.NaN()},
+		{"json", errs.CodeJSONEncodeFailed, io.Discard, func() {}},
+		{"json", errs.CodeJSONEncodeFailed, io.Discard, noJSON{}},
+	} {
 		cmd, _, _ := command(t)
-		cmd.SetOut(failing{})
-		err := RunFormattedChecked(cmd, f, func() error { return nil }, func(context.Context) (any, error) { return 1, nil })
-		if e, ok := errs.As(err); !ok || e.Kind != errs.KindOutput || e.Code != code {
-			t.Errorf("%s: %+v", f, err)
+		cmd.SetOut(tc.out)
+		err := RunFormattedChecked(cmd, tc.format, func() error { return nil }, func(context.Context) (any, error) { return tc.value, nil })
+		if e, ok := errs.As(err); !ok || e.Kind != errs.KindOutput || e.Code != tc.code {
+			t.Errorf("%s of %T: %+v, want %s", tc.format, tc.value, err, tc.code)
 		}
 	}
 	// Without an invocation in the context a command still runs.
@@ -82,6 +96,16 @@ func TestRunFormatted(t *testing.T) {
 		t.Errorf("without invocation: %v, %q", err, out2.String())
 	}
 }
+
+// grid is a table, and noJSON a value whose JSON fails.
+type (
+	grid   struct{}
+	noJSON struct{}
+)
+
+func (grid) TableHeaders() []string         { return []string{"A"} }
+func (grid) TableRows() [][]string          { return [][]string{{"1"}} }
+func (noJSON) MarshalJSON() ([]byte, error) { return nil, errors.New("none") }
 
 func TestRunStream(t *testing.T) {
 	cmd, inv, out := command(t)

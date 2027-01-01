@@ -80,7 +80,7 @@ func TestDeviceStringsEscaped(t *testing.T) {
 		"tag write-many": &TagWriteManyResult{Count: 1, Failed: 1, ExchangeError: &ErrorInfo{Message: odd},
 			Tags: []TagWriteItem{{Tag: "T", Outcome: "unknown", Type: "STRING", Values: []any{odd}, Error: &ErrorInfo{Message: odd}}}},
 		"project inspect": &ProjectInspectResult{Controller: ProjectController{Name: odd, Processor: odd, Revision: odd}, SchemaRevision: odd, SoftwareRevision: odd, TargetType: odd, TargetName: odd,
-			Types: []ProjectType{{Name: odd, Family: odd, Class: odd, Members: []ProjectMember{{Name: odd, Type: odd, Dimension: 2, Host: odd, Bit: new(int)}}}}, Programs: []ProjectProgram{{Name: odd}},
+			Types: []ProjectType{{Name: odd, Family: odd, Class: odd, Members: []ProjectMember{{Name: odd, Type: odd, Dims: []int{2}, Host: odd, Bit: new(int)}}}}, Programs: []ProjectProgram{{Name: odd}},
 			Tags:         []ProjectTag{{Name: odd, Type: odd, Usage: odd, Dims: []int{2}}, {Name: odd, AliasFor: odd}, {Name: odd, AliasFor: odd, Target: &ProjectTarget{Name: odd, Type: odd}}},
 			Instructions: []ProjectComponent{{Name: odd}}, Modules: []ProjectComponent{{Name: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},
 		"project validate": &ProjectValidateResult{Accepted: &Accepted{Accept: []Acceptance{{Code: "type-not-described", Name: odd}}}, Problems: []ProjectProblem{{Name: odd, Message: odd}}, Excluded: []ProjectExclusion{{Name: odd, Message: odd}}, Skipped: []ProjectSkipped{{Element: odd}}},

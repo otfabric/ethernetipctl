@@ -13,7 +13,7 @@ type EDSDevice struct {
 	VendorID    uint16 `json:"vendor_id"`
 	VendorName  string `json:"vendor_name"`
 	DeviceType  uint16 `json:"device_type"`
-	TypeName    string `json:"type_name"`
+	TypeName    string `json:"device_type_name"`
 	ProductCode uint16 `json:"product_code"`
 	Revision    string `json:"revision"`
 	ProductName string `json:"product_name"`
@@ -31,7 +31,8 @@ type EDSParam struct {
 	Max     string `json:"max"`
 	Default string `json:"default"`
 	Path    string `json:"path,omitempty"`
-	Enum    int    `json:"enum_values"`
+	// EnumCount is the number of its enumerated values.
+	EnumCount int `json:"enum_count"`
 }
 
 // EDSAssembly is an AssemN entry.
@@ -40,19 +41,36 @@ type EDSAssembly struct {
 	Name     string `json:"name"`
 	Instance uint32 `json:"instance"`
 	Size     int    `json:"size"`
-	Members  int    `json:"members"`
+	// MemberCount is the number of its members.
+	MemberCount int `json:"member_count"`
 }
 
 // EDSConnection is a ConnectionN entry.
 type EDSConnection struct {
 	Number int    `json:"number"`
 	Name   string `json:"name"`
-	Class  int    `json:"class"`
-	OTRPI  string `json:"ot_rpi"`
-	TORPI  string `json:"to_rpi"`
-	OTSize string `json:"ot_size"`
-	TOSize string `json:"to_size"`
-	Path   string `json:"path"`
+	// Classes are the transport classes that the file allows, in order; empty for none.
+	Classes []int  `json:"classes"`
+	OTRPI   string `json:"ot_rpi"`
+	TORPI   string `json:"to_rpi"`
+	OTSize  string `json:"ot_size"`
+	TOSize  string `json:"to_size"`
+	Path    string `json:"path"`
+}
+
+// classText is "class 1", "classes 0, 1" or "no class".
+func (c EDSConnection) classText() string {
+	if len(c.Classes) == 0 {
+		return "no class"
+	}
+	parts := make([]string, len(c.Classes))
+	for i, n := range c.Classes {
+		parts[i] = strconv.Itoa(n)
+	}
+	if len(parts) == 1 {
+		return "class " + parts[0]
+	}
+	return "classes " + strings.Join(parts, ", ")
 }
 
 // EDSInspectResult is the result of `eds inspect`.
@@ -83,11 +101,11 @@ func (r *EDSInspectResult) MarshalTextOutput() (string, error) {
 	}
 	_, _ = fmt.Fprintf(&b, "Assemblies (%d):\n", len(r.Assemblies))
 	for _, a := range r.Assemblies {
-		_, _ = fmt.Fprintf(&b, "  Assem%-3d %-24s instance %-4d %d octets, %d members\n", a.Number, strconv.Quote(a.Name), a.Instance, a.Size, a.Members)
+		_, _ = fmt.Fprintf(&b, "  Assem%-3d %-24s instance %-4d %d octets, %d members\n", a.Number, strconv.Quote(a.Name), a.Instance, a.Size, a.MemberCount)
 	}
 	_, _ = fmt.Fprintf(&b, "Connections (%d):\n", len(r.Connections))
 	for _, c := range r.Connections {
-		_, _ = fmt.Fprintf(&b, "  Connection%-2d %-24s class %d  O->T %s octets, T->O %s octets  RPI %s  path %s\n", c.Number, strconv.Quote(c.Name), c.Class, orDash(printable(c.OTSize)), orDash(printable(c.TOSize)), orDash(printable(c.OTRPI)), printable(c.Path))
+		_, _ = fmt.Fprintf(&b, "  Connection%-2d %-24s %s  O->T %s octets, T->O %s octets  RPI %s  path %s\n", c.Number, strconv.Quote(c.Name), c.classText(), orDash(printable(c.OTSize)), orDash(printable(c.TOSize)), orDash(printable(c.OTRPI)), printable(c.Path))
 	}
 	return b.String(), nil
 }
@@ -108,7 +126,7 @@ func (r *EDSInspectResult) TableRows() [][]string {
 		rows = append(rows, []string{"assembly", strconv.Itoa(a.Number), printable(a.Name), fmt.Sprintf("instance %d size %d", a.Instance, a.Size)})
 	}
 	for _, c := range r.Connections {
-		rows = append(rows, []string{"connection", strconv.Itoa(c.Number), printable(c.Name), printable(fmt.Sprintf("class %d path %s", c.Class, c.Path))})
+		rows = append(rows, []string{"connection", strconv.Itoa(c.Number), printable(c.Name), printable(fmt.Sprintf("%s path %s", c.classText(), c.Path))})
 	}
 	return rows
 }

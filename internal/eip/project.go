@@ -261,7 +261,10 @@ func projectType(t *l5x.DataType) types.ProjectType {
 		Context: t.Use == l5x.UseContext, Members: make([]types.ProjectMember, 0, len(t.Members))}
 	for i := range t.Members {
 		m := &t.Members[i]
-		pm := types.ProjectMember{Name: m.Name, Type: m.Type, Dimension: m.Dimension, Access: accessName(m.Access), Hidden: m.Hidden, Host: m.Host}
+		pm := types.ProjectMember{Name: m.Name, Type: m.Type, Dims: []int{}, Access: accessName(m.Access), Hidden: m.Hidden, Host: m.Host}
+		if m.Dimension > 0 {
+			pm.Dims = []int{m.Dimension}
+		}
 		if m.Host != "" {
 			pm.Bit = &m.Bit
 		}

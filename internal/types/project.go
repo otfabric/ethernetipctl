@@ -31,11 +31,12 @@ type ProjectController struct {
 // ProjectMember is a member of a data type, in the order of the file. It has no offset: an
 // L5X file has none.
 type ProjectMember struct {
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	Dimension int    `json:"dimension"`
-	Access    string `json:"access"`
-	Hidden    bool   `json:"hidden"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// Dims is the array length; empty for a single value.
+	Dims   []int  `json:"dims"`
+	Access string `json:"access"`
+	Hidden bool   `json:"hidden"`
 	// Host and Bit are the hidden member that holds a BIT member and its number in it.
 	Host string `json:"host,omitempty"`
 	Bit  *int   `json:"bit,omitempty"`
@@ -211,8 +212,8 @@ func (t *ProjectTag) detail() string {
 
 func (m *ProjectMember) typeText() string {
 	s := printable(m.Type)
-	if m.Dimension > 0 {
-		s += dimsText([]int{m.Dimension})
+	if len(m.Dims) > 0 {
+		s += dimsText(m.Dims)
 	}
 	return s
 }
