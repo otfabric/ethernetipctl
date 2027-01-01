@@ -53,7 +53,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 ## Adapter simulator
 
 - **It accepts everything.** Every client that reaches it, every write, I/O connection and Reset. Reset does nothing but log an event. Without `--listen` it listens on 127.0.0.1 only (from v0.12.0).
-- **One client host has a share of it.** One IPv4 address, or one IPv6 /64, holds at most 8 of the 64 sessions, 18 of the 144 TCP connections and 16 of the 128 CIP connections (go-ethernetip's defaults, from v0.13.0); beyond that a session or a connection is refused. The tool has no flag for the shares.
+- **One client host has a share of it.** One IPv4 address, or one IPv6 /64, holds at most 8 of the 64 sessions, 18 of the 144 TCP connections and 16 of the 128 CIP connections (go-ethernetip's defaults, from v0.13.0); beyond that a session or a connection is refused. The tool has no flag for these shares; that of the I/O production is a quarter of `--max-io-production`.
 - **Explicit messages** are answered unconnected, routed to slot 0, and over Class 3 connections; no other route is served.
 - **Events can be left out.** Up to 1024 events wait for stdout; beyond that they are dropped and a `dropped` event counts them. With `--debug`, up to 256 trace entries wait for stderr, and a `log-dropped` event counts those left out. At the end, an `abandoned` event counts the server goroutines still in the tool's code after 5 s.
 
@@ -67,17 +67,17 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 |---|---|---|
 | Adapter model file, scenario file | 16 MiB each, in the file and with each YAML alias written out | `adapter.MaxModelSize` |
 | Adapter model | 4096 assemblies, 4096 tags and 4096 templates; 64 MiB of data in the assemblies and tags together; 65000 octets in one assembly | `internal/adapter/model.go` |
-| Scenario | 65536 values with 1048576 elements together (`1,2,3` has three), 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxScenarioElements`, `adapter.MaxFaults` |
+| Scenario | 65536 values with 1048576 elements together (`1,2,3` has three, a STRING is one), 256 faults | `adapter.MaxScenarioValues`, `adapter.MaxScenarioElements`, `adapter.MaxFaults` |
 | Tags of `adapter --project` | 16 MiB for one, 64 MiB together; what is above is left out | go-ethernetip `logixsim` |
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
 | L5X file | 128 MiB; XML elements 64 deep; 262144 tags, 16384 data types with 262144 members, 16384 programs, instructions and modules together; 1048576 single values, 64 MiB of values and descriptions; names of 512 octets; types nested 32 deep, aliases 16 | go-ethernetip `l5x.DefaultLimits` |
-| Snapshot | 4096 tags, 262144 values, 32 MiB of file; 32 MiB of differences in the report of `snapshot compare` | go-ethernetip `logixsnapshot`, `internal/eip/snapshot.go` |
+| Snapshot | 4096 tags, 262144 values, 32 MiB of file; 32 MiB of names and values in the report of `snapshot compare`, `inspect` and `take`; what is left out is counted (`omitted`), and part of the outcomes. Such a report needs about 450 MB of memory while it is written | go-ethernetip `logixsnapshot`, `internal/eip/snapshot.go` |
 | `tag list` | 16 MiB of answers or 65536 answers; beyond that exit 6 (`protocol_violation`). The list needs about 300 octets of memory for each tag and the output is written tag by tag: 230 MB for the 780,000 tags with names of one letter that 16 MiB can hold | go-ethernetip `logix.WithMaxTagListData`, `logix.WithMaxTagListReplies` |
 | `tag read --count` | 1 to 65535 elements | the element count of the service |
 | One tag value, also in `tag decode`, `tag watch` and a snapshot | 16 MiB in at most 65536 answers | go-ethernetip `logix` |
 | `tag watch` | 100 tags, 100 ms between two rounds | `internal/eip/watch.go` |
 | `tag types` | template IDs 1 to 0x0FFF | the template ID of a tag's type |
-| `discover` | 1024 devices, or as many as `--max-devices` says: a larger number lets a network that answers without end use more memory | go-ethernetip `client.DiscoverOptions` |
+| `discover` | 1024 devices, or as many as `--max-devices` says, at most 65536 (a device needs up to 1 kB of memory, and the output is made at once) | go-ethernetip `client.DiscoverOptions`, `eip.MaxDiscoverDevices` |
 | Connection path of `forward-open` and `io` | 255 words, `--config-data` and `--key` included | the size field of Forward_Open |
 | Connection size of `forward-open` | 65535 octets, with the sequence count and the run/idle header: `--output-size` up to 65529, `--input-size` up to 65533 | the size field of Large_Forward_Open |
 | `--rpi`, `--timeout-multiplier` | 1 µs to 4294967295 µs; 0 to 7 | the fields of Forward_Open |
@@ -87,6 +87,6 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 | Adapter events waiting for stdout | 1024; dropped events are counted | `internal/adapter/run.go` |
 | Adapter `--debug` entries waiting for stderr | 256; those left out are counted | `internal/adapter/run.go` |
 | Adapter sessions, TCP connections and CIP connections of one client host | 8, 18 and 16 | go-ethernetip `server.WithMaxSessionsPerSource`, `server.WithMaxConnectionsPerOriginator` |
-| Adapter I/O connections | a connection timeout (RPI x 4 << multiplier) of 120 s at most, and 40000 datagrams a second in all, 10000 for one client host; what is above is refused | go-ethernetip `server.DefaultMaxIOTimeout`, `server.DefaultMaxIOProduction` |
+| Adapter I/O connections | a connection timeout (RPI x 4 << multiplier) of 120 s at most, and 40000 datagrams a second in all, 10000 for one client host; what is above is refused. `--max-io-timeout` and `--max-io-production` of `adapter` set other limits; one client host has a quarter of the production | go-ethernetip `server.WithMaxIOTimeout`, `server.WithMaxIOProduction` |
 | Adapter output at the end | 1 s to drain the queued events | `internal/adapter/run.go` |
 | Adapter close | 5 s for the server's goroutines in the tool's code; those left are counted (`abandoned`) | go-ethernetip `server.DefaultCloseTimeout` |

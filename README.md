@@ -325,10 +325,10 @@ $ ethernetipctl diagnose 127.0.0.1
 Diagnosis of 127.0.0.1:44818: 8 passed, 0 failed, 0 skipped in 3 ms
   OK      tcp-connect               0.3 ms  address=127.0.0.1:44818
   OK      register-session          0.2 ms  session=0x543DF9CE
-  OK      list-identity             0.1 ms  product_name=ethernetipctl adapter revision=1.1 state=3 state_name=operational status=0x0000 vendor_id=65535
+  OK      list-identity             0.1 ms  device_status=0x0000 product_name=ethernetipctl adapter revision=1.1 state=3 state_name=operational vendor_id=65535
   OK      list-services             0.1 ms  services=Communications
   OK      identity                  0.2 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
-  OK      tcpip-interface           0.4 ms  gateway=0.0.0.0 ip=127.0.0.1 mask=0.0.0.0 status=1
+  OK      tcpip-interface           0.4 ms  gateway=0.0.0.0 interface_status=0x00000001 ip=127.0.0.1 mask=0.0.0.0
   OK      ethernet-link             0.4 ms  full_duplex=true link_active=true mac=00:00:00:00:00:00 speed_mbps=100
   OK      connection-manager        1.0 ms  close_format_rejects=0 close_other_rejects=0 close_requests=4 connection_timeouts=0 open_format_rejects=0 open_other_rejects=1 open_requests=5 open_resource_rejects=0
 ```
@@ -447,6 +447,9 @@ ethernetipctl adapter --listen 127.0.0.1 --logix --format json
 
 # From a model
 ethernetipctl adapter --config adapter.yaml --duration 10m
+
+# I/O connections that time out after more than 2 minutes, or produce more than 10000 datagrams a second for one host
+ethernetipctl adapter --echo --max-io-timeout 30m --max-io-production 100000
 
 # A Logix project as a simulated controller, for this computer only; --check first
 ethernetipctl adapter --project line.L5X --allow-client 127.0.0.1 --check

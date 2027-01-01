@@ -35,6 +35,8 @@ Usage: `ethernetipctl adapter [flags]`
 | `--io-address string` |  | UDP address of implicit (I/O) messaging (default: port 2222 on the listen host) [env: ETHERNETIPCTL_IO_ADDRESS] |
 | `--listen string` |  | TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port [env: ETHERNETIPCTL_LISTEN] |
 | `--logix` |  | Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific) |
+| `--max-io-production int` |  | Most datagrams a second that are produced for all I/O connections together, a quarter of them for one client host; a connection beyond that is refused (0 = 40000) |
+| `--max-io-timeout duration` |  | Largest timeout (RPI x 4 << multiplier) of an I/O connection, e.g. 10m; one that asks for more is refused (0 = 2m) |
 | `--product-code uint16` |  | Product code of the identity |
 | `--product-name string` |  | Product name of the identity |
 | `--project string` |  | Logix project (L5X) to serve as a simulated controller, in place of a model; needs --allow-client or --allow-any-client [env: ETHERNETIPCTL_ADAPTER_PROJECT] |
@@ -102,7 +104,7 @@ Usage: `ethernetipctl discover --address <broadcast or host> [flags]`
 | `--address string` |  | Where the one ListIdentity request goes: a broadcast address (255.255.255.255, 192.168.1.255) or one device, with an optional :port [env: ETHERNETIPCTL_DISCOVER_ADDRESS] |
 | `--local string` |  | Local IPv4 address to send from, which picks the interface |
 | `--max-delay duration` |  | Largest delay a device may add to its reply (0 = the device's default) |
-| `--max-devices int` |  | Stop after this many replies (0 = 1024) |
+| `--max-devices int` |  | Stop after this many replies, at most 65536 (0 = 1024) |
 | `--wait duration` |  | How long replies are collected |
 
 ## `ethernetipctl eds`
