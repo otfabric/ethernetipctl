@@ -171,7 +171,7 @@ func TestForwardOpenSendsThePathOfIO(t *testing.T) {
 		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--count", "1").want(t, 0).errHas(t, "path "+want+"\n")
 
 	conn := f.run(t, "forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "78", "--originator-serial", "4321", "--format", "json").
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "78", "--originator-serial", "4321", "--format", "json").
 		want(t, 0).json(t)["connection"].(map[string]any)
 	if conn["path"] != want {
 		t.Errorf("forward-open path %v, io path %s", conn["path"], r.stderr)
@@ -394,7 +394,7 @@ func TestIORoute(t *testing.T) {
 func TestForwardCloseTable(t *testing.T) {
 	f := startFixture(t)
 	f.run(t, "forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234").want(t, 0)
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234").want(t, 0)
 	r := f.run(t, "forward-close", "ADDR", "--yes", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234",
 		"--output", "152", "--input", "100", "--format", "table").want(t, 0)
 	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")

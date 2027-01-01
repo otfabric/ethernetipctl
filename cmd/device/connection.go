@@ -95,7 +95,7 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
   ethernetipctl forward-open 192.168.1.10 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 10ms
 
   # Input only (heartbeat 152), kept open for a later forward-close
-  ethernetipctl forward-open 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 1s --timeout-multiplier 7 --keep
+  ethernetipctl forward-open 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 1s --timeout-multiplier 4 --keep
 `,
 		Args: cobra.ExactArgs(1),
 	}

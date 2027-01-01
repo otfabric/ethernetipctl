@@ -285,7 +285,7 @@ Paths are `@class/instance/attribute` with decimal or `0x` hex numbers, or the h
 ethernetipctl forward-open 192.168.1.10 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 10ms
 
 # Keep an input-only connection, close it later by its triad
-ethernetipctl forward-open 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 1s --timeout-multiplier 7 --keep
+ethernetipctl forward-open 192.168.1.10 --config 151 --output 152 --input 100 --input-size 32 --rpi 1s --timeout-multiplier 4 --keep
 ethernetipctl forward-close 192.168.1.10 --connection-serial 4711 --originator-serial 305419896 --config 151 --output 152 --input 100 --yes
 
 # Watch the inputs, only when they change, for a minute

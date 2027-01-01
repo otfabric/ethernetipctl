@@ -160,7 +160,7 @@ func TestOutputWriteFails(t *testing.T) {
 func TestConnectionNeedsYes(t *testing.T) {
 	_, addr := startAdapter(t)
 	triad := []string{addr, "--config", "151", "--output", "152", "--input", "100", "--connection-serial", "5", "--originator-serial", "6"}
-	open := append([]string{"forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "7", "--keep"}, triad...)
+	open := append([]string{"forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "4", "--keep"}, triad...)
 	if out, code := run(t, open...); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}

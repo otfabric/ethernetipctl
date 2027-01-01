@@ -262,7 +262,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	}
 
 	keep := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "77", "--originator-serial", "1234"}
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "77", "--originator-serial", "1234"}
 	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--multicast").
 		want(t, 0).has(t, "closed again")
 	m = f.run(t, append(keep, "--format", "json")...).want(t, 0).json(t)

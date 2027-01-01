@@ -90,7 +90,7 @@ func TestGoldenJSONOfChangesAndFiles(t *testing.T) {
 	golden(t, "tag-write", j("tag", "write", "ADDR", "Values", "--type", "INT", "--value", "1,-2", "--yes").want(t, 0), f.addr)
 	golden(t, "tag-write-bit", j("tag", "write", "ADDR", "Flags.3", "--type", "DINT", "--value", "1", "--yes").want(t, 0), f.addr)
 	triad := []string{"ADDR", "--config", "151", "--output", "152", "--input", "100", "--connection-serial", "5", "--originator-serial", "6"}
-	f.run(t, append([]string{"forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "7", "--keep"}, triad...)...).want(t, 0)
+	f.run(t, append([]string{"forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "4", "--keep"}, triad...)...).want(t, 0)
 	golden(t, "forward-close", j(append([]string{"forward-close", "--yes"}, triad...)...).want(t, 0), f.addr)
 
 	dir := t.TempDir()

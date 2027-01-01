@@ -161,7 +161,7 @@ func TestOutcomeWhenTheResultIsNotWritten(t *testing.T) {
 	open := func(args ...string) []string {
 		return append(args, f.addr, "--config", "151", "--output", "152", "--input", "100", "--connection-serial", "9", "--originator-serial", "9")
 	}
-	run(t, open("forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "7", "--keep")...).want(t, 0)
+	run(t, open("forward-open", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "4", "--keep")...).want(t, 0)
 	var stderr bytes.Buffer
 	if code := Run(t.Context(), open("forward-close", "--yes"), fullOutput{}, &stderr); code != 10 || !strings.Contains(stderr.String(), outcomeTexts["written"]) {
 		t.Errorf("forward-close: exit %d\n%s", code, stderr.String())
