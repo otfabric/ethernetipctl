@@ -421,7 +421,7 @@ func TestHostileDeviceEndlessFragmentedRead(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the client reads up to its fragment limit")
 	}
-	srv, err := server.New(server.WithIdentity(testIdentity))
+	srv, err := server.New(server.WithIdentity(testIdentity), server.WithIOAddress("127.0.0.1:0"))
 	must(t, err)
 	p := &partialSymbols{}
 	srv.HandleSymbols(p)
@@ -449,7 +449,7 @@ func (p *trickleSymbols) ServeSymbol(_ context.Context, r *server.Request) cip.R
 }
 
 func TestHostileDeviceTrickledAtomicRead(t *testing.T) {
-	srv, err := server.New(server.WithIdentity(testIdentity))
+	srv, err := server.New(server.WithIdentity(testIdentity), server.WithIOAddress("127.0.0.1:0"))
 	must(t, err)
 	p := &trickleSymbols{}
 	srv.HandleSymbols(p)
