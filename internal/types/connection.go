@@ -196,7 +196,8 @@ type Check struct {
 	// Status is "ok", "error" or "skipped" (a check that needs one that failed).
 	Status     string  `json:"status"`
 	DurationMs float64 `json:"duration_ms"`
-	// Detail has the fields of the other commands under their names, with their types.
+	// Detail has the fields of the other commands under their names, with their types. A
+	// status word is named by what it is the status of: Status above is that of the check.
 	Detail map[string]any `json:"detail,omitempty"`
 	Error  *ErrorInfo     `json:"error,omitempty"`
 }
@@ -231,9 +232,13 @@ func (c Check) detailText() string {
 	return DetailText(c.Detail)
 }
 
+// hexDigits are the details that are in hex in a text, with their digits.
+var hexDigits = map[string]int{"session": 8, "serial_number": 8, "device_status": 4, "interface_status": 8}
+
 // DetailText renders a map as key=value pairs in key order, without the texts that are empty;
 // what does not print (a device's product or host name may hold anything) is escaped.
-// Handles, serial numbers and status words are in hex, as in the other commands.
+// A session handle, a serial number and the status words are in hex, as in the other commands,
+// whatever integer they are; every other number is decimal.
 func DetailText(m map[string]any) string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -243,17 +248,14 @@ func DetailText(m map[string]any) string {
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		v := m[k]
+		if digits := hexDigits[k]; digits > 0 {
+			v = fmt.Sprintf("0x%0*X", digits, v)
+		}
 		switch x := v.(type) {
 		case string:
 			if x == "" {
 				continue
 			}
-		case uint16:
-			if k == "status" {
-				v = fmt.Sprintf("0x%04X", x)
-			}
-		case uint32:
-			v = fmt.Sprintf("0x%08X", x)
 		case []Service:
 			names := make([]string, len(x))
 			for i, s := range x {

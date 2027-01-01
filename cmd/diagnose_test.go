@@ -49,7 +49,7 @@ func TestDiagnoseDetailHasTheTypesOfTheOtherCommands(t *testing.T) {
 	if compared < 10 {
 		t.Errorf("only %d fields compared", compared)
 	}
-	f.run(t, "diagnose", "ADDR").want(t, 0).has(t, "state=3 state_name=operational status=0x0000 vendor_id=1\n", "serial_number=0x12345678", "services=Communications\n", "session=0x")
+	f.run(t, "diagnose", "ADDR").want(t, 0).has(t, "device_status=0x0000 ", "state=3 state_name=operational vendor_id=1\n", "interface_status=0x00000001 ", "serial_number=0x12345678", "services=Communications\n", "session=0x")
 }
 
 // numbers serves every attribute with data.

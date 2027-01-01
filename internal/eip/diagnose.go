@@ -90,7 +90,7 @@ func (e Env) Diagnose(ctx context.Context, host string) (*types.DiagnoseResult, 
 			}
 			id := IdentityOf(li.Identity, true)
 			return map[string]any{"product_name": id.ProductName, "vendor_id": id.VendorID, "revision": id.Revision,
-				"state": *id.State, "state_name": id.StateName, "status": id.Status, "status_flags": id.StatusFlags}, nil
+				"state": *id.State, "state_name": id.StateName, "device_status": id.Status, "status_flags": id.StatusFlags}, nil
 		}},
 		{"list-services", func() (map[string]any, error) {
 			sv, err := c.ListServices(ctx)
@@ -187,7 +187,7 @@ func tcpipDetail(ctx context.Context, c *client.Client) (map[string]any, error) 
 	if !ok {
 		return nil, fmt.Errorf("%w: interface status of %d octets", cip.ErrMalformed, len(st))
 	}
-	m := map[string]any{"status": status}
+	m := map[string]any{"interface_status": status}
 	cfg, err := c.GetAttributeSingle(ctx, cip.ClassTCPIPInterface, 1, 5)
 	if err != nil {
 		return nil, err
