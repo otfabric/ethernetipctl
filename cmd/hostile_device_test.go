@@ -5,11 +5,9 @@ package cmd
 import (
 	"context"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -462,134 +460,6 @@ func TestHostileDeviceTrickledAtomicRead(t *testing.T) {
 	_ = r
 	if n := p.calls.Load(); n > 16 {
 		t.Errorf("%d requests for 8 octets", n)
-	}
-}
-
-// listIdentityReply captures the fixture's answer to ListIdentity over UDP: a real
-// identity item to replay with another sender context.
-func listIdentityReply(t *testing.T, f *fixture) []byte {
-	t.Helper()
-	c, err := net.Dial("udp4", f.srv.UDPAddr().String())
-	must(t, err)
-	defer func() { _ = c.Close() }()
-	_, err = c.Write(encapHeader{command: cmdListIdentity}.encode(nil))
-	must(t, err)
-	must(t, c.SetReadDeadline(time.Now().Add(5*time.Second)))
-	buf := make([]byte, 1500)
-	n, err := c.Read(buf)
-	must(t, err)
-	return append([]byte(nil), buf[:n]...)
-}
-
-// A discover answered by a flood: garbage, replies to another request, and many devices.
-// The result keeps to --max-devices, ends within --wait, and stays valid JSON.
-func TestHostileDiscoverFlood(t *testing.T) {
-	f := startFixture(t)
-	f.requireUDP(t)
-	template := listIdentityReply(t, f)
-	dev, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	must(t, err)
-	t.Cleanup(func() { _ = dev.Close() })
-	const responders = 40
-	var socks []net.PacketConn
-	// A device is an IP address. Only on Linux has this host more than one without being set up.
-	address, want := "127.0.0.1:0", 1.0
-	if runtime.GOOS == "linux" {
-		address, want = "127.0.1.%d:0", 10
-	}
-	for i := range responders {
-		s, err := net.ListenPacket("udp4", strings.Replace(address, "%d", fmt.Sprint(i+1), 1))
-		must(t, err)
-		socks = append(socks, s)
-	}
-	t.Cleanup(func() {
-		for _, s := range socks {
-			_ = s.Close()
-		}
-	})
-	rnd := rand.New(rand.NewPCG(5, 6))
-	done, stop := make(chan struct{}), make(chan struct{})
-	stopDevices := sync.OnceFunc(func() { close(stop) })
-	t.Cleanup(stopDevices)
-	go func() {
-		defer close(done)
-		buf := make([]byte, 1500)
-		n, from, err := dev.ReadFrom(buf)
-		if err != nil || n < 24 {
-			return
-		}
-		ctx := buf[12:20]
-		junk := make([]byte, 1400)
-		for i := 0; i < 500; i++ {
-			for j := range junk[:rnd.IntN(len(junk))] {
-				junk[j] = byte(rnd.UintN(256))
-			}
-			_, _ = dev.WriteTo(junk[:rnd.IntN(len(junk))], from)
-			if i%50 == 0 {
-				// A reply to another request: wrong sender context.
-				other := append([]byte(nil), template...)
-				other[12] ^= 0xFF
-				_, _ = dev.WriteTo(other, from)
-				// A reply whose header promises more than the datagram holds.
-				lie := append([]byte(nil), template...)
-				binary.LittleEndian.PutUint16(lie[2:], 0xFFFF)
-				copy(lie[12:20], ctx)
-				_, _ = dev.WriteTo(lie, from)
-			}
-		}
-		good := append([]byte(nil), template...)
-		copy(good[12:20], ctx)
-		// The flood can fill the command's receive buffer (Linux's default
-		// is about 208 KiB): until the command has read the junk, the kernel
-		// drops what follows, and a command scheduled late on a busy
-		// machine missed every reply (ethernetipctl#26). The devices repeat
-		// their replies, more duplicates, until the command is done.
-		for {
-			for _, s := range socks {
-				for range 5 { // duplicates of each device
-					_, _ = s.WriteTo(good, from)
-				}
-			}
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-			}
-		}
-	}()
-	start := time.Now()
-	r := run(t, "discover", "--address", dev.LocalAddr().String(), "--wait", "2s", "--max-devices", "10", "--format", "json").want(t, 0)
-	stopDevices()
-	m := r.json(t)
-	if m["found"] != want {
-		t.Errorf("found %v, want %v (--max-devices 10)", m["found"], want)
-	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Errorf("discover took %v", d)
-	}
-	<-done
-
-	// The largest --max-devices is taken.
-	run(t, "discover", "--address", dev.LocalAddr().String(), "--wait", "300ms", "--max-devices", "65536").want(t, 0)
-	// Without --max-devices the duplicates are counted once.
-	dev2, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	must(t, err)
-	t.Cleanup(func() { _ = dev2.Close() })
-	go func() {
-		buf := make([]byte, 1500)
-		n, from, err := dev2.ReadFrom(buf)
-		if err != nil || n < 24 {
-			return
-		}
-		good := append([]byte(nil), template...)
-		copy(good[12:20], buf[12:20])
-		for range 200 {
-			_, _ = dev2.WriteTo(good, from)
-		}
-	}()
-	m = run(t, "discover", "--address", dev2.LocalAddr().String(), "--wait", "300ms", "--format", "json").want(t, 0).json(t)
-	if m["found"] != 1.0 {
-		t.Errorf("200 replies of one device: found %v", m["found"])
 	}
 }
 

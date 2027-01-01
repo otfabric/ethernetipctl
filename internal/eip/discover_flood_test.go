@@ -30,6 +30,7 @@ type floodConn struct {
 	deadline time.Time
 	reply    []byte
 	read     int
+	sent     int // requests
 }
 
 func (f *floodConn) ListenPacket(context.Context, string, string) (net.PacketConn, error) {
@@ -37,6 +38,7 @@ func (f *floodConn) ListenPacket(context.Context, string, string) (net.PacketCon
 }
 
 func (f *floodConn) WriteTo(b []byte, _ net.Addr) (int, error) {
+	f.sent++
 	item := []byte{1, 0, 0, 2, 0xAF, 0x12, 127, 0, 0, 1}      // protocol version, socket address
 	item = append(item, make([]byte, 8)...)                   // and its padding
 	item = append(item, 1, 0, 12, 0, 42, 0, 3, 7, 0, 0)       // vendor, type, product, revision, status
@@ -97,6 +99,9 @@ func flood(t *testing.T, devices, want int, name string) (r *types.DiscoverResul
 	held = liveHeap() - before
 	if r.Found != want || r.Devices.Len != want || f.read != want {
 		t.Errorf("%d devices of %d answers, want %d", r.Found, f.read, want)
+	}
+	if f.sent != 1 {
+		t.Errorf("%d requests, want one", f.sent)
 	}
 	return r, held
 }
@@ -165,7 +170,10 @@ func TestDiscoverEndsInAFlood(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Found == 0 || r.Found > 10 || r.WaitMs != ms(c.want) || r.DurationMs < ms(c.want) {
+		if f.sent != 1 {
+			t.Errorf("%s: %d requests, want one", name, f.sent)
+		}
+		if r.Found != min(f.read, 10) || r.Found == 0 || r.WaitMs != ms(c.want) || r.DurationMs < ms(c.want) {
 			t.Errorf("%s: %d devices, wait %v ms, took %v ms", name, r.Found, r.WaitMs, r.DurationMs)
 		}
 	}

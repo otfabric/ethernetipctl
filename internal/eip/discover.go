@@ -22,8 +22,8 @@ const DefaultDiscoverWait = 2 * time.Second
 
 // MaxDiscoverDevices is the largest --max-devices: the addresses of an IPv4 /16, one broadcast
 // domain. A device needs up to 365 octets of memory, whatever its name, and the output is
-// written one device at a time: a network that answers without end costs 24 MB and not all
-// there is.
+// written one device at a time: 65536 devices are 24 MB, and the whole command took 77 MB at
+// most (macOS and Linux, arm64), where a network that answers without end would take all there is.
 const MaxDiscoverDevices = 65536
 
 // CheckDiscover validates `discover` and returns the address the request goes to.

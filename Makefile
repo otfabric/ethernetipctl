@@ -1,4 +1,4 @@
-.PHONY: help all run test coverage cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e coverage-pkg-check fuzz docs-check image interop
+.PHONY: help all run test coverage cover compile cross lint lint-ci fmt fmt-check vet vuln build build-nocheck build-all release-all install clean e2e coverage-pkg-check fuzz docs-check image interop flood
 
 help: ## This help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -49,11 +49,16 @@ run: ## Run the application
 	@echo "Running $(APP_NAME)"
 	@go run $(APP_SRC)
 
-check: fmt fmt-check lint lint-ci vet cross vuln test coverage coverage-pkg-check docs-check ## Run all checks (format, lint, vet, 32-bit build, vulnerability scan, test, coverage, docs)
+check: fmt fmt-check lint lint-ci vet cross vuln test flood coverage coverage-pkg-check docs-check ## Run all checks (format, lint, vet, 32-bit build, vulnerability scan, test, coverage, docs)
 
 test: ## Run unit tests with race detector
 	@echo "Running unit tests (race detector)"
 	@go test -count=1 -race ./...
+
+flood: ## Run the tests of discover among datagrams without end (//go:build flood), which fill the loopback of this host
+	@echo "Running the flood tests"
+	@go vet -tags=flood ./cmd
+	@ETHERNETIPCTL_REQUIRE_UDP=1 go test -count=1 -race -tags=flood -run '^TestFlood' ./cmd
 
 coverage: ## Run tests with whole-module coverage (writes coverage.out); fails below COVERAGE_MIN percent
 	@echo "Running tests with coverage"

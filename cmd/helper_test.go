@@ -288,6 +288,30 @@ func (f *fixture) requireUDP(t testing.TB) {
 	t.Skip("the UDP port of the fixture is taken (ETHERNETIPCTL_REQUIRE_UDP=1 makes this a failure)")
 }
 
+// answerWithin is how long a test repeats a discovery, or the request of one, until there is an
+// answer. discover asks once, and the system may drop that datagram, or the answer, while others
+// keep the host busy. What the command makes of the answers that reach it is for the tests of
+// internal/eip, which lose none.
+const answerWithin = time.Minute
+
+// discovered runs discover until a device is found.
+func discovered(t testing.TB, args ...string) result {
+	t.Helper()
+	for end := time.Now().Add(answerWithin); time.Now().Before(end); {
+		r := run(t, append([]string{"discover"}, args...)...).want(t, 0)
+		for _, none := range []string{`"found": 0`, "0 device(s)"} {
+			if strings.Contains(r.stdout, none) {
+				r.stdout = ""
+			}
+		}
+		if strings.Count(r.stdout, "\n") > 1 { // a table of no device has its header alone
+			return r
+		}
+	}
+	t.Fatalf("discover %v: no answer within %v", args, answerWithin)
+	return result{}
+}
+
 // cli runs ethernetipctl with the fixture's address after the command words: the words
 // are those of args up to the first that starts with "-" or "@", or is "ADDR".
 func (f *fixture) run(t testing.TB, args ...string) result {

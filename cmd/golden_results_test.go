@@ -112,7 +112,7 @@ func TestGoldenJSONOfChangesAndFiles(t *testing.T) {
 func TestGoldenJSONOfDatagrams(t *testing.T) {
 	f := startFixture(t)
 	f.requireUDP(t)
-	golden(t, "discover", f.run(t, "discover", "--address", "ADDR", "--wait", "5s", "--max-devices", "1", "--format", "json").want(t, 0), f.addr)
+	golden(t, "discover", discovered(t, "--address", f.addr, "--wait", "5s", "--max-devices", "1", "--timeout", "5s", "--format", "json"), f.addr)
 	r := f.run(t, "io", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "20ms", "--timeout-multiplier", "7", "--count", "1", "--io-address", "127.0.0.1:0", "--format", "json").want(t, 0)
 	golden(t, "io", r, f.addr)
 }

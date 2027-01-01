@@ -8,11 +8,12 @@ The tests need no hardware: they run the command tree and the built binary again
 
 | Command | What it runs |
 |---|---|
-| `make check` | The local gate, as CI runs it: format, lint, vet, the 32-bit typecheck, govulncheck, the race tests and both coverage gates |
+| `make check` | The local gate, as CI runs it: format, lint, vet, the 32-bit typecheck, govulncheck, the race tests, the flood tests and both coverage gates |
 | `make test` | The tests with the race detector |
 | `make coverage` | Whole-module coverage; fails below 90% (`COVERAGE_MIN`) |
 | `make coverage-pkg-check` | Fails when a package is below 85% (`COVER_PKG_MIN`) |
 | `make fuzz` | Every fuzz target for `FUZZTIME` (10 s by default; targets are discovered, never listed) |
+| `make flood` | The tests of `discover` among datagrams without end (build tag `flood`), by themselves: they fill the loopback of the host |
 | `make e2e` | Builds the binary and runs [`e2e/`](e2e) (build tag `e2e`) against it: `main`, exit codes and signals |
 | `make interop` | Builds the container image and runs [`interop/`](interop) (build tag `interop`, needs Docker): the image as a simulated Logix controller against ten independent clients |
 | `make cross` | Typechecks the module, tests included, for the 32-bit release target linux/arm/v7 |
@@ -21,7 +22,7 @@ The tests need no hardware: they run the command tree and the built binary again
 
 | Tier | Trigger | Workflow | Contents |
 |---|---|---|---|
-| Pull request | every pull request | `pr.yml` → `ci.yml`, `docs.yml` | The shared Go CI on Go 1.26 and 1.27 (race tests, coverage gate 90%, fuzz 10 s per target, govulncheck), the per-package floor with the prerequisite switches set, the 32-bit typecheck, the e2e suite, the interop suite on amd64 and arm64 (`interop.yml`), and the documents against the code (docsync, otfabric-policy) |
+| Pull request | every pull request | `pr.yml` → `ci.yml`, `docs.yml` | The shared Go CI on Go 1.26 and 1.27 (race tests, coverage gate 90%, fuzz 10 s per target, govulncheck), the per-package floor with the prerequisite switches set, the 32-bit typecheck, the e2e suite, the flood tests on a runner of their own, the interop suite on amd64 and arm64 (`interop.yml`), and the documents against the code (docsync, otfabric-policy) |
 | Main | every push to `main` | `ci.yml`, `docs.yml` | The same without the interop suite, on the merged result |
 | Nightly | 03:17 UTC, or by hand | `nightly.yml` | Every fuzz target for 10 minutes (a job each, failing inputs uploaded), the tests with `GOARCH=386` (a 32-bit `int`, executed and not only typechecked), and the race tests five times on 1, 2 and 4 CPUs |
 

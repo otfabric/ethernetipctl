@@ -43,12 +43,25 @@ jobs:
     env:
       ETHERNETIPCTL_REQUIRE_UDP: "1"
       ETHERNETIPCTL_REQUIRE_FIFO: "1"
+      ETHERNETIPCTL_REQUIRE_JQ: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: make coverage-pkg-check
+
+  # The flood tests (//go:build flood) of discover fill the loopback of their host, where the
+  # system then drops datagrams of other tests: a runner of their own. None of them is skipped.
+  flood:
+    name: Discovery among floods
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make flood
 
   # The shared workflow builds for 64-bit only; linux/arm/v7 is a release target, where int
   # has 32 bits.

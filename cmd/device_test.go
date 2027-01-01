@@ -345,13 +345,19 @@ func TestDiagnose(t *testing.T) {
 func TestDiscover(t *testing.T) {
 	f := startFixture(t)
 	f.requireUDP(t)
-	r := run(t, "discover", "--address", f.addr, "--wait", "300ms", "--local", "127.0.0.1", "--max-delay", "10ms").want(t, 0)
+	r := discovered(t, "--address", f.addr, "--wait", "300ms", "--local", "127.0.0.1", "--max-delay", "10ms")
 	r.has(t, "1 device(s)", `"test adapter" (vendor 1 Rockwell Automation/Allen-Bradley, Communications Adapter, product 42, rev 3.7, serial 0x12345678)`)
-	m := run(t, "discover", "--address", f.addr, "--wait", "300ms", "--max-devices", "1", "--format", "json").want(t, 0).json(t)
+	m := discovered(t, "--address", f.addr, "--wait", "300ms", "--max-devices", "1", "--format", "json").json(t)
 	if m["found"] != 1.0 || m["devices"].([]any)[0].(map[string]any)["address"] != f.addr {
 		t.Errorf("discover json: %v", m)
 	}
-	run(t, "discover", "--address", f.addr, "--wait", "300ms", "--format", "table").want(t, 0).has(t, "PRODUCT", "test adapter", "operational")
+	discovered(t, "--address", f.addr, "--wait", "300ms", "--format", "table").has(t, "PRODUCT", "test adapter", "operational")
+	// --timeout 0 is 5s, as for every other command, and not without a limit.
+	for timeout, want := range map[string]float64{"0": 5000, "4s": 4000, "1h": 10000} {
+		if m := discovered(t, "--address", f.addr, "--wait", "10s", "--timeout", timeout, "--max-devices", "1", "--format", "json").json(t); m["wait_ms"] != want {
+			t.Errorf("--timeout %s: %v ms, want %v", timeout, m["wait_ms"], want)
+		}
+	}
 	for _, args := range [][]string{
 		{"discover"},
 		{"discover", "--address", "192.168.1.0/24"},
