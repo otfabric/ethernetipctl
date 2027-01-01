@@ -1,0 +1,11 @@
+{
+  "bytes": "<dynamic>",
+  "fingerprint": "l5x1:04912d2dfa2decc49f34cd45be5bb8bafdc4753673acacbb9a8df49f3b3de53e",
+  "kind": "go",
+  "output": "DIR/g.go",
+  "package": "project",
+  "project": "../testdata/line.L5X",
+  "project_sha256": "53b0cbf74353112c1dd9192905ff3d6605fc2cd5a38cec73f2782d181ed7eeea",
+  "sha256": "<dynamic>",
+  "tags": []
+}

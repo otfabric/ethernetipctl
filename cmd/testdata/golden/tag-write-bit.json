@@ -1,0 +1,12 @@
+{
+  "bit": 3,
+  "connected": false,
+  "count": 1,
+  "rtt_ms": "<dynamic>",
+  "tag": "Flags.3",
+  "target": "ADDR",
+  "type": "DINT",
+  "values": [
+    1
+  ]
+}

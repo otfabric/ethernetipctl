@@ -1,0 +1,51 @@
+{
+  "bytes": "<dynamic>",
+  "changes": "none",
+  "connected": false,
+  "controller": {
+    "device_type": 12,
+    "name": "test adapter",
+    "product_code": 42,
+    "revision": "3.7",
+    "serial": "0x12345678",
+    "vendor": 1
+  },
+  "count": 2,
+  "failed": 1,
+  "finished": "<dynamic>",
+  "kind": "snapshot",
+  "omitted": 0,
+  "output": "DIR/s.json",
+  "project": null,
+  "sha256": "<dynamic>",
+  "started": "<dynamic>",
+  "tags": [
+    {
+      "access": "read-write",
+      "dims": [],
+      "from": "<dynamic>",
+      "name": "Count",
+      "state": "read",
+      "to": "<dynamic>",
+      "type": "DINT",
+      "unreadable": []
+    },
+    {
+      "access": "unknown",
+      "dims": [],
+      "from": "<dynamic>",
+      "name": "Nope",
+      "state": "not-listed",
+      "to": "<dynamic>",
+      "type": "",
+      "unreadable": [
+        {
+          "name": "Nope",
+          "reason": "not-listed"
+        }
+      ]
+    }
+  ],
+  "target": "ADDR",
+  "version": 1
+}

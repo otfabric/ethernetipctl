@@ -1,0 +1,8 @@
+{
+  "connection_serial": "<dynamic>",
+  "originator_serial": "<dynamic>",
+  "originator_vendor": 65535,
+  "path": "[class 0x04] [instance 151] [point 152] [point 100]",
+  "rtt_ms": "<dynamic>",
+  "target": "ADDR"
+}

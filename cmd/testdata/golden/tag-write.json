@@ -1,0 +1,12 @@
+{
+  "connected": false,
+  "count": 2,
+  "rtt_ms": "<dynamic>",
+  "tag": "Values",
+  "target": "ADDR",
+  "type": "INT",
+  "values": [
+    1,
+    -2
+  ]
+}

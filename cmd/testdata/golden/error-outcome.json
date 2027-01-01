@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "invalid_value",
+    "kind": "invalid_input",
+    "message": "invalid --timeout -1s: it must be positive (0 = 5s) (the change was not sent)",
+    "outcome": "not_sent"
+  }
+}
