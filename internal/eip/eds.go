@@ -29,13 +29,16 @@ import (
 )
 
 // ReadEDS reads and parses an EDS file.
-func ReadEDS(path string) (*eds.File, error) {
+func ReadEDS(ctx context.Context, path string) (*eds.File, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInputFileOpenFailed, fmt.Sprintf("cannot open %s: %v", path, err), err)
 	}
 	defer func() { _ = f.Close() }()
-	file, err := eds.Parse(f)
+	file, err := eds.Parse(UntilDone(ctx, f))
+	if err := errs.Interrupted(ctx); err != nil {
+		return nil, err
+	}
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInvalidEDS, fmt.Sprintf("%s: %v", path, err), err)
 	}
@@ -63,8 +66,8 @@ func issuesOf(is []eds.Issue) ([]types.EDSIssue, int, int) {
 
 // EDSValidate runs `eds validate`. It returns the exit code: 0 for a file without
 // errors, 3 (invalid input) for a file with errors; the report is written either way.
-func EDSValidate(path string) (*types.EDSValidateResult, int, error) {
-	f, err := ReadEDS(path)
+func EDSValidate(ctx context.Context, path string) (*types.EDSValidateResult, int, error) {
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -77,8 +80,8 @@ func EDSValidate(path string) (*types.EDSValidateResult, int, error) {
 }
 
 // EDSInspect runs `eds inspect`.
-func EDSInspect(path string) (*types.EDSInspectResult, error) {
-	f, err := ReadEDS(path)
+func EDSInspect(ctx context.Context, path string) (*types.EDSInspectResult, error) {
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -137,14 +140,14 @@ func edsErr(path string, err error) error {
 }
 
 // EDSCodegen runs `eds codegen`: Go source for the device an EDS describes.
-func EDSCodegen(path string, cfg config.EDSCodegenConfig) ([]byte, error) {
+func EDSCodegen(ctx context.Context, path string, cfg config.EDSCodegenConfig) ([]byte, error) {
 	if err := checkPackage(cfg.Package); err != nil {
 		return nil, err
 	}
 	if sameFile(path, cfg.Output) {
 		return nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the EDS file itself: --force does not replace it", cfg.Output)
 	}
-	f, err := ReadEDS(path)
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, err
 	}

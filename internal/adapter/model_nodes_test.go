@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/eip"
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
@@ -114,7 +115,7 @@ func (e endsAfter) Read(p []byte) (int, error) {
 func TestReadingAModelEndsWithTheCommand(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	text := strings.Repeat("- a\n", 1<<20)
-	if err := checkYAML(untilDone{ctx, endsAfter{strings.NewReader(text), cancel}}); err == nil || !strings.Contains(err.Error(), context.Canceled.Error()) {
+	if err := checkYAML(eip.UntilDone(ctx, endsAfter{strings.NewReader(text), cancel})); err == nil || !strings.Contains(err.Error(), context.Canceled.Error()) {
 		t.Errorf("in the middle: %v", err)
 	}
 	model := writeModel(t, "identity: {vendor_id: 1}\n")

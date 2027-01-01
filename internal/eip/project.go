@@ -25,13 +25,16 @@ import (
 
 // ReadProject reads an L5X file. It is read in full, up to the limits of the l5x package,
 // before anything else happens.
-func ReadProject(path string) (*l5x.Project, error) {
+func ReadProject(ctx context.Context, path string) (*l5x.Project, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInputFileOpenFailed, fmt.Sprintf("cannot open %s: %v", path, err), err)
 	}
 	defer func() { _ = f.Close() }()
-	p, err := l5x.Parse(f)
+	p, err := l5x.Parse(UntilDone(ctx, f))
+	if err := errs.Interrupted(ctx); err != nil {
+		return nil, err
+	}
 	if err != nil {
 		return nil, projectErr(path, err)
 	}
@@ -109,12 +112,12 @@ func CheckProjectValidate(cfg config.ProjectValidateConfig) error {
 }
 
 // ProjectValidate runs `project validate`. A file that is not valid is an error.
-func ProjectValidate(path string, cfg config.ProjectValidateConfig) (*types.ProjectValidateResult, error) {
+func ProjectValidate(ctx context.Context, path string, cfg config.ProjectValidateConfig) (*types.ProjectValidateResult, error) {
 	accept, err := parseAccept(cfg.Accept, ProjectProblemCodes())
 	if err != nil {
 		return nil, err
 	}
-	p, err := ReadProject(path)
+	p, err := ReadProject(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +213,8 @@ func accessName(a l5x.Access) string {
 func ints(dims []int) []int { return append([]int{}, dims...) }
 
 // ProjectInspect runs `project inspect`.
-func ProjectInspect(path string) (*types.ProjectInspectResult, error) {
-	p, err := ReadProject(path)
+func ProjectInspect(ctx context.Context, path string) (*types.ProjectInspectResult, error) {
+	p, err := ReadProject(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -314,7 +317,7 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	if err != nil {
 		return nil, err
 	}
-	required, err := ReadProject(args[0])
+	required, err := ReadProject(ctx, args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +325,7 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	start := time.Now()
 	var report *logixproject.Report
 	if len(args) > 1 {
-		actual, err := ReadProject(args[1])
+		actual, err := ReadProject(ctx, args[1])
 		if err != nil {
 			return nil, err
 		}
@@ -419,14 +422,14 @@ func CompareExit(v any) int {
 
 // ProjectGo runs `generate go --project`: Go source for the data types and tags of a
 // project, and the result that --output writes about it.
-func ProjectGo(cfg config.GenerateGoConfig) ([]byte, *types.ProjectGoResult, error) {
+func ProjectGo(ctx context.Context, cfg config.GenerateGoConfig) ([]byte, *types.ProjectGoResult, error) {
 	if err := checkPackage(cfg.Package); err != nil {
 		return nil, nil, err
 	}
 	if sameFile(cfg.Project, cfg.Output) {
 		return nil, nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the project itself: --force does not replace it", cfg.Output)
 	}
-	p, err := ReadProject(cfg.Project)
+	p, err := ReadProject(ctx, cfg.Project)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -456,6 +459,9 @@ func sameFile(a, b string) bool {
 func selectionErr(path string, err error) error {
 	if errors.Is(err, l5x.ErrNotFound) || errors.Is(err, l5x.ErrUnresolved) || errors.Is(err, logixproject.ErrNoSelection) {
 		return projectErr(path, err)
+	}
+	if errors.Is(err, logixproject.ErrTooLarge) {
+		return errs.InvalidInput(errs.CodeL5XLimit, fmt.Sprintf("%s: %s: name the tags that you need with --tag", path, strings.TrimPrefix(err.Error(), "logixproject: ")), err)
 	}
 	return errs.Internal(err)
 }

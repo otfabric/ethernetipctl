@@ -94,7 +94,7 @@ The values are not of one instant: the controller's program may run between two 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := device.Env(cmd, g)
 		return device.Formatted(cmd, g, func() error { return eip.CheckTagReadMany(args[1:]) },
-			func(ctx context.Context) (any, error) { return e.TagReadMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+			func(ctx context.Context) (any, error) { return e.TagReadMany(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit), runner.WithDone())
 	}
 	return cmd
 }

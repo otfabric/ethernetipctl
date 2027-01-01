@@ -12,6 +12,9 @@ import (
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
+// link is os.Link, but in a test: a file system without hard links.
+var link = os.Link
+
 // writeFile writes a new file for the user only (0600). The content goes to a temporary file
 // beside path, which then takes the name in one step: whoever opens path sees the old file
 // or the complete new one, and an error leaves the old one as it was.
@@ -40,7 +43,7 @@ func writeFile(path string, write func(io.Writer) error, force bool) error {
 		}
 		return nil
 	}
-	switch err := os.Link(tmp.Name(), path); {
+	switch err := link(tmp.Name(), path); {
 	case err == nil:
 		return nil
 	case errors.Is(err, os.ErrExist):

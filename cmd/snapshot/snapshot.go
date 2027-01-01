@@ -70,7 +70,7 @@ controller.`,
 		check := func() error { return eip.CheckSnapshotTake(args[1:], cfg) }
 		if cfg.Output != "-" {
 			return device.Formatted(cmd, g, check,
-				func(ctx context.Context) (any, error) { return e.SnapshotTakeFile(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+				func(ctx context.Context) (any, error) { return e.SnapshotTakeFile(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit), runner.WithDone())
 		}
 		if _, err := runner.AttachOutputFormat(cmd, g.OutputFormat); err != nil {
 			return err
@@ -152,7 +152,7 @@ A file that is not a snapshot, or not in the one form of its version, has exit c
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) { return eip.SnapshotInspect(args[0]) })
+			return device.Formatted(cmd, g, func() error { return nil }, func(ctx context.Context) (any, error) { return eip.SnapshotInspect(ctx, args[0]) })
 		},
 	}
 }

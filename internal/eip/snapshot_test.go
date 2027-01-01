@@ -37,7 +37,7 @@ func TestSnapshotReportIsBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	whole, err := SnapshotInspect(before)
+	whole, err := SnapshotInspect(t.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSnapshotReportIsBounded(t *testing.T) {
 	if all.Omitted != 0 || n == 0 || r.Omitted != n || r.Outcome != all.Outcome || fmt.Sprint(r.Summary) != fmt.Sprint(all.Summary) || r.Tags.Len != all.Tags.Len {
 		t.Errorf("%d of %d omitted: %+v", r.Omitted, n, r)
 	}
-	i, err := SnapshotInspect(before)
+	i, err := SnapshotInspect(t.Context(), before)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestSnapshotOmittedByTheLibrary(t *testing.T) {
 		if omitted == 0 || r.Omitted != omitted || r.Tags.At(3).Omitted != values {
 			t.Errorf("%d omitted in all, %d in the tags", r.Omitted, omitted)
 		}
-		i, err := SnapshotInspect(unread)
+		i, err := SnapshotInspect(t.Context(), unread)
 		if err != nil {
 			t.Fatal(err)
 		}

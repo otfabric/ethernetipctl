@@ -184,7 +184,7 @@ func TestRandomReports(t *testing.T) {
 		before, after := randomSnapshots{}.snapshot(t, seed)
 		c, err := eip.Env{}.SnapshotCompare(t.Context(), []string{before, after}, config.SnapshotCompareConfig{})
 		must(t, err)
-		i, err := eip.SnapshotInspect(before)
+		i, err := eip.SnapshotInspect(t.Context(), before)
 		must(t, err)
 		for _, x := range c.Tags.All() {
 			differences += x.Differences.Len

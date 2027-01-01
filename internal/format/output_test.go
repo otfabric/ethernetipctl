@@ -4,7 +4,9 @@ package format
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -53,8 +55,8 @@ func (r oddResult) TableRows(row func(cells ...string)) { row("1", string(r)+"\n
 
 // A string that a result did not escape is escaped when it is written, in every form.
 func TestWritingEscapes(t *testing.T) {
-	const odd = "x\x1b[2J\u202e\u009b"
-	const escaped = `x\x1b[2J\u202e\u009b`
+	const odd = "x\x1b[2J\u202e\u009b\x7f"
+	const escaped = `x\x1b[2J\u202e\u009b\x7f`
 	list := makeList(1)
 	list.Target, list.Items[0].Name = odd, odd
 	for _, f := range []OutputFormat{FormatText, FormatTable} {
@@ -71,11 +73,42 @@ func TestWritingEscapes(t *testing.T) {
 			if name == "list" && f == FormatText {
 				want = 2
 			}
-			if strings.ContainsAny(b.String(), "\x1b\u202e\u009b") || strings.Count(b.String(), escaped) != want {
+			if strings.ContainsAny(b.String(), "\x1b\u202e\u009b\x7f") || strings.Count(b.String(), escaped) != want {
 				t.Errorf("%s %s: %q", name, f, b.String())
 			}
 			if name != "list" && f == FormatTable && !strings.Contains(b.String(), escaped+`\n`) {
 				t.Errorf("%s: a cell of two lines: %q", name, b.String())
+			}
+		}
+	}
+}
+
+// each is a result that writes one character by itself, in each way that a TextWriter has.
+type each string
+
+func (e each) WriteText(w TextWriter) {
+	_, _ = w.Write([]byte(e))
+	_, _ = fmt.Fprintf(w, "|%s|", string(e))
+	_, _ = w.WriteString(string(e))
+}
+func (e each) TableHeaders() []string              { return []string{"A"} }
+func (e each) TableRows(row func(cells ...string)) { row(string(e)) }
+
+// A single character that a terminal takes for a command is escaped however it is written: each of
+// C0 but LF and tab in text, DEL, and each of C1.
+func TestControlsOfATerminal(t *testing.T) {
+	for r := rune(0); r < 0xA0; r++ {
+		if r >= ' ' && r < 0x7F || r == '\n' || r == '\t' {
+			continue
+		}
+		want := strings.Trim(strconv.QuoteRune(r), "'")
+		for f, n := range map[OutputFormat]int{FormatText: 3, FormatTable: 1} {
+			var b strings.Builder
+			if err := Write(&b, f, each(string(r))); err != nil {
+				t.Fatal(err)
+			}
+			if strings.ContainsRune(b.String(), r) || strings.Count(b.String(), want) != n {
+				t.Errorf("%U in %s: %q", r, f, b.String())
 			}
 		}
 	}

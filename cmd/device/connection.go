@@ -44,7 +44,7 @@ about that connection: without --connected they are refused.`,
 				return nil
 			}
 			return needsConnected(cmd, "route", "large", "size")
-		}, func(ctx context.Context) (any, error) { return e.Session(ctx, args[0], cfg) })
+		}, func(ctx context.Context) (any, error) { return e.Session(ctx, args[0], cfg) }, runner.WithDone())
 	}
 	return cmd
 }
@@ -106,7 +106,7 @@ ownership conflict, 0x0109 invalid connection size, 0x0127 invalid O->T size): e
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckForwardOpen(cfg) },
 			func(ctx context.Context) (any, error) { return e.ForwardOpen(ctx, args[0], cfg) },
-			runner.WithChange(func() bool { return cfg.ConfigData != "" }))
+			runner.WithChange(func() bool { return cfg.ConfigData != "" }), runner.WithDone())
 	}
 	return cmd
 }

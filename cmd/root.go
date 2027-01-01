@@ -185,6 +185,9 @@ func execute(ctx context.Context, inv *runner.Invocation, args []string, stdout,
 		}
 		return runner.RenderFatal(inv, err, stdout, stderr, trace)
 	}
+	if err := format.Failed(stdout); err != nil { // of a help text
+		return runner.RenderFatal(inv, errs.Output(errs.CodeOutputWriteFailed, err), stdout, stderr, trace)
+	}
 	if inv.SuccessExitSet {
 		return inv.SuccessExitCode
 	}

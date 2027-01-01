@@ -3,6 +3,7 @@
 package errs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -112,4 +113,18 @@ func WrapValidation(cause error) *Error {
 		return e
 	}
 	return InvalidInput(CodeInvalidInput, fmt.Sprintf("invalid input: %v", cause), cause)
+}
+
+// Interrupted is the error of a command that ctx ended before it had its result, and nil as long as
+// ctx goes on.
+func Interrupted(ctx context.Context) error {
+	err := ctx.Err()
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return New(KindTimeout, CodeRequestTimeout, "timeout", err)
+	default:
+		return New(KindInterrupted, CodeContextCanceled, "interrupted", err)
+	}
 }

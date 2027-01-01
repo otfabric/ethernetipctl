@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -128,3 +129,63 @@ func TestValueWithoutJSONWritesNothing(t *testing.T) {
 type badJSON struct{}
 
 func (badJSON) MarshalJSON() ([]byte, error) { return nil, errors.New("none") }
+
+// A long string is encoded in parts, and is what it is in one: whatever octets stand at the end of
+// a part, those of no character included.
+func TestStringInParts(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(27, 1))
+	atoms := []string{"a", "b", "é", "漢", "\U0001F600", "\x80", "\xbf", "\xff", "\xe6", "\xe6\xbc", "\xf0\x9f\x98", "<", "\x7f", "\u009b", "\n", "\ufffd"}
+	check := func(s string) {
+		t.Helper()
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bytes.Buffer
+		if err := WriteJSON(&got, s, true); err != nil || got.String() != string(escapeJSON(b))+"\n" {
+			t.Fatalf("%q at the end of the first part", s[stringPart-8:stringPart+8])
+		}
+	}
+	// The one that the rule is for: a whole character across the end, with stray octets after it.
+	for back := range 8 {
+		check(strings.Repeat("a", stringPart-back) + "\U0001F600\x80\x80\x80\x80" + strings.Repeat("a", stringPart))
+	}
+	for range 20_000 {
+		var b strings.Builder
+		b.WriteString(strings.Repeat("a", stringPart-12+rnd.IntN(8)))
+		for range 12 {
+			b.WriteString(atoms[rnd.IntN(len(atoms))])
+		}
+		if b.Len() < stringPart+8 {
+			b.WriteString("........")
+		}
+		check(b.String())
+	}
+	for range 50 { // and at every later end
+		var b strings.Builder
+		for b.Len() < 5*stringPart {
+			b.WriteString(atoms[rnd.IntN(len(atoms))])
+		}
+		check(b.String())
+	}
+}
+
+// What a terminal takes for a command is escaped wherever it stands in a document: in a string, a
+// key and a value of a map, and what encoding/json alone encodes. The reader gets what was there.
+func TestJSONEscapesControls(t *testing.T) {
+	const odd = "a\x7fb\u009b2Jc\x1b"
+	doc := map[string]any{"string": odd, "map": map[string]string{odd: odd}, "raw": json.RawMessage(`{"` + "a\x7f\u009b" + `": "` + "b\x7f\u009b" + `"}`), "list": []any{odd}}
+	for _, compact := range []bool{false, true} {
+		var b bytes.Buffer
+		if err := WriteJSON(&b, doc, compact); err != nil {
+			t.Fatal(err)
+		}
+		if strings.ContainsAny(b.String(), "\x7f\u009b\x1b") {
+			t.Errorf("%q", b.String())
+		}
+		var back map[string]any
+		if err := json.Unmarshal(b.Bytes(), &back); err != nil || back["string"] != odd || back["map"].(map[string]any)[odd] != odd {
+			t.Errorf("%v, %v", err, back)
+		}
+	}
+}

@@ -281,9 +281,16 @@ func (j *jsonWriter) string(s string) {
 	_ = j.w.WriteByte('"')
 	for len(s) > 0 {
 		n := min(len(s), stringPart)
-		// A part ends where a character does.
-		for back := 1; n < len(s) && back < utf8.UTFMax && !utf8.RuneStart(s[n]); back++ {
-			n--
+		// A part ends before the character that stands across its end, when there is one. Octets
+		// that are of no character may be parted: each is encoded by itself.
+		for back := 1; n < len(s) && back < utf8.UTFMax; back++ {
+			if !utf8.RuneStart(s[n-back]) {
+				continue
+			}
+			if _, size := utf8.DecodeRuneInString(s[n-back:]); size > back {
+				n -= back
+			}
+			break
 		}
 		if part := s[:n]; plainJSON(part) {
 			_, _ = j.w.WriteString(part)

@@ -19,6 +19,7 @@ type FormatRunOption func(*formatRunConfig)
 type formatRunConfig struct {
 	successExit func(any) int
 	changes     func() bool
+	done        bool
 }
 
 // WithSuccessExit sets process exit after a successful formatted write (ExitOK or ExitPartial).
@@ -27,6 +28,11 @@ func WithSuccessExit(fn func(any) int) FormatRunOption {
 		c.successExit = fn
 	}
 }
+
+// WithDone is for a command whose result tells of something that was done and stays: a file, a
+// connection, a part of what was asked. The result is written also when an interrupt came before
+// it. A command of [WithChange] that changes the target is one without this option.
+func WithDone() FormatRunOption { return func(c *formatRunConfig) { c.done = true } }
 
 // AttachOutputFormat parses the output format string and records it on Invocation for fatal rendering.
 func AttachOutputFormat(cmd *cobra.Command, outputFormat string) (format.OutputFormat, error) {
@@ -65,12 +71,22 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 		inv.SetOutputFormat(outFmt)
 	}
 
+	if err := errs.Interrupted(ctx); err != nil {
+		return RunResult{}, cfg.outcome(err)
+	}
 	v, cerr := collect(ctx)
 	if cerr != nil {
 		return RunResult{}, cfg.outcome(cerr)
 	}
+	stdout := format.UntilDone(ctx, cmd.OutOrStdout())
+	if err := errs.Interrupted(ctx); err != nil {
+		if !cfg.done && (cfg.changes == nil || !cfg.changes()) {
+			return RunResult{}, cfg.outcome(err)
+		}
+		stdout = cmd.OutOrStdout() // the whole of it: it tells how far the command came
+	}
 
-	if err := format.Write(format.UntilDone(ctx, cmd.OutOrStdout()), outFmt, v); err != nil {
+	if err := format.Write(stdout, outFmt, v); err != nil {
 		return RunResult{}, cfg.notShown(err, v)
 	}
 
@@ -84,8 +100,12 @@ func RunFormattedWithOutputFormat(cmd *cobra.Command, outFmt format.OutputFormat
 	return RunResult{ExitCode: code}, nil
 }
 
-// WriteContent writes generated content, which has no format, to stdout. write is called once.
+// WriteContent writes generated content, which has no format, to stdout. write is called once, and
+// not when the command was interrupted before.
 func WriteContent(cmd *cobra.Command, write func(io.Writer) error) error {
+	if err := errs.Interrupted(cmd.Context()); err != nil {
+		return err
+	}
 	if err := write(format.UntilDone(cmd.Context(), cmd.OutOrStdout())); err != nil {
 		return outputErr(err)
 	}

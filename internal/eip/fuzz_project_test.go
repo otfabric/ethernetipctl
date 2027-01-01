@@ -32,14 +32,14 @@ func FuzzProject(f *testing.F) {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		inspect, err := ProjectInspect(path)
+		inspect, err := ProjectInspect(t.Context(), path)
 		if err != nil {
 			if e, ok := errs.As(err); !ok || e.Kind != errs.KindInvalidInput {
 				t.Fatalf("%v", err)
 			}
 			return
 		}
-		validate, err := ProjectValidate(path, config.ProjectValidateConfig{})
+		validate, err := ProjectValidate(t.Context(), path, config.ProjectValidateConfig{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +63,7 @@ func FuzzProject(f *testing.F) {
 				}
 			}
 		}
-		src, _, err := ProjectGo(config.GenerateGoConfig{Project: path, Package: "x"})
+		src, _, err := ProjectGo(t.Context(), config.GenerateGoConfig{Project: path, Package: "x"})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -196,7 +196,7 @@ func loadSimulation(ctx context.Context, cfg *config.AdapterConfig) (*simulation
 			return nil, err
 		}
 	}
-	p, err := eip.ReadProject(cfg.Project)
+	p, err := eip.ReadProject(ctx, cfg.Project)
 	if err != nil {
 		return nil, err
 	}

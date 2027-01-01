@@ -14,6 +14,15 @@ import (
 // next record, would be read as a part of the document that is not complete.
 func NewOutput(w io.Writer) io.Writer { return &once{w: w} }
 
+// Failed is the error that ended w, a writer of [NewOutput]: for output whose writer does not look
+// at its errors, such as a help text.
+func Failed(w io.Writer) error {
+	if o, ok := w.(*once); ok {
+		return o.failed()
+	}
+	return nil
+}
+
 type once struct {
 	w   io.Writer
 	mu  sync.Mutex // not held while w writes, which may never return
@@ -32,16 +41,10 @@ func (o *once) end(err error) {
 // ErrInterrupted is the error of an output that [UntilDone] ended.
 var ErrInterrupted = errors.New("interrupted: the output is not complete")
 
-// UntilDone returns w for one document, which it writes in parts. When ctx ends between two of
-// them the document ends there, with [ErrInterrupted], and nothing follows it on a w of
-// [NewOutput]. A document of one part is written whole, and so is one that begins after ctx
-// ended: it is the result of a command that was interrupted.
-func UntilDone(ctx context.Context, w io.Writer) io.Writer {
-	if ctx.Err() != nil {
-		return w
-	}
-	return &untilDone{ctx: ctx, w: w}
-}
+// UntilDone returns w for one document, which it writes in parts. Once ctx ended no part follows the
+// first one: the document ends there, with [ErrInterrupted], and nothing follows it on a w of
+// [NewOutput]. A document of one part is always written whole.
+func UntilDone(ctx context.Context, w io.Writer) io.Writer { return &untilDone{ctx: ctx, w: w} }
 
 type untilDone struct {
 	ctx   context.Context //nolint:containedctx // it is that of one document

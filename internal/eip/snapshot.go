@@ -72,7 +72,8 @@ func (noController) Do(context.Context, cip.Request) (cip.Response, error) {
 }
 
 // SnapshotTake reads the tags and returns what writes the file, and the result about it without
-// what is only known of a written file.
+// what is only known of a written file. A snapshot above a limit is an error here, of the library:
+// before a file is there, or a part of it.
 func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg config.SnapshotTakeConfig) (func(io.Writer) error, *types.SnapshotTakeResult, error) {
 	if err := CheckSnapshotTake(tags, cfg); err != nil {
 		return nil, nil, err
@@ -80,16 +81,13 @@ func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg c
 	var p *l5x.Project
 	if cfg.Project != "" {
 		var err error
-		if p, err = ReadProject(cfg.Project); err != nil {
+		if p, err = ReadProject(ctx, cfg.Project); err != nil {
 			return nil, nil, err
 		}
 	}
 	s, m, err := e.takeSnapshot(ctx, host, tags, p, cfg.MessagingConfig)
 	if err != nil {
 		return nil, nil, err
-	}
-	if err := s.Write(io.Discard); err != nil { // above a limit: before a file is there, or a part of it
-		return nil, nil, snapshotErr("", err)
 	}
 	r := &types.SnapshotTakeResult{Messaging: *m, SnapshotInfo: snapshotInfo(s)}
 	if r.Tags, r.Failed, r.Omitted, err = snapshotTags(s); err != nil {
@@ -103,6 +101,9 @@ func (e Env) SnapshotTake(ctx context.Context, host string, tags []string, cfg c
 func (e Env) SnapshotTakeFile(ctx context.Context, host string, tags []string, cfg config.SnapshotTakeConfig) (*types.SnapshotTakeResult, error) {
 	write, r, err := e.SnapshotTake(ctx, host, tags, cfg)
 	if err != nil {
+		return nil, err
+	}
+	if err := errs.Interrupted(ctx); err != nil { // before a file is there
 		return nil, err
 	}
 	f, err := WriteOutput(cfg.Output, "snapshot", write, cfg.Force)
@@ -165,14 +166,17 @@ func snapshotText(err error) string {
 }
 
 // ReadSnapshot reads and checks a snapshot, and returns the hash of the file.
-func ReadSnapshot(path string) (*logixsnapshot.Snapshot, *types.SnapshotFile, error) {
+func ReadSnapshot(ctx context.Context, path string) (*logixsnapshot.Snapshot, *types.SnapshotFile, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, nil, errs.InvalidInput(errs.CodeInputFileOpenFailed, fmt.Sprintf("cannot open %s: %v", path, err), err)
 	}
 	defer func() { _ = f.Close() }()
 	sum := sha256.New()
-	s, err := logixsnapshot.Parse(io.TeeReader(f, sum))
+	s, err := logixsnapshot.Parse(io.TeeReader(UntilDone(ctx, f), sum))
+	if err := errs.Interrupted(ctx); err != nil {
+		return nil, nil, err
+	}
 	if err != nil {
 		return nil, nil, snapshotErr(path, err)
 	}
@@ -180,8 +184,8 @@ func ReadSnapshot(path string) (*logixsnapshot.Snapshot, *types.SnapshotFile, er
 }
 
 // SnapshotInspect runs `snapshot inspect`.
-func SnapshotInspect(path string) (*types.SnapshotInspectResult, error) {
-	s, f, err := ReadSnapshot(path)
+func SnapshotInspect(ctx context.Context, path string) (*types.SnapshotInspectResult, error) {
+	s, f, err := ReadSnapshot(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -290,14 +294,14 @@ func CheckSnapshotCompare(args []string, cfg config.SnapshotCompareConfig, route
 
 // SnapshotCompare runs `snapshot compare`. It writes nothing to a controller.
 func (e Env) SnapshotCompare(ctx context.Context, args []string, cfg config.SnapshotCompareConfig) (*types.SnapshotCompareResult, error) {
-	before, f, err := ReadSnapshot(args[0])
+	before, f, err := ReadSnapshot(ctx, args[0])
 	if err != nil {
 		return nil, err
 	}
 	r := &types.SnapshotCompareResult{Before: types.SnapshotSource{SnapshotFile: f, SnapshotInfo: snapshotInfo(before)}}
 	var after *logixsnapshot.Snapshot
 	if len(args) > 1 {
-		if after, f, err = ReadSnapshot(args[1]); err != nil {
+		if after, f, err = ReadSnapshot(ctx, args[1]); err != nil {
 			return nil, err
 		}
 		r.After.SnapshotFile = f

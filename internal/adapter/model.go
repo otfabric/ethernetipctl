@@ -24,6 +24,7 @@ import (
 	"github.com/otfabric/go-ethernetip/server"
 	"gopkg.in/yaml.v3"
 
+	"github.com/otfabric/ethernetipctl/internal/eip"
 	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 )
@@ -245,21 +246,21 @@ func decodeFile(ctx context.Context, path string, v any) error {
 	defer func() { _ = f.Close() }()
 	// A model is a few kilobytes; a larger file (or a device such as
 	// /dev/zero) is refused rather than read into memory.
-	data, err := io.ReadAll(untilDone{ctx, io.LimitReader(f, MaxModelSize+1)})
+	data, err := io.ReadAll(eip.UntilDone(ctx, io.LimitReader(f, MaxModelSize+1)))
 	if err != nil {
 		return err
 	}
 	if len(data) > MaxModelSize {
 		return fmt.Errorf("%s: model file larger than %d octets", path, MaxModelSize)
 	}
-	switch in := (untilDone{ctx, bytes.NewReader(data)}); {
+	switch in := eip.UntilDone(ctx, bytes.NewReader(data)); {
 	case parts(data) > maxParts:
 		err = fmt.Errorf("more than %d values: counted by the , : ? [ { - and # in the file", maxParts)
 	case strings.EqualFold(filepath.Ext(path), ".json"):
 		err = decodeJSON(in, v)
 	default:
 		if err = checkYAML(in); err == nil {
-			dec := yaml.NewDecoder(untilDone{ctx, bytes.NewReader(data)})
+			dec := yaml.NewDecoder(eip.UntilDone(ctx, bytes.NewReader(data)))
 			dec.KnownFields(true)
 			err = dec.Decode(v)
 		}
@@ -297,19 +298,6 @@ func shown(err error) error {
 		out.Errors = append(out.Errors, fmt.Sprintf("and %d more", n))
 	}
 	return out
-}
-
-// untilDone is a reader that ctx ends.
-type untilDone struct {
-	ctx context.Context //nolint:containedctx // it is that of reading one file
-	r   io.Reader
-}
-
-func (u untilDone) Read(p []byte) (int, error) {
-	if err := u.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return u.r.Read(p[:min(len(p), 64<<10)])
 }
 
 // parts counts the characters that begin a value in YAML or JSON, wherever they are: there are
