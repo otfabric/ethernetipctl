@@ -72,7 +72,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 | EDS file | 16 MiB | go-ethernetip `eds.MaxFileSize` |
 | L5X file | 128 MiB; XML elements 64 deep; 262144 tags, 16384 data types with 262144 members, 16384 programs, instructions and modules together; 1048576 single values, 64 MiB of values and descriptions; names of 512 octets; types nested 32 deep, aliases 16 | go-ethernetip `l5x.DefaultLimits` |
 | Snapshot | 4096 tags, 262144 values, 32 MiB of file; 32 MiB of differences in the report of `snapshot compare` | go-ethernetip `logixsnapshot`, `internal/eip/snapshot.go` |
-| `tag list` | 16 MiB of answers or 65536 answers, for the controller and all programs together (the program's name counts before each tag); beyond that exit 6 (`protocol_violation`) and no tags. The list needs about 300 octets of memory for each tag and the output is written tag by tag: 230 MB for the 780,000 tags with names of one letter that 16 MiB can hold | go-ethernetip `logix.WithMaxTagListData`, `logix.WithMaxTagListReplies` |
+| `tag list` | 16 MiB of answers or 65536 answers; beyond that exit 6 (`protocol_violation`). The list needs about 300 octets of memory for each tag and the output is written tag by tag: 230 MB for the 780,000 tags with names of one letter that 16 MiB can hold | go-ethernetip `logix.WithMaxTagListData`, `logix.WithMaxTagListReplies` |
 | `tag read --count` | 1 to 65535 elements | the element count of the service |
 | One tag value, also in `tag decode`, `tag watch` and a snapshot | 16 MiB in at most 65536 answers | go-ethernetip `logix` |
 | `tag watch` | 100 tags, 100 ms between two rounds | `internal/eip/watch.go` |
