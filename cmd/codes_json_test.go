@@ -64,7 +64,9 @@ func TestRareCodesInJSON(t *testing.T) {
 		if exit := runner.RenderFatal(inv, c.err, &stdout, &stderr, false); exit != c.exit {
 			t.Errorf("%s: exit %d, want %d", c.code, exit, c.exit)
 		}
-		var env struct{ Error struct{ Kind, Code, Message string } }
+		var env struct {
+			Error struct{ Kind, Code, Message string }
+		}
 		if err := json.Unmarshal(stdout.Bytes(), &env); err != nil || env.Error.Kind != c.kind || env.Error.Code != c.code || env.Error.Message == "" || stderr.Len() != 0 {
 			t.Errorf("%s: %v, %s, %s", c.code, err, stdout.String(), stderr.String())
 		}

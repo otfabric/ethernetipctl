@@ -325,7 +325,7 @@ $ ethernetipctl diagnose 127.0.0.1
 Diagnosis of 127.0.0.1:44818: 8 passed, 0 failed, 0 skipped in 3 ms
   OK      tcp-connect               0.3 ms  address=127.0.0.1:44818
   OK      register-session          0.2 ms  session=0x543DF9CE
-  OK      list-identity             0.1 ms  product_name=ethernetipctl adapter revision=1.1 state=operational status=0x0000 vendor_id=65535
+  OK      list-identity             0.1 ms  product_name=ethernetipctl adapter revision=1.1 state=3 state_name=operational status=0x0000 vendor_id=65535
   OK      list-services             0.1 ms  services=Communications
   OK      identity                  0.2 ms  product_code=1 product_name=ethernetipctl adapter serial_number=0x00000001
   OK      tcpip-interface           0.4 ms  gateway=0.0.0.0 ip=127.0.0.1 mask=0.0.0.0 status=1
