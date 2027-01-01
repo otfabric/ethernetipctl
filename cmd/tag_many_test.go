@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"encoding/binary"
 	"fmt"
 	"net"
 	"strings"
@@ -111,5 +112,52 @@ func TestTagManyLostAnswer(t *testing.T) {
 	r := run(t, "tag", "read-many", d.addr, "Count", "Speed", "--format", "json").want(t, 4)
 	if kind, code := r.errorCode(t); kind != "transport" || code != "connection_lost" {
 		t.Errorf("read: %s %s", kind, code)
+	}
+}
+
+// An answer that leaves one write open ends the writing: the tags of its packet have what was
+// answered to them, and those after it are not sent. The result says what ended it.
+func TestTagWriteManyEndsAtAnOpenWrite(t *testing.T) {
+	var packets atomic.Int32
+	d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+		packets.Add(1)
+		n := int(binary.LittleEndian.Uint16(data[22:])) // after the service, its size and its path
+		replies := make([][]byte, n)
+		for i := range replies {
+			replies[i] = extendedReply(0x4D, 0)
+		}
+		replies[1], replies[2] = extendedReply(0x4D, 0x1F), extendedReply(0x4D, 0x08)
+		_, err := c.Write(reply(h, rrData(append(extendedReply(0x0A, 0x1E), severalReplies(replies...)...))))
+		return err == nil
+	})
+	args := []string{"tag", "write-many", d.addr, "--yes", "--format", "json"}
+	for i := range 60 {
+		args = append(args, fmt.Sprintf("Setpoint%02d=DINT:%d", i, i))
+	}
+	m := run(t, args...).want(t, 7).json(t)
+	got := outcomes(t, m)
+	n := strings.Count(got, "written")
+	if want := "written unknown refused" + strings.Repeat(" written", max(n-1, 0)) + strings.Repeat(" not_sent", 60-n-2); got != want || n < 2 || n == 58 {
+		t.Errorf("outcomes %s", got)
+	}
+	e, _ := m["exchange_error"].(map[string]any)
+	if e == nil || e["cip_status"] != 31.0 || !strings.Contains(fmt.Sprint(e["message"]), "the target answered with an error: Write_Tag [symbol Setpoint01]") || m["failed"] != float64(60-n) || packets.Load() != 1 {
+		t.Errorf("exchange_error %v, failed %v, %d packets", e, m["failed"], packets.Load())
+	}
+	if e := m["tags"].([]any)[1].(map[string]any)["error"].(map[string]any); e["cip_status"] != 31.0 {
+		t.Errorf("error of the open write: %v", e)
+	}
+}
+
+// A write that no packet has room for is not sent, says why, and does not end the writing.
+func TestTagWriteManyWithoutRoom(t *testing.T) {
+	f := startFixture(t)
+	long := "S" + strings.Repeat(".Member_of_forty_letters_and_not_one_mor", 20)
+	m := f.run(t, "tag", "write-many", "ADDR", long+"=DINT:1", "Count=DINT:3", "--yes", "--format", "json").want(t, 7).json(t)
+	if got := outcomes(t, m); got != "not_sent written" || m["exchange_error"] != nil {
+		t.Errorf("%s, %v", got, m["exchange_error"])
+	}
+	if e, _ := m["tags"].([]any)[0].(map[string]any)["error"].(map[string]any); e == nil || e["message"] == "" {
+		t.Errorf("no reason: %v", m["tags"])
 	}
 }

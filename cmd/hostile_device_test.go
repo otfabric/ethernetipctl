@@ -5,9 +5,11 @@ package cmd
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -490,8 +492,13 @@ func TestHostileDiscoverFlood(t *testing.T) {
 	t.Cleanup(func() { _ = dev.Close() })
 	const responders = 40
 	var socks []net.PacketConn
-	for range responders {
-		s, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	// A device is an IP address. Only on Linux has this host more than one without being set up.
+	address, want := "127.0.0.1:0", 1.0
+	if runtime.GOOS == "linux" {
+		address, want = "127.0.1.%d:0", 10
+	}
+	for i := range responders {
+		s, err := net.ListenPacket("udp4", strings.Replace(address, "%d", fmt.Sprint(i+1), 1))
 		must(t, err)
 		socks = append(socks, s)
 	}
@@ -554,8 +561,8 @@ func TestHostileDiscoverFlood(t *testing.T) {
 	r := run(t, "discover", "--address", dev.LocalAddr().String(), "--wait", "2s", "--max-devices", "10", "--format", "json").want(t, 0)
 	stopDevices()
 	m := r.json(t)
-	if m["found"] != 10.0 {
-		t.Errorf("found %v, want 10 (--max-devices)", m["found"])
+	if m["found"] != want {
+		t.Errorf("found %v, want %v (--max-devices 10)", m["found"], want)
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("discover took %v", d)
@@ -642,9 +649,9 @@ func unprintable(s string) []string {
 	return out
 }
 
-// odd holds what does not print: escape sequences, CR, BEL, DEL, a C1 control, U+2028 and
-// an octet that is not UTF-8.
-const odd = "a\x1b]0;x\x07\r\x7f\u0085\u2028\xffb"
+// odd holds what does not print: escape sequences, CR, LF, a tab, BEL, DEL, a C1 control, U+2028
+// and an octet that is not UTF-8. A line or a cell of a result has none of LF and tab either.
+const odd = "a\nerror: x\tb\x1b]0;x\x07\r\x7f\u0085\u2028\xffb"
 
 // Names and strings a device sends reach text and table output escaped: no control
 // character, line separator or octet that is not UTF-8 reaches the terminal. JSON escapes
@@ -688,7 +695,7 @@ func TestDeviceStringsArePrintable(t *testing.T) {
 		} {
 			t.Run(strings.Join(args[:len(args)-1], " ")+" "+format, func(t *testing.T) {
 				r := f.run(t, append(args, "--format", format)...).want(t, 0)
-				if bad := unprintable(r.stdout); len(bad) > 0 {
+				if bad := unprintable(r.stdout); len(bad) > 0 || strings.Contains(r.stdout, "\nerror: x") || strings.Contains(r.stdout, "x\tb") {
 					t.Errorf("not escaped: %v\n%s", bad, strconv.Quote(r.stdout))
 				}
 			})

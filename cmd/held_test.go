@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: MIT
+
+package cmd
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"net"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/logix"
+	"github.com/otfabric/go-ethernetip/server"
+)
+
+// unread is a stderr or stdout that nobody reads until read is called.
+type unread struct {
+	syncBuffer
+	gate chan struct{}
+	read func()
+}
+
+func newUnread(t *testing.T) *unread {
+	u := &unread{gate: make(chan struct{})}
+	u.read = sync.OnceFunc(func() { close(u.gate) })
+	t.Cleanup(u.read)
+	return u
+}
+
+func (u *unread) Write(p []byte) (int, error) {
+	<-u.gate
+	return u.syncBuffer.Write(p)
+}
+
+// closings tells of the connections and sessions that end at the target.
+type closings struct {
+	counters
+	closed chan error
+	gone   chan struct{}
+}
+
+func newClosings() *closings {
+	return &closings{closed: make(chan error, 8), gone: make(chan struct{}, 8)}
+}
+
+func (c *closings) OnConnectionClosed(_ net.Addr, _ ethernetip.ConnectionInfo, err error) {
+	c.closed <- err
+}
+func (c *closings) OnDisconnect(net.Addr, error) { c.gone <- struct{}{} }
+
+// within waits for c in a test whose command could wait for good.
+func within[T any](t *testing.T, what string, c <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-c:
+		return v
+	case <-time.After(time.Minute):
+		t.Fatalf("%s did not come", what)
+		panic("unreachable")
+	}
+}
+
+// connArgs are the flags of an I/O connection, for forward-open.
+func connArgs(output string) []string {
+	a := ioArgs(output, "0")[2:] // without "io ADDR"
+	return a[:len(a)-2]          // nor --io-address
+}
+
+// What a command says on stderr holds nothing at the target: an I/O connection with outputs is
+// closed at its end, also when nobody has read a line since it was opened, and with --debug.
+func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
+	for name, more := range map[string][]string{
+		"duration": {"--duration", "200ms"},
+		"count":    {"--count", "1"},
+		"debug":    {"--duration", "200ms", "--debug"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newClosings()
+			f := startFixture(t, server.WithMetrics(m))
+			stderr := newUnread(t)
+			var stdout syncBuffer
+			args := slices.Concat([]string{"io", f.addr}, ioArgs("150", "32", "--yes", "--output-data", strings.Repeat("11", 32))[2:], more)
+			done := make(chan int, 1)
+			go func() { done <- Run(t.Context(), args, &stdout, stderr) }()
+			if err := within(t, "the close of the connection", m.closed); err != nil {
+				t.Errorf("the target closed it with %v", err)
+			}
+			// The command ends too: its stream is complete.
+			if code := within(t, "the end of the command", done); code != 0 {
+				t.Errorf("exit %d", code)
+			}
+			stderr.read()
+			eventually(t, "the summary", func() bool { return strings.Contains(stderr.String(), "sample(s) written") })
+			if !strings.Contains(stderr.String(), "I/O connection to ") {
+				t.Errorf("stderr:\n%s", stderr.String())
+			}
+		})
+	}
+}
+
+// The same for the other commands that say something while they have a session or a connection.
+func TestConnectionsEndBeforeAnyoneReadsStderr(t *testing.T) {
+	for name, args := range map[string][]string{
+		"tag watch":               {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected"},
+		"tag watch --debug":       {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected", "--debug"},
+		"forward-open --debug":    append([]string{"forward-open", "ADDR", "--debug"}, connArgs("152")...),
+		"session --debug":         {"session", "ADDR", "--connected", "--debug"},
+		"tag write --debug":       {"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "1", "--yes", "--connected", "--debug"},
+		"a result that is no use": {"tag", "read", "ADDR", "NoSuchTag", "--connected", "--debug"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newClosings()
+			f := startFixture(t, server.WithMetrics(m))
+			args := slices.Clone(args)
+			args[slices.Index(args, "ADDR")] = f.addr
+			stderr := newUnread(t)
+			var stdout syncBuffer
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan int, 1)
+			go func() { done <- Run(ctx, args, &stdout, stderr) }()
+			if err := within(t, "the close of the connection", m.closed); err != nil {
+				t.Errorf("the target closed it with %v", err)
+			}
+			within(t, "the end of the session", m.gone)
+			cancel() // a command that is no stream waits for its reader until then
+			within(t, "the end of the command", done)
+		})
+	}
+}
+
+// afterwards is a context that is interrupted for whoever asks once it is set, and not for who waits
+// already.
+type afterwards struct {
+	context.Context
+	set atomic.Bool
+}
+
+func (a *afterwards) Done() <-chan struct{} {
+	if !a.set.Load() {
+		return a.Context.Done()
+	}
+	c := make(chan struct{})
+	close(c)
+	return c
+}
+
+func (a *afterwards) Err() error {
+	if a.set.Load() {
+		return context.Canceled
+	}
+	return a.Context.Err()
+}
+
+// An interrupt between the opening of a connection and its closing leaves none at the target.
+func TestForwardOpenClosesAfterAnInterrupt(t *testing.T) {
+	m := newClosings()
+	f := startFixture(t, server.WithMetrics(m))
+	for _, more := range [][]string{nil, {"--config-data", "01020304050607080910", "--yes"}} {
+		ctx := &afterwards{Context: t.Context()}
+		p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+			if dir == "down" && len(b) > 40 && b[0] == 0x6F && b[40] == 0xD4 { // the answer to Forward_Open
+				ctx.set.Store(true)
+			}
+			return b, true
+		})
+		var stdout, stderr syncBuffer
+		code := Run(ctx, slices.Concat([]string{"forward-open", p.addr, "--format", "json"}, connArgs("152"), more), &stdout, &stderr)
+		r := result{code: code, stdout: stdout.String(), stderr: stderr.String()}.want(t, 130)
+		r.has(t, "interrupted: the connection was opened, and closed again")
+		if got := r.json(t)["error"].(map[string]any)["outcome"]; more != nil && got != "written" || more == nil && got != nil {
+			t.Errorf("%v: outcome %v", more, got)
+		}
+		if err := within(t, "the close of the connection", m.closed); err != nil {
+			t.Errorf("the target closed it with %v", err)
+		}
+	}
+}
+
+// forwardOpenReply accepts the Forward_Open in the data of a request.
+func forwardOpenReply(data []byte) []byte {
+	fo := data[16+2+2*int(data[17]):] // after the service and the path
+	b := extendedReply(data[16], 0)
+	b = append(b, 1, 0, 0, 0)                    // O->T connection ID
+	b = append(b, fo[6:10]...)                   // T->O connection ID
+	b = append(b, fo[10:18]...)                  // the triad
+	b = append(b, fo[22:26]...)                  // O->T API
+	return append(append(b, fo[28:32]...), 0, 0) // T->O API, no application data
+}
+
+// A connection that may be left at the target is told of, with what closes it: when the
+// Forward_Open has no answer, and when the Forward_Close has none, within the timeout, and after an
+// interrupt too.
+func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
+	var opens atomic.Int64
+	answers := func(t *testing.T, opened func()) *fakeDevice {
+		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+			if opened != nil && routedService(data) == 0x54 {
+				_, err := c.Write(reply(h, rrData(forwardOpenReply(data))))
+				opens.Add(1)
+				opened()
+				return err == nil
+			}
+			return true // no answer
+		})
+	}
+	args := func(addr string, more ...string) []string {
+		return slices.Concat([]string{"forward-open", addr, "--format", "json", "--connection-serial", "4711", "--originator-serial", "99", "--timeout", "1s"}, connArgs("152"), more)
+	}
+	const closes = "(forward-close --yes --connection-serial 4711 --originator-vendor 65535 --originator-serial 99, with the same --route and path flags, closes it)"
+
+	for name, more := range map[string][]string{"": nil, "with configuration data": {"--config-data", "0102", "--yes"}} {
+		r := run(t, args(answers(t, nil).addr, more...)...).want(t, 5)
+		r.has(t, "; the connection may be open at the target until it times out "+closes)
+		if got := r.json(t)["error"].(map[string]any)["outcome"]; name != "" && got != "unknown" || name == "" && got != nil {
+			t.Errorf("%s: outcome %v", name, got)
+		}
+	}
+	run(t, args(answers(t, func() {}).addr)...).want(t, 5).
+		has(t, "the connection was opened and may still be open until the target times it out: Forward_Close failed: timeout", closes)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	start := time.Now()
+	runCtx(t, ctx, args(answers(t, func() { time.AfterFunc(200*time.Millisecond, cancel) }).addr)...).want(t, 5).
+		has(t, "the connection was opened and may still be open until the target times it out", closes)
+	if d := time.Since(start); d < time.Second {
+		t.Errorf("after an interrupt the close waited %v for its answer", d)
+	}
+	if opens.Load() != 2 {
+		t.Errorf("%d connections", opens.Load())
+	}
+
+	// A refusal leaves nothing, and says nothing of the sort.
+	f := startFixture(t)
+	if r := run(t, append([]string{"forward-open", f.addr}, connArgs("777")...)...).want(t, 6); strings.Contains(r.stderr, "may be open") {
+		t.Errorf("%s", r.stderr)
+	}
+	// io has no triad to give.
+	run(t, append([]string{"io", answers(t, nil).addr, "--timeout", "1s"}, ioArgs("152", "0")[2:]...)...).want(t, 5).
+		errHas(t, "; the connection may be open at the target until it times out\n")
+}
+
+// io says so when the close of its connection had no answer. The stream is complete all the same.
+func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
+	f := startFixture(t)
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
+			return nil, true // the Forward_Close does not arrive
+		}
+		return b, true
+	})
+	r := run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open until the target times it out: ")
+	if n := strings.Count(r.stderr, "\n"); n != 3 {
+		t.Errorf("%d lines:\n%s", n, r.stderr)
+	}
+}
+
+// structs is a tag server whose structures contradict what it says of them.
+func contradicting(t *testing.T) *fixture {
+	t.Helper()
+	f := startFixture(t)
+	dint := logix.NewAtomicType(cip.TypeDINT, 0, 0)
+	for i, x := range []logix.Template{
+		{Name: "Handle", Handle: 0xB001, Size: 4, Members: []logix.Member{{Name: "a", Type: dint}}},
+		{Name: "Size", Handle: 0xB002, Size: 4, Members: []logix.Member{{Name: "a", Type: dint}}},
+		{Name: "T" + odd, Handle: 0xB003, Size: 4, Members: []logix.Member{{Name: "a", Type: dint}}},
+	} {
+		x.ID = uint16(0x200 + i)
+		must(t, f.tags.AddTemplate(x))
+		must(t, f.tags.AddStructTag(fmt.Sprintf("S%d", i), x.ID))
+	}
+	return f
+}
+
+// Of a structure whose value and template do not go together nothing is decoded. That is no mistake
+// of the command line: exit 6, and one line on stderr whatever the names are.
+func TestDecodeOfAContradiction(t *testing.T) {
+	f := contradicting(t)
+	for name, c := range map[string]struct {
+		tag    string
+		change func(service byte, b []byte)
+	}{
+		// The definition of a template begins with its member: info, type and offset.
+		"another handle":              {"S0", func(s byte, b []byte) { swapHandle(s, b, 0xB001) }},
+		"a member beyond its size":    {"S1", func(s byte, b []byte) { moveMember(s, b) }},
+		"another handle and odd name": {"S2", func(s byte, b []byte) { swapHandle(s, b, 0xB003) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+				if dir == "down" && len(b) > 44 && b[0] == 0x6F {
+					c.change(b[40]&0x7F, b[44:])
+				}
+				return b, true
+			})
+			r := run(t, "tag", "decode", p.addr, c.tag, "--format", "json").want(t, 6)
+			if kind, code := r.errorCode(t); kind != "protocol" || code != "protocol_violation" {
+				t.Errorf("%s %s\n%s", kind, code, r.stdout)
+			}
+			r = run(t, "tag", "decode", p.addr, c.tag).want(t, 6)
+			if strings.Count(r.stderr, "\n") != 1 || !strings.HasPrefix(r.stderr, "error: protocol error: ") || len(unprintable(r.stderr)) > 0 {
+				t.Errorf("stderr %q", r.stderr)
+			}
+			if r = run(t, "tag", "decode", p.addr, c.tag, "--debug").want(t, 6); strings.Contains(r.stderr, "\nerror: x") || strings.Contains(r.stderr, "x\tb") {
+				t.Errorf("stderr %q", r.stderr)
+			}
+		})
+	}
+}
+
+// swapHandle changes the handle of a structure in the answer to Read_Tag.
+func swapHandle(service byte, b []byte, handle uint16) {
+	if service == 0x4C && len(b) >= 4 && b[0] == 0xA0 && b[1] == 0x02 && binary.LittleEndian.Uint16(b[2:]) == handle {
+		b[2] ^= 0x40
+	}
+}
+
+// moveMember moves the first member of a definition, a DINT, in the answer to Read_Template.
+func moveMember(service byte, b []byte) {
+	if service == 0x4C && len(b) >= 8 && binary.LittleEndian.Uint16(b[2:]) == 0x00C4 && binary.LittleEndian.Uint32(b[4:]) == 0 {
+		b[4] = 2
+	}
+}
+
+// The name of a type stands at every tag of it: one that is too long for that is its number there,
+// and whole in `tag types`.
+func TestTagListWithALongTypeName(t *testing.T) {
+	f := startFixture(t)
+	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
+	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}
+	must(t, f.tags.AddTemplate(logix.Template{ID: 0x200, Name: long, Handle: 0xB000, Size: 4, Members: dint}))
+	must(t, f.tags.AddTemplate(logix.Template{ID: 0x201, Name: edge, Handle: 0xB001, Size: 4, Members: dint}))
+	must(t, f.tags.AddStructTag("Edge", 0x201))
+	for i := range 1000 {
+		must(t, f.tags.AddStructTag(fmt.Sprintf("L%d", i), 0x200))
+	}
+	for _, fm := range []string{"text", "table", "json"} {
+		r := f.run(t, "tag", "list", "ADDR", "--format", fm).want(t, 0).has(t, "struct 0x0200", edge)
+		if len(r.stdout) > 1_000_000 {
+			t.Errorf("%s: %d octets", fm, len(r.stdout))
+		}
+	}
+	f.run(t, "tag", "types", "ADDR", "0x200").want(t, 0).has(t, long)
+}
+
+// A port or an address that an environment variable gives is told of where it matters: for a command
+// that changes a device, and for an adapter that others can reach.
+func TestVariablesAreToldOf(t *testing.T) {
+	f := startFixture(t)
+	host, port, err := net.SplitHostPort(f.addr)
+	must(t, err)
+	write := []string{"tag", "write", host, "Count", "--type", "DINT", "--value", "1", "--yes"}
+	note := "the port " + port + " is that of ETHERNETIPCTL_PORT\n"
+	t.Setenv("ETHERNETIPCTL_PORT", port)
+	if r := run(t, write...).want(t, 0); r.stderr != note {
+		t.Errorf("stderr %q", r.stderr)
+	}
+	for name, args := range map[string][]string{
+		"a command that reads": {"tag", "read", host, "Count"},
+		"a port of its own":    slices.Replace(slices.Clone(write), 2, 3, f.addr),
+		"--port":               append(slices.Clone(write), "--port", port),
+	} {
+		if r := run(t, args...).want(t, 0); r.stderr != "" {
+			t.Errorf("%s: stderr %q", name, r.stderr)
+		}
+	}
+
+	serve := []string{"adapter", "--io-address", "127.0.0.1:0", "--duration", "1ms"}
+	for listen, told := range map[string]bool{"0.0.0.0:0": true, "127.0.0.1:0": false, "localhost:0": false} {
+		t.Setenv("ETHERNETIPCTL_LISTEN", listen)
+		r := run(t, serve...).want(t, 0)
+		if got := r.stderr == "listening beyond this computer: the address "+listen+" is that of ETHERNETIPCTL_LISTEN\n"; got != told || !told && r.stderr != "" {
+			t.Errorf("%s: stderr %q", listen, r.stderr)
+		}
+		if r := run(t, append(serve, "--listen", listen)...).want(t, 0); r.stderr != "" {
+			t.Errorf("--listen %s: stderr %q", listen, r.stderr)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
@@ -55,9 +57,9 @@ func TestSamplerQueueIsBounded(t *testing.T) {
 
 // startIOServer starts a go-ethernetip adapter on loopback with input assembly 100 and the
 // input-only heartbeat point 152.
-func startIOServer(t *testing.T) (string, *server.Assembly) {
+func startIOServer(t *testing.T, opts ...server.Option) (string, *server.Assembly) {
 	t.Helper()
-	srv, err := server.New(server.WithIOAddress("127.0.0.1:0"))
+	srv, err := server.New(append(opts, server.WithIOAddress("127.0.0.1:0"))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,5 +249,46 @@ func TestSamplerDoesNotKeepTheBorrowedData(t *testing.T) {
 	q := s.take()
 	if len(q) != 2 || q[0].Data != "01020304" || q[1].Data != "eeeeeeee" {
 		t.Fatalf("samples %+v", q)
+	}
+}
+
+// onClosed closes its channel when the target closed a connection.
+type onClosed struct {
+	ethernetip.NopMetrics
+	c chan struct{}
+}
+
+var _ ethernetip.ServerMetrics = onClosed{}
+
+func (o onClosed) OnHandled(net.Addr, cip.Service, cip.GeneralStatus, time.Duration) {
+}
+func (o onClosed) OnConnectionOpened(net.Addr, ethernetip.ConnectionInfo)        {}
+func (o onClosed) OnConnectionClosed(net.Addr, ethernetip.ConnectionInfo, error) { close(o.c) }
+
+// The connection is closed when the stream ends, and not when its last records are written: they
+// have their time after it, and the stream is complete.
+func TestIOClosesBeforeItsLastRecords(t *testing.T) {
+	old := writeGrace
+	t.Cleanup(func() { writeGrace = old })
+	writeGrace = time.Minute
+	closed := onClosed{c: make(chan struct{})}
+	addr, _ := startIOServer(t, server.WithMetrics(closed))
+	g := config.NewGlobal()
+	g.Timeout = 5 * time.Second
+	var stderr bytes.Buffer
+	cfg := config.IOConfig{IOAddress: "127.0.0.1:0", Duration: 100 * time.Millisecond, IOConnConfig: config.IOConnConfig{
+		ConnectionPathConfig: config.ConnectionPathConfig{Output: 152, Input: 100}, InputSize: 32, RPI: 5 * time.Millisecond, TimeoutMultiplier: 7}}
+	wrote := 0
+	code, err := Env{Global: g, Stderr: &stderr}.IO(t.Context(), addr, cfg, func(*types.IOSample) error {
+		select {
+		case <-closed.c:
+			wrote++
+			return nil
+		case <-time.After(30 * time.Second):
+			return errors.New("the connection is still open")
+		}
+	}, &stderr)
+	if code != 0 || err != nil || wrote == 0 || !strings.Contains(stderr.String(), fmt.Sprintf("%d sample(s) written; ", wrote)) || !strings.Contains(stderr.String(), "; state connected\n") {
+		t.Errorf("exit %d, %v, %d records\n%s", code, err, wrote, stderr.String())
 	}
 }

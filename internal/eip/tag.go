@@ -4,12 +4,14 @@ package eip
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	ethernetip "github.com/otfabric/go-ethernetip"
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/client"
 	"github.com/otfabric/go-ethernetip/logix"
@@ -173,6 +175,9 @@ func (e Env) TagRead(ctx context.Context, host, tag string, cfg config.TagReadCo
 			return nil, err
 		}
 		fs, err := lc.DecodeStruct(ctx, id, v)
+		if errors.Is(err, logix.ErrType) {
+			err = fmt.Errorf("%w: %w", ethernetip.ErrProtocol, err) // value and template are both of the controller
+		}
 		if err != nil {
 			return nil, WrapError(err)
 		}
@@ -224,11 +229,7 @@ func fieldsOf(fs []logix.Field) []types.TagField {
 	for _, f := range fs {
 		tf := types.TagField{Name: f.Name}
 		tf.Type, _ = typeName(f.Value)
-		if tf.Type == "STRING" {
-			if vs := valuesOf(f.Value); len(vs) == 1 {
-				tf.Value = vs[0]
-			}
-		} else if len(f.Struct) > 0 {
+		if len(f.Struct) > 0 && tf.Type != "STRING" {
 			tf.Fields = fieldsOf(f.Struct)
 		} else if vs := valuesOf(f.Value); len(vs) == 1 {
 			tf.Value = vs[0]
@@ -400,7 +401,7 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 	if err != nil {
 		return nil, err
 	}
-	ch := e.watch()
+	ch := e.watch(host)
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
@@ -440,6 +441,11 @@ func symbolTypeName(t logix.SymbolType) string {
 	return t.Atomic().String()
 }
 
+// maxTypeName is the longest name of a type that `tag list` has, in octets: it stands at every tag
+// of the type. A name in Logix has 40 characters, one of a module type some more. `tag types` has
+// it whole, whatever its length.
+const maxTypeName = 256
+
 // TagList runs `tag list`.
 func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig) (*types.TagListResult, error) {
 	program := strings.TrimSpace(cfg.Program)
@@ -461,8 +467,9 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 	} else if fatal(err) {
 		return nil, WrapError(err)
 	}
-	// Structure types are named by their template, read once per template;
-	// a template that cannot be read keeps its number.
+	// Structure types are named by their template, read once per template; one
+	// that cannot be read, or whose name is too long to be in every line, keeps
+	// its number.
 	names := map[uint16]string{}
 	n := 0
 	for _, t := range tags {
@@ -481,7 +488,9 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 			name, ok := names[id]
 			if !ok {
 				if tpl, err := lc.Template(ctx, id); err == nil {
-					name = tpl.Name
+					if len(tpl.Name) <= maxTypeName {
+						name = tpl.Name
+					}
 				} else if fatal(err) {
 					return nil, WrapError(err)
 				}

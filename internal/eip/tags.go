@@ -138,7 +138,7 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 	if err != nil {
 		return nil, err
 	}
-	ch := e.watch()
+	ch := e.watch(host)
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 			continue
 		}
 		r.Failed++
-		if x.Outcome != logix.OutcomeNotSent {
+		if x.Outcome != logix.OutcomeNotSent || err == nil { // else ExchangeError is the reason
 			items[i].Error = types.InfoOf(sentError(x.Err))
 		}
 	}

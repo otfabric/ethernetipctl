@@ -14,10 +14,13 @@ import (
 	"sync"
 	"time"
 
+	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/implicit"
 	"github.com/otfabric/go-ethernetip/scanner"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -162,7 +165,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	}
 	configData, _ := checkIO(cfg.IOConnConfig)
 	route, _ := ParseRoute(cfg.Route) // CheckIO checked it
-	ch := e.watch()
+	ch := e.watch(host)
 	c, err := e.dial(ctx, t, route)
 	if err != nil {
 		return 0, err
@@ -176,49 +179,48 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	if err != nil {
 		return 0, errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("cannot open the I/O endpoint %s: %v", ioAddr, err), err)
 	}
-	closed := false
-	closeIO := func() {
-		if closed {
-			return
-		}
-		closed = true
+	closeIO := sync.OnceValue(func() error {
 		cctx, cancel := context.WithTimeout(context.Background(), e.Timeout())
-		_ = sc.Shutdown(cctx)
-		cancel()
-	}
-	defer closeIO()
+		defer cancel()
+		return sc.Shutdown(cctx)
+	})
+	defer func() { _ = closeIO() }()
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
 	var ioc *scanner.IO
 	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return err }); err != nil {
-		return 0, err
+		return 0, mayExist(err, nil)
 	}
 	// The target took --config-data with the connection; it confirms no outputs.
 	outcome := errs.OutcomeWritten
 	if cfg.OutputSize > 0 {
 		outcome = errs.OutcomeUnknown
 	}
-	info := ioc.Info()
-	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
-		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, info.Path)
 	// end is done as soon as the stream is to end, also while a record waits for the output:
-	// its cause says why.
+	// its cause says why. The connection is closed then, before anything else is done: the
+	// target's outputs are not to be driven on for the sake of a record or a message.
 	end, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	if cfg.Duration > 0 {
 		defer time.AfterFunc(cfg.Duration, func() { stop(errDuration) }).Stop()
 	}
-	watching := make(chan struct{})
+	var last ioEnd
+	closed := make(chan struct{})
 	go func() {
-		defer close(watching)
+		defer close(closed)
 		select {
 		case <-ioc.Done():
 			stop(errIOEnded)
 		case <-end.Done():
 		}
+		last = ioEnd{stats: ioc.Stats(), state: ioc.State(), err: ioc.Err()}
+		last.close = closeIO()
 	}()
-	defer func() { stop(nil); <-watching }()
+	defer func() { stop(nil); <-closed }()
+	info := ioc.Info()
+	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
+		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, info.Path)
 	var (
 		written uint64
 		o       output
@@ -245,16 +247,16 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		ended = end.Err() != nil
 		counted, err = flush()
 	}
+	why := context.Cause(end) // before stop has one
+	stop(nil)
+	<-closed
+	summary := last.summary(smp, written)
 	if errors.Is(err, errNotTaken) {
-		// First the connection: the target's outputs are not to be driven on for the sake of
-		// a message.
-		summary := ioSummary(ioc, smp, written)
-		closeIO()
 		return notTaken(stderr, summary), nil
 	}
-	_, _ = fmt.Fprint(stderr, ioSummary(ioc, smp, written))
-	if err == nil && !counted && errors.Is(context.Cause(end), errIOEnded) {
-		err = WrapError(ioc.Err())
+	_, _ = fmt.Fprint(stderr, summary)
+	if err == nil && !counted && errors.Is(why, errIOEnded) {
+		err = WrapError(last.err)
 	}
 	if e, ok := errs.As(err); ok {
 		err = e.WithOutcome(outcome)
@@ -268,13 +270,23 @@ var (
 	errIOEnded  = errors.New("the I/O connection ended")
 )
 
-// ioSummary is the line about the connection at the end of the stream.
-func ioSummary(ioc *scanner.IO, smp *sampler, written uint64) string {
-	st := ioc.Stats()
+// ioEnd is an I/O connection at the end of its stream.
+type ioEnd struct {
+	stats implicit.Stats
+	state ethernetip.State
+	err   error // why it ended by itself
+	close error // why it may still be open at the target
+}
+
+// summary is the text about the connection at the end of the stream.
+func (x *ioEnd) summary(smp *sampler, written uint64) string {
 	s := fmt.Sprintf("%d sample(s) written; sent %d, received %d, dropped %d, duplicates %d; state %s",
-		written, st.Sent, st.Received, st.Dropped, st.Duplicates, ioc.State())
+		written, x.stats.Sent, x.stats.Received, x.stats.Dropped, x.stats.Duplicates, x.state)
 	if n := smp.droppedSamples(); n > 0 {
 		s += fmt.Sprintf("; %d sample(s) not written: the output did not keep up", n)
+	}
+	if x.close != nil {
+		s += "\nthe connection may still be open until the target times it out: " + format.OneLine(trimPrefix(x.close.Error()))
 	}
 	return s + "\n"
 }

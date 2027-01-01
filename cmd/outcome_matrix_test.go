@@ -12,10 +12,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	ethernetip "github.com/otfabric/go-ethernetip"
-	"github.com/otfabric/go-ethernetip/cip"
-	"github.com/otfabric/go-ethernetip/logix"
 )
 
 // answerCase is an answer to a change, and what becomes of the change with it.
@@ -90,14 +86,25 @@ func answerCases() []answerCase {
 		{"0x02", status(0x02), 6, refused, refused, "", ""},
 		{"0x08", status(0x08), 6, refused, refused, "", ""},
 		{"0x0F", status(0x0F), 6, refused, refused, "", ""},
-		{"0xFF", status(0xFF), 6, refused, refused, "", ""},
+		{"0xFF/0x2104", status(0xFF, 0x2104), 6, refused, refused, "", "an offset beyond the end of the tag"},
+		{"0xFF/0x2105", status(0xFF, 0x2105), 6, refused, refused, "", "elements beyond the end of the tag"},
+		{"0xFF/0x2107", status(0xFF, 0x2107), 6, refused, refused, "", "another type than that of the tag"},
 		// A general status that does not say so.
 		{"0x01", status(0x01), 6, unknown, unknown, "", "a connection failed, maybe that on which the answer should have come"},
 		{"0x06", status(0x06), 6, unknown, unknown, "", "a part was transferred"},
 		{"0x07", status(0x07), 6, unknown, unknown, "", "the connection was lost with the request under way"},
+		{"0x0A", status(0x0A), 6, unknown, unknown, "", "an attribute of a list failed, and others may not have"},
 		{"0x11", status(0x11), 6, unknown, unknown, "", "the answer is too large: the request was carried out"},
+		{"0x19", status(0x19), 6, unknown, unknown, "", "a value that was not saved may be in effect"},
+		{"0x1D", status(0x1D), 6, unknown, unknown, "", "an attribute of a list failed, and others may not have"},
 		{"0x1E", status(0x1E), 6, unknown, unknown, "", "an embedded service failed, and others may not have"},
+		{"0x1F", status(0x1F), 6, unknown, unknown, "", "the vendor alone knows what it says"},
 		{"0x22", status(0x22), 6, unknown, unknown, "", "the one who passed it on got an invalid answer"},
+		{"0x27", status(0x27), 6, unknown, unknown, "", "an attribute that was not expected, among others"},
+		{"0x2B", status(0x2B), 6, unknown, unknown, "", "an error of a device on the way"},
+		{"0x30", status(0x30), 6, unknown, unknown, "", "a code without a meaning of its own"},
+		{"0xFF", status(0xFF), 6, unknown, unknown, "", "the vendor alone knows what it says"},
+		{"0xFF/0x2106", status(0xFF, 0x2106), 6, unknown, unknown, "", "as 0xFF"},
 		// Success.
 		{"0x00", raw(func(data []byte) []byte {
 			b := extendedReply(routedService(data), 0)
@@ -146,9 +153,6 @@ func TestOutcomeMatrix(t *testing.T) {
 	runs := 0
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if c.name == "0x1E" && logix.OutcomeOf(&ethernetip.CIPError{Status: cip.StatusEmbeddedServiceError}) != logix.OutcomeUnknown {
-				t.Skip("this go-ethernetip calls 0x1E a refusal")
-			}
 			d := startFakeDevice(t, c.reply)
 			changes := unconfirmed(d.addr)
 			if len(changes) != 12 {
@@ -194,7 +198,7 @@ func TestOutcomeMatrix(t *testing.T) {
 			wg.Wait()
 		})
 	}
-	if len(cases) < 32 || runs < 31*12*2 {
+	if len(cases) < 42 || runs < 42*12*2 {
 		t.Errorf("only %d runs of %d answers", runs, len(cases))
 	}
 }

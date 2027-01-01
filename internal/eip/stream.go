@@ -16,8 +16,8 @@ import (
 var errNotTaken = errors.New("the output did not take a record")
 
 // writeGrace is how long a stream that is to end waits for its output to take what is
-// left, as the adapter does for its events.
-const writeGrace = time.Second
+// left, as the adapter does for its events. A variable for the tests.
+var writeGrace = time.Second
 
 // output writes the records of a stream. An output that nobody reads holds the stream, but
 // not its end: the zero value is ready for use.

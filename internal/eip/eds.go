@@ -23,6 +23,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
@@ -41,6 +42,10 @@ func ReadEDS(path string) (*eds.File, error) {
 	return file, nil
 }
 
+// maxIssueSection is how much of the name of its section an issue has: a file can have as many
+// issues in one section as it has entries, and `eds inspect` has the name whole.
+const maxIssueSection = 256
+
 // issuesOf converts validation issues and counts them.
 func issuesOf(is []eds.Issue) ([]types.EDSIssue, int, int) {
 	out := make([]types.EDSIssue, 0, len(is))
@@ -51,7 +56,7 @@ func issuesOf(is []eds.Issue) ([]types.EDSIssue, int, int) {
 		} else {
 			nwarn++
 		}
-		out = append(out, types.EDSIssue{Severity: i.Severity.String(), Line: i.Line, Section: i.Section, Message: i.Message})
+		out = append(out, types.EDSIssue{Severity: i.Severity.String(), Line: i.Line, Section: format.Shorten(i.Section, maxIssueSection), Message: i.Message})
 	}
 	return out, nerr, nwarn
 }

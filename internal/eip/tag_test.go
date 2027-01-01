@@ -4,7 +4,9 @@ package eip
 
 import (
 	"fmt"
+	"reflect"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/otfabric/go-ethernetip/cip"
@@ -76,5 +78,28 @@ func TestTagNameErrText(t *testing.T) {
 		if got := tagNameErrText(c.err, c.name); got != c.want {
 			t.Errorf("%v: %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+// A member without a value that can be shown has its octets: a STRING whose length is beyond its
+// text, and an array of them. Of several values there is a list.
+func TestFieldsWithoutAValueHaveTheirData(t *testing.T) {
+	good, err := logix.Strings("a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := good
+	bad.Data = slices.Clone(good.Data)
+	bad.Data[3] = 0x7F // the length of the first
+	one := bad
+	one.Count, one.Data = 1, bad.Data[:len(bad.Data)/2]
+	got := fieldsOf([]logix.Field{{Name: "one", Value: one}, {Name: "bad", Value: bad}, {Name: "good", Value: good}})
+	for i, v := range []logix.Value{one, bad} {
+		if got[i].Value != nil || got[i].Data != Hex(v.Data) || got[i].Type != "STRING" {
+			t.Errorf("%+v", got[i])
+		}
+	}
+	if !reflect.DeepEqual(got[2].Value, []any{"a", "b"}) || got[2].Data != "" {
+		t.Errorf("%+v", got[2])
 	}
 }

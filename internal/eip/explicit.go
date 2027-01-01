@@ -340,7 +340,7 @@ func (e Env) Write(ctx context.Context, host, path string, cfg config.WriteConfi
 	if err != nil {
 		return nil, err
 	}
-	ch := e.watch()
+	ch := e.watch(host)
 	s, err := e.Open(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
@@ -524,7 +524,7 @@ func (e Env) Reset(ctx context.Context, host string, cfg config.ResetConfig) (*t
 	if err := CheckReset(cfg); err != nil {
 		return nil, err
 	}
-	ch := e.watch()
+	ch := e.watch(host)
 	s, err := e.Open(ctx, host, config.MessagingConfig{RouteConfig: cfg.RouteConfig})
 	if err != nil {
 		return nil, err

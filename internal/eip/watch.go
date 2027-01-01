@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otfabric/go-ethernetip/logix"
@@ -69,7 +70,8 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	if err != nil {
 		return 0, err
 	}
-	defer s.Close()
+	closeSession := sync.OnceFunc(s.Close)
+	defer closeSession()
 	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, told: true, last: make([]string, len(tags))}
 	reads := make([]logix.TagRead, len(tags))
 	for i, t := range tags {
@@ -82,6 +84,7 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	if err == nil {
 		err = w.poll(ctx, reads)
 	}
+	closeSession()
 	summary := fmt.Sprintf("%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
 	if errors.Is(err, errNotTaken) {
 		return notTaken(e.Stderr, summary), nil

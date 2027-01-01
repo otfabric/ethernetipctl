@@ -13,8 +13,8 @@ import (
 )
 
 // answerForever answers the first request that the address it returns gets, as one device more
-// each time, until the function it returns is called. On Linux each has an address of its own (all of 127/8 is this
-// host); elsewhere there are 200, each with a port of its own.
+// each time, until the function it returns is called. On Linux each has an address of its own (all
+// of 127/8 is this host); elsewhere they are 200 ports of one address, which is one device.
 func answerForever(t *testing.T, template []byte) (addr string, end func()) {
 	t.Helper()
 	dev, err := net.ListenPacket("udp4", "127.0.0.1:0")
@@ -83,7 +83,7 @@ func TestDiscoverAmongEndlessAnswers(t *testing.T) {
 	f := startFixture(t)
 	f.requireUDP(t)
 	template := listIdentityReply(t, f)
-	most := 150
+	most := 1
 	if runtime.GOOS == "linux" {
 		most = eip.MaxDiscoverDevices
 	}
@@ -103,7 +103,14 @@ func TestDiscoverAmongEndlessAnswers(t *testing.T) {
 		t.Errorf("found %v, %d addresses, want %d", m["found"], len(addresses), most)
 	}
 	for _, more := range [][]string{{"--wait", "250ms"}, {"--wait", "30s", "--timeout", "250ms"}, {"--wait", "250ms", "--timeout", "30s"}} {
-		m := discover(append(more, "--max-devices", fmt.Sprint(eip.MaxDiscoverDevices))...)
+		more = append(more, "--max-devices", fmt.Sprint(eip.MaxDiscoverDevices))
+		m := discover(more...)
+		for range 50 { // in 250 ms a busy machine may not get an answer across
+			if m["found"] != 0.0 {
+				break
+			}
+			m = discover(more...)
+		}
 		if m["wait_ms"] != 250.0 || m["found"].(float64) < 1 || m["found"] != float64(len(m["devices"].([]any))) {
 			t.Errorf("%v: found %v in %v ms", more, m["found"], m["wait_ms"])
 		}

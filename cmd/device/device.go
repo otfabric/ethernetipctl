@@ -40,7 +40,7 @@ func Commands(g *config.Global) []*cobra.Command {
 
 // Env returns the environment of an operation of cmd.
 func Env(cmd *cobra.Command, g *config.Global) eip.Env {
-	return eip.Env{Global: g, Stderr: cmd.ErrOrStderr()}
+	return eip.Env{Global: g, Stderr: cmd.ErrOrStderr(), PortVariable: cli.FromVariable(cmd, "port", "ETHERNETIPCTL_PORT")}
 }
 
 // noCheck is the validation of a command whose arguments are checked as it runs; the

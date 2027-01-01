@@ -5,6 +5,7 @@ package eip
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/otfabric/go-ethernetip/encap"
 	"github.com/otfabric/go-ethernetip/logix"
 
+	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
@@ -35,8 +37,12 @@ func (c *change) OnPacketSent(_ net.Addr, cmd encap.Command, _ int) {
 	}
 }
 
-// watch makes e follow a change with the client it opens next.
-func (e *Env) watch() *change {
+// watch makes e follow a change of host with the client it opens next.
+func (e *Env) watch(host string) *change {
+	if e.PortVariable != "" && e.Port() != config.DefaultPort && !strings.Contains(host, ":") {
+		// Another port can be another device. --route does not take its variable here at all.
+		_, _ = fmt.Fprintf(e.Stderr, "the port %d is that of %s\n", e.Port(), e.PortVariable)
+	}
 	e.change = &change{}
 	return e.change
 }
@@ -97,10 +103,14 @@ func outcomeOf(err error) string {
 		default:
 		}
 	}
-	if logix.OutcomeOf(err) == logix.OutcomeRefused {
+	switch logix.OutcomeOf(err) {
+	case logix.OutcomeRefused:
 		return errs.OutcomeRefused
+	case logix.OutcomeNotSent: // what was sent was not the change
+		return errs.OutcomeNotSent
+	default:
+		return errs.OutcomeUnknown
 	}
-	return errs.OutcomeUnknown
 }
 
 // toConnectionManager reports whether p is the path of a request to the Connection Manager.
