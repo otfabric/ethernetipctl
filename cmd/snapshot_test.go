@@ -378,7 +378,7 @@ func TestTagWatchNoAnswer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // the time is over, and then the timeout of the round that began in it
 			addr := faulty(t, "{kind: lost-answer, tag: LineSpeed, reads: true, skip: "+tc.skip+"}")
-			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "2s", "--format", "json", "--timeout", patience.String()).want(t, 5).lines(t)
+			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "4s", "--format", "json", "--timeout", patience.String()).want(t, 5).lines(t)
 			if len(ls) < 2 || len(ls) > tc.records+1 {
 				t.Fatalf("%d lines: %v", len(ls), ls)
 			}

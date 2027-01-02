@@ -84,6 +84,9 @@ func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
 			t.Parallel()
 			changes := unconfirmed("ADDR")
 			changes["tag write in parts"] = []string{"tag", "write", "ADDR", "Arr", "--type", "DINT", "--value", values}
+			// Two commands at once: what io closes after a lost answer has a second, and forty commands
+			// together take longer than that on a slow machine.
+			turn := make(chan struct{}, 2)
 			var wg sync.WaitGroup
 			for _, change := range slices.Sorted(maps.Keys(changes)) {
 				isIO := strings.HasPrefix(change, "io ")
@@ -118,6 +121,8 @@ func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
 							args = append(append(args, after.flags...), "--duration", "50ms")
 						}
 						wg.Go(func() {
+							turn <- struct{}{}
+							defer func() { <-turn }()
 							defer cancel()
 							var stdout, stderr bytes.Buffer
 							var w io.Writer = &stdout
