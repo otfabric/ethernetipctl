@@ -87,6 +87,28 @@ func TestNamesInErrorsAreEscaped(t *testing.T) {
 	unprintableIn(t, r, []string{"snapshot", "inspect"})
 }
 
+// An error that says several things is one line on stderr, and with --debug so is each cause of it.
+func TestErrorsAndCausesAreOneLineEach(t *testing.T) {
+	model := filepath.Join(t.TempDir(), "model.yaml")
+	must(t, os.WriteFile(model, []byte("assemblies:\n  - instance: [a]\n    size: {b: c}\n"), 0o600))
+	for f, first := range map[string]string{"text": "error: ", "json": "cause: "} {
+		r := run(t, "adapter", "--config", model, "--debug", "--format", f).want(t, 3)
+		lines := strings.Split(strings.TrimSuffix(r.stderr, "\n"), "\n")
+		for i, l := range lines {
+			start := "cause: "
+			if i == 0 {
+				start = first
+			}
+			if !strings.HasPrefix(l, start) || !strings.Contains(l, "unmarshal errors: line 2: ") || !strings.Contains(l, "; line 3: ") {
+				t.Errorf("%s: line %d of stderr is %q", f, i+1, l)
+			}
+		}
+		if len(lines) < 2 {
+			t.Errorf("%s: stderr %q", f, r.stderr)
+		}
+	}
+}
+
 // JSON has the characters that do not print as \uXXXX, and its strings keep them.
 func TestJSONIsPrintable(t *testing.T) {
 	const name = "a\u007f\u009b\u202e\U000e0001b"
