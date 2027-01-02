@@ -18,6 +18,11 @@ on:
 permissions:
   contents: read
 
+# With a shell that is named, a pipe fails when any command of it does.
+defaults:
+  run:
+    shell: bash
+
 # One release after the other: each looks at the tags that are there.
 concurrency:
   group: release

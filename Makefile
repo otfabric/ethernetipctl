@@ -58,6 +58,7 @@ test: ## Run unit tests with race detector
 flood: ## Run the tests of discover among datagrams without end (//go:build flood), which fill the loopback of this host
 	@echo "Running the flood tests"
 	@go vet -tags=flood ./cmd
+	@go test -tags=flood -list '^TestFlood' ./cmd | grep -q '^TestFlood' || { echo "No flood test was found"; exit 1; }
 	@ETHERNETIPCTL_REQUIRE_UDP=1 go test -count=1 -race -tags=flood -run '^TestFlood' ./cmd
 
 coverage: ## Run tests with whole-module coverage (writes coverage.out); fails below COVERAGE_MIN percent
