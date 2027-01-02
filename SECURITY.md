@@ -41,15 +41,16 @@ These need `--yes`. Without it they validate the invocation, open no connection,
 - **`tag write-many`** does the same for several tags, each with its own outcome: some may be written and others refused. It never sends a write twice, and reports one without an answer as `unknown`.
 - **`tag write`** changes a Logix controller's data, which its program acts on; a bit name (`Flags.3`) changes one bit with Read-Modify-Write
 - **`io` with output data** (`--output-size` above 0) sends output data at every RPI, from the first packet on: `--output-data`, or zeros without it, in run mode unless `--idle`. It ends with a Forward_Close, also when nobody reads its output any more; what the device does with its outputs then is the device's choice. On real equipment this drives outputs. Watch inputs with an input-only connection instead (`--output` the heartbeat point, `--output-size 0`), which writes nothing
+- **`forward-close`** closes a connection of the host it runs on, which may be one that another program uses. What the device does with the outputs of that connection is the device's choice
 - **`forward-open` and `io` with `--config-data`** send the data in the connection path, and the device writes it to its configuration assembly (`--config`) when it accepts the connection. Without `--config-data` nothing is written to the configuration assembly
 
-These commands, and `forward-close`, take a route only from `--route`, never from `ETHERNETIPCTL_ROUTE`, so that a route left in a shell cannot send a change to another device. With the variable set and no `--route` they are refused before a connection: a change does not reach the host itself either, where the device behind it may have been meant. `--route=` is the choice of the host itself. The reading commands go on taking the variable.
+These commands, and `forward-open` without `--config-data`, take a route only from `--route`, never from `ETHERNETIPCTL_ROUTE`, so that a route left in a shell cannot send a change to another device. With the variable set and no `--route` they are refused before a connection: a change does not reach the host itself either, where the device behind it may have been meant. `--route=` is the choice of the host itself. The reading commands go on taking the variable.
 
-Requests are never repeated: after a timeout (exit 5) a write may or may not have been executed. Read back before writing again.
+Requests are never repeated, but for the Forward_Close with which `io` closes its own connection. An error of these commands says whether the change was not sent, was refused, or was sent without a usable answer (a timeout, a lost connection, an interrupt), in its text and as [`outcome`](docs/json-output.md#outcome-of-a-change). In the last case it may have been carried out: read back before writing again.
 
 ### Commands That Are Read-Only but Not Invisible
 
-- **`forward-open`** without `--config-data` opens a connection (and closes it again unless `--keep`). An exclusive-owner connection to an output assembly takes ownership of it while open: a PLC that owns it gets its own Forward_Open refused, or the device refuses yours (0x0106 ownership conflict). With `--keep` the connection stays until the device times it out or `forward-close` closes it
+- **`forward-open`** without `--config-data` opens a connection (and closes it again unless `--keep`). An exclusive-owner connection to an output assembly takes ownership of it while open: a PLC that owns it gets its own Forward_Open refused, or the device refuses yours (0x0106 ownership conflict). With `--keep` the connection stays until the device times it out or `forward-close --yes` closes it
 - **`io`** without output data and without `--config-data` opens an input-only or listen-only connection, which counts against the device's connection limit
 - **`session --hold`** keeps a session, and with `--connected` a Class 3 connection, for as long as asked
 - **`discover`** sends one ListIdentity datagram. To a broadcast address it reaches every device of the segment, and each answers. It never scans: prefixes, ranges and lists are refused everywhere
@@ -68,7 +69,7 @@ Requests are never repeated: after a timeout (exit 5) a write may or may not hav
 ### Output
 
 - Command output and adapter event logs contain process data, addresses and identities, which may be sensitive operational data. Be careful when storing or sharing them
-- Text and table output write what a device sends (names, product names, string values) with the characters that do not print escaped (`\x1b`, `\r`); JSON escapes them as JSON does
+- What a device sends and what a file holds (names, product names, string values) is written with the characters that do not print escaped, in results, in errors and in the causes of `--debug`: as `\x1b` or `\u202e` in text and tables, as `\u001b` or `\u202e` in JSON, whose strings keep their value. A file that a command generates (EDS, Go source, a snapshot) is not changed
 - `io` keeps up to 1024 samples (4 MiB of data as hex) waiting for stdout; when stdout is slower, the oldest are dropped and the summary counts them
 - `--debug` prints go-ethernetip's protocol log to stderr
 

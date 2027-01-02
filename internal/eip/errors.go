@@ -35,6 +35,9 @@ var statusCodes = map[cip.GeneralStatus]string{
 	cip.StatusTooMuchData:            errs.CodeTooMuchData,
 }
 
+// refusedText starts the message of a CIP error.
+const refusedText = "the target refused the request: "
+
 // WrapError classifies an error of go-ethernetip as a typed CLI error with a stable kind
 // and code. A typed error is returned as it is.
 func WrapError(err error) error {
@@ -54,7 +57,7 @@ func WrapError(err error) error {
 		if !ok {
 			code = errs.CodeCIPError
 		}
-		e := errs.New(errs.KindRefused, code, fmt.Sprintf("the target refused the request: %s", trimPrefix(cipErr.Error())), err)
+		e := errs.New(errs.KindRefused, code, refusedText+trimPrefix(cipErr.Error()), err)
 		e.CIP = &errs.CIPStatus{General: uint8(cipErr.Status), Extended: cipErr.Extended}
 		return e
 	case errors.As(err, &encapErr):
@@ -97,8 +100,14 @@ func WrapError(err error) error {
 // dialFailed reports whether err is a connection attempt that failed in its
 // dial: the TCP connection to the target was not made.
 func dialFailed(err error) bool {
+	_, ok := dialError(err)
+	return ok && errors.Is(err, ethernetip.ErrConnectFailed)
+}
+
+// dialError returns what a dial of the target failed with.
+func dialError(err error) (*net.OpError, bool) {
 	op, ok := errors.AsType[*net.OpError](err)
-	return ok && op.Op == "dial" && errors.Is(err, ethernetip.ErrConnectFailed)
+	return op, ok && op.Op == "dial"
 }
 
 // trimPrefix drops the "ethernetip: " prefix the library's errors start with.

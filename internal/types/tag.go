@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // TagField is a decoded member of a structure value.
@@ -17,18 +19,25 @@ type TagField struct {
 	Fields []TagField `json:"fields,omitempty"`
 }
 
-func fieldLines(b *strings.Builder, fs []TagField, indent string) {
+// maxFieldPath is how many octets a row of a table has of the names of the members around a
+// field: structures in structures, each with a long name, would repeat all of them in every row.
+// Names of 40 characters have room for structures 12 deep.
+const maxFieldPath = 512
+
+func fieldLines(b format.TextWriter, fs []TagField, indent string) {
 	for _, f := range fs {
 		if len(f.Fields) > 0 {
 			_, _ = fmt.Fprintf(b, "%s%s (%s):\n", indent, printable(f.Name), f.Type)
 			fieldLines(b, f.Fields, indent+"  ")
 			continue
 		}
-		v := valueText(f.Value)
+		_, _ = fmt.Fprintf(b, "%s%-20s %-8s ", indent, printable(f.Name), f.Type)
 		if f.Value == nil {
-			v = hexDump(f.Data)
+			writeHex(b, f.Data)
+		} else {
+			_, _ = b.WriteString(valueText(f.Value))
 		}
-		_, _ = fmt.Fprintf(b, "%s%-20s %-8s %s\n", indent, printable(f.Name), f.Type, v)
+		_ = b.WriteByte('\n')
 	}
 }
 
@@ -51,9 +60,8 @@ type TagReadResult struct {
 	RTTMs  float64    `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagReadResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
+// WriteText implements format.TextMarshaler.
+func (r *TagReadResult) WriteText(b format.TextWriter) {
 	t := fmt.Sprintf("%s[%d]", r.Type, r.Count)
 	switch {
 	case r.Struct != "" && r.Handle != nil:
@@ -61,17 +69,18 @@ func (r *TagReadResult) MarshalTextOutput() (string, error) {
 	case r.Handle != nil:
 		t = fmt.Sprintf("%s handle 0x%04X[%d]", r.Type, *r.Handle, r.Count)
 	}
-	_, _ = fmt.Fprintf(&b, "%s = %s at %s in %.1f ms\n", r.Tag, t, r.via(), r.RTTMs)
+	_, _ = fmt.Fprintf(b, "%s = %s at %s in %.1f ms\n", r.Tag, t, r.via(), r.RTTMs)
 	for i, v := range r.Values {
-		_, _ = fmt.Fprintf(&b, "  [%d] %v\n", i, valueText(v))
+		_, _ = fmt.Fprintf(b, "  [%d] %v\n", i, valueText(v))
 	}
 	if len(r.Fields) > 0 {
-		fieldLines(&b, r.Fields, "  ")
+		fieldLines(b, r.Fields, "  ")
 	}
 	if len(r.Values) == 0 && len(r.Fields) == 0 {
-		_, _ = fmt.Fprintf(&b, "  %s\n", hexDump(r.Data))
+		_, _ = b.WriteString("  ")
+		writeHex(b, r.Data)
+		_ = b.WriteByte('\n')
 	}
-	return b.String(), nil
 }
 
 // Int64Text is an integer of a 64-bit type (LINT, ULINT, LWORD) as decimal text: a string
@@ -90,30 +99,37 @@ func valueText(v any) string {
 func (r *TagReadResult) TableHeaders() []string { return []string{"TAG", "INDEX", "TYPE", "VALUE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagReadResult) TableRows() [][]string {
-	var rows [][]string
+func (r *TagReadResult) TableRows(row func(cells ...string)) {
 	for i, v := range r.Values {
-		rows = append(rows, []string{r.Tag, strconv.Itoa(i), r.Type, valueText(v)})
+		row(r.Tag, strconv.Itoa(i), r.Type, valueText(v))
 	}
-	var walk func(prefix string, fs []TagField)
-	walk = func(prefix string, fs []TagField) {
+	// path is the names of the members around fs, and prefix what of it stands in each row.
+	var walk func(path string, fs []TagField)
+	walk = func(path string, fs []TagField) {
+		prefix := ""
+		if path != "" {
+			prefix = printable(format.Shorten(path, maxFieldPath)) + "."
+		}
 		for _, f := range fs {
 			if len(f.Fields) > 0 {
-				walk(prefix+printable(f.Name)+".", f.Fields)
+				inner := f.Name
+				if path != "" {
+					inner = path + "." + f.Name
+				}
+				walk(inner, f.Fields)
 				continue
 			}
 			v := printable(fmt.Sprint(f.Value))
 			if f.Value == nil {
 				v = hexDump(f.Data)
 			}
-			rows = append(rows, []string{r.Tag + "." + prefix + printable(f.Name), "-", f.Type, v})
+			row(r.Tag+"."+prefix+printable(f.Name), "-", f.Type, v)
 		}
 	}
 	walk("", r.Fields)
-	if len(rows) == 0 {
-		rows = append(rows, []string{r.Tag, "-", r.Type, hexDump(r.Data)})
+	if len(r.Values) == 0 && len(r.Fields) == 0 {
+		row(r.Tag, "-", r.Type, hexDump(r.Data))
 	}
-	return rows
 }
 
 // TagWriteResult is the result of `tag write`.
@@ -128,25 +144,19 @@ type TagWriteResult struct {
 	RTTMs float64 `json:"rtt_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagWriteResult) MarshalTextOutput() (string, error) {
-	parts := make([]string, len(r.Values))
-	for i, v := range r.Values {
-		parts[i] = valueText(v)
-	}
-	return fmt.Sprintf("Wrote %s = %s[%d] {%s} at %s in %.1f ms", r.Tag, r.Type, r.Count, strings.Join(parts, ", "), r.via(), r.RTTMs), nil
+// WriteText implements format.TextMarshaler.
+func (r *TagWriteResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Wrote %s = %s[%d] {", r.Tag, r.Type, r.Count)
+	writeValues(b, r.Values, ", ")
+	_, _ = fmt.Fprintf(b, "} at %s in %.1f ms", r.via(), r.RTTMs)
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *TagWriteResult) TableHeaders() []string { return []string{"TAG", "TYPE", "COUNT", "VALUES"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagWriteResult) TableRows() [][]string {
-	parts := make([]string, len(r.Values))
-	for i, v := range r.Values {
-		parts[i] = valueText(v)
-	}
-	return [][]string{{r.Tag, r.Type, strconv.Itoa(r.Count), strings.Join(parts, ",")}}
+func (r *TagWriteResult) TableRows(row func(cells ...string)) {
+	row(r.Tag, r.Type, strconv.Itoa(r.Count), joinValues(r.Values))
 }
 
 // TagEntry is an entry of the tag list.
@@ -160,7 +170,7 @@ type TagEntry struct {
 	System   bool    `json:"system"`
 }
 
-func (t TagEntry) dimsText() string {
+func (t *TagEntry) dimsText() string {
 	if len(t.Dims) == 0 {
 		return ""
 	}
@@ -182,34 +192,32 @@ type TagListResult struct {
 	Tags        []TagEntry `json:"tags"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagListResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
+// WriteText implements format.TextMarshaler.
+func (r *TagListResult) WriteText(b format.TextWriter) {
 	scope := "controller scope"
 	if r.Program != "" {
-		scope = r.Program
+		scope = printable(r.Program)
 	}
-	_, _ = fmt.Fprintf(&b, "Tags of %s at %s: %d", scope, r.via(), r.Count)
+	_, _ = fmt.Fprintf(b, "Tags of %s at %s: %d", scope, r.via(), r.Count)
 	if r.ProgramName != "" {
-		_, _ = fmt.Fprintf(&b, " (project %q)", r.ProgramName)
+		_, _ = fmt.Fprintf(b, " (project %q)", r.ProgramName)
 	}
-	b.WriteString("\n")
-	for _, t := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-32s %-16s instance %d\n", printable(t.Name)+t.dimsText(), printable(t.Type), t.Instance)
+	_ = b.WriteByte('\n')
+	for i := range r.Tags {
+		t := &r.Tags[i]
+		_, _ = fmt.Fprintf(b, "  %-32s %-16s instance %d\n", printable(t.Name)+t.dimsText(), printable(t.Type), t.Instance)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *TagListResult) TableHeaders() []string { return []string{"NAME", "TYPE", "DIMS", "INSTANCE"} }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagListResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags))
-	for _, t := range r.Tags {
-		rows = append(rows, []string{printable(t.Name), printable(t.Type), orDash(t.dimsText()), strconv.FormatUint(uint64(t.Instance), 10)})
+func (r *TagListResult) TableRows(row func(cells ...string)) {
+	for i := range r.Tags {
+		t := &r.Tags[i]
+		row(printable(t.Name), printable(t.Type), orDash(t.dimsText()), strconv.FormatUint(uint64(t.Instance), 10))
 	}
-	return rows
 }
 
 // TemplateMember is a member of a structure template.
@@ -232,18 +240,16 @@ type TemplateResult struct {
 	Members []TemplateMember `json:"members"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TemplateResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Template 0x%04X %s at %s: handle 0x%04X, %d octets, %d members\n", r.ID, printable(r.Name), r.via(), r.Handle, r.Size, len(r.Members))
+// WriteText implements format.TextMarshaler.
+func (r *TemplateResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Template 0x%04X %s at %s: handle 0x%04X, %d octets, %d members\n", r.ID, printable(r.Name), r.via(), r.Handle, r.Size, len(r.Members))
 	for _, m := range r.Members {
 		hidden := ""
 		if m.Hidden {
 			hidden = " (hidden)"
 		}
-		_, _ = fmt.Fprintf(&b, "  %-24s %-16s offset %-4d info %d%s\n", printable(m.Name), m.Type, m.Offset, m.Info, hidden)
+		_, _ = fmt.Fprintf(b, "  %-24s %-16s offset %-4d info %d%s\n", printable(m.Name), m.Type, m.Offset, m.Info, hidden)
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -252,12 +258,10 @@ func (r *TemplateResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *TemplateResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Members))
+func (r *TemplateResult) TableRows(row func(cells ...string)) {
 	for _, m := range r.Members {
-		rows = append(rows, []string{printable(m.Name), m.Type, strconv.FormatUint(uint64(m.Offset), 10), strconv.Itoa(int(m.Info)), strconv.FormatBool(m.Hidden)})
+		row(printable(m.Name), m.Type, strconv.FormatUint(uint64(m.Offset), 10), strconv.Itoa(int(m.Info)), strconv.FormatBool(m.Hidden))
 	}
-	return rows
 }
 
 // AdapterEvent is one record of the `adapter` stream.
@@ -287,22 +291,20 @@ type AdapterEvent struct {
 	Detail   string      `json:"detail,omitempty"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (e *AdapterEvent) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s  %-18s", e.Timestamp, e.Event)
-	for _, p := range e.parts() {
-		b.WriteString("  ")
-		b.WriteString(p)
+// WriteText implements format.TextMarshaler.
+func (e *AdapterEvent) WriteText(b format.TextWriter) {
+	line := fmt.Sprintf("%s  %-18s", e.Timestamp, e.Event)
+	if parts := e.parts(); len(parts) > 0 {
+		line += "  " + strings.Join(parts, "  ")
 	}
-	return strings.TrimRight(b.String(), " "), nil
+	_, _ = b.WriteString(strings.TrimRight(line, " "))
 }
 
 func (e *AdapterEvent) parts() []string {
 	var p []string
 	add := func(k, v string) {
 		if v != "" {
-			p = append(p, k+"="+v)
+			p = append(p, k+"="+printable(v))
 		}
 	}
 	add("address", e.Address)
@@ -331,6 +333,6 @@ func (e *AdapterEvent) parts() []string {
 func (e *AdapterEvent) TableHeaders() []string { return []string{"TIMESTAMP", "EVENT", "DETAIL"} }
 
 // TableRows implements format.TableMarshaler.
-func (e *AdapterEvent) TableRows() [][]string {
-	return [][]string{{e.Timestamp, e.Event, orDash(strings.Join(e.parts(), " "))}}
+func (e *AdapterEvent) TableRows(row func(cells ...string)) {
+	row(e.Timestamp, e.Event, orDash(strings.Join(e.parts(), " ")))
 }

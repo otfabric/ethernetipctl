@@ -134,6 +134,12 @@ func (e Env) Status(ctx context.Context, host string) (*types.StatusResult, erro
 	return r, nil
 }
 
+// serviceOf converts an item of a ListServices reply.
+func serviceOf(it encap.ServiceItem) types.Service {
+	return types.Service{Name: it.Name, Version: it.Version, Capabilities: it.Capabilities,
+		TCP: it.Capabilities&encap.CapabilityTCP != 0, UDP: it.Capabilities&encap.CapabilityUDP != 0}
+}
+
 // Services runs `services`.
 func (e Env) Services(ctx context.Context, host string) (*types.ServicesResult, error) {
 	s, err := e.Open(ctx, host, config.MessagingConfig{})
@@ -147,8 +153,7 @@ func (e Env) Services(ctx context.Context, host string) (*types.ServicesResult, 
 	}
 	r := &types.ServicesResult{Target: s.Target.String(), Services: []types.Service{}}
 	for _, it := range items {
-		r.Services = append(r.Services, types.Service{Name: it.Name, Version: it.Version, Capabilities: it.Capabilities,
-			TCP: it.Capabilities&encap.CapabilityTCP != 0, UDP: it.Capabilities&encap.CapabilityUDP != 0})
+		r.Services = append(r.Services, serviceOf(it))
 	}
 	r.Count = len(r.Services)
 	return r, nil
@@ -335,14 +340,17 @@ func (e Env) Write(ctx context.Context, host, path string, cfg config.WriteConfi
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch(host)
 	s, err := e.Open(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
 	start := time.Now()
-	if err := s.Messenger().SetAttributeSingle(ctx, ap.Class, ap.Instance, ap.Attribute, data); err != nil {
-		return nil, WrapError(err)
+	if err := ch.send(func() error {
+		return s.Messenger().SetAttributeSingle(ctx, ap.Class, ap.Instance, ap.Attribute, data)
+	}); err != nil {
+		return nil, err
 	}
 	r := attributeResult(s, cfg.MessagingConfig, cip.ServiceSetAttributeSingle, ap, data, time.Since(start))
 	if t != 0 {
@@ -457,7 +465,10 @@ func (e Env) Object(ctx context.Context, host, class string, instance string, cf
 	if fatal(err) {
 		return nil, WrapError(err)
 	}
-	r.InstanceData, r.InstanceError = Hex(data), ErrorInfo(err)
+	if r.InstanceError = ErrorInfo(err); err == nil {
+		x := Hex(data)
+		r.InstanceData = &x
+	}
 	return r, nil
 }
 
@@ -475,9 +486,16 @@ func fatal(err error) bool {
 func attributeValue(id uint16, name string, data []byte, err error) types.AttributeValue {
 	v := types.AttributeValue{Attribute: id, Name: name, Data: Hex(data), Error: ErrorInfo(err)}
 	if err == nil {
-		v.Value = uintValue(data)
+		if v.Value = uintValue(data); v.Value == nil {
+			v.Error = ErrorInfo(notANumber(data))
+		}
 	}
 	return v
+}
+
+// notANumber is the error of an attribute that is a number, answered with another size.
+func notANumber(data []byte) error {
+	return fmt.Errorf("%w: a number of %d octets", cip.ErrMalformed, len(data))
 }
 
 // uintValue decodes 1, 2 or 4 octets as an unsigned number; nil for other sizes.
@@ -506,14 +524,15 @@ func (e Env) Reset(ctx context.Context, host string, cfg config.ResetConfig) (*t
 	if err := CheckReset(cfg); err != nil {
 		return nil, err
 	}
+	ch := e.watch(host)
 	s, err := e.Open(ctx, host, config.MessagingConfig{RouteConfig: cfg.RouteConfig})
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
 	start := time.Now()
-	if err := s.Client.Reset(ctx, cip.ClassIdentity, 1, cfg.Type); err != nil {
-		return nil, WrapError(err)
+	if err := ch.send(func() error { return s.Client.Reset(ctx, cip.ClassIdentity, 1, cfg.Type) }); err != nil {
+		return nil, err
 	}
 	return &types.ResetResult{Target: s.Target.String(), Route: strings.TrimSpace(cfg.Route), Type: cfg.Type, RTTMs: ms(time.Since(start))}, nil
 }
@@ -607,7 +626,7 @@ func (e Env) counters(ctx context.Context, m Messenger) ([]types.Counter, error)
 		if v, ok := uintValue(data).(uint64); ok && err == nil {
 			c.Value = &v
 		} else if err == nil {
-			c.Error = ErrorInfo(fmt.Errorf("%w: %d octets", cip.ErrMalformed, len(data)))
+			c.Error = ErrorInfo(notANumber(data))
 		}
 		out = append(out, c)
 	}

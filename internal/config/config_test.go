@@ -92,12 +92,14 @@ func TestMalformedEnvironment(t *testing.T) {
 	if LoadFromEnv(cfg) != nil || LoadFromEnv(nil) != nil {
 		t.Error("a value that is no pointer to a struct is ignored, not an error")
 	}
-	defer func() {
-		if r := recover(); r == nil || !strings.Contains(r.(string), "invalid environment") {
-			t.Errorf("MustLoadFromEnv: %v", r)
-		}
-	}()
-	MustLoadFromEnv(&cfg)
+	if !strings.HasPrefix(err.Error(), "invalid environment: ") {
+		t.Errorf("%v", err)
+	}
+	// The valid ones are set all the same.
+	t.Setenv("T_PORT", "7")
+	if err := LoadFromEnv(&cfg); err == nil || cfg.Port != 7 {
+		t.Errorf("%v, %+v", err, cfg)
+	}
 }
 
 func TestUnsupportedFlagKindsFailAtStartup(t *testing.T) {

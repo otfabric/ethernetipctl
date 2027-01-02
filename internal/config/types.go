@@ -109,7 +109,7 @@ type ForwardOpenConfig struct {
 	RouteConfig
 	IOConnConfig
 	TriadConfig
-	Keep bool `desc:"Leave the connection open instead of closing it with Forward_Close: the target times it out, or forward-close closes it" flag:"keep"`
+	Keep bool `desc:"Leave the connection open instead of closing it with Forward_Close: the target times it out, or keeps it until forward-close closes it" flag:"keep"`
 	Yes  bool `desc:"Confirm that the target writes --config-data to its configuration assembly: without it nothing is sent" flag:"yes"`
 }
 
@@ -118,6 +118,7 @@ type ForwardCloseConfig struct {
 	RouteConfig
 	ConnectionPathConfig
 	TriadConfig
+	Yes bool `desc:"Confirm that the connection is closed: without it nothing is sent" flag:"yes"`
 }
 
 // IOConfig drives `io`.
@@ -129,7 +130,7 @@ type IOConfig struct {
 	// address of the interface.
 	MulticastInterface string        `desc:"Interface the multicast group is joined on, by name (eth1) or IPv4 address (default: the system's choice); needs --multicast and an --io-address that is not one unicast address" flag:"multicast-interface"`
 	Duration           time.Duration `desc:"Stop after this long (0 = until interrupted)" flag:"duration"`
-	Count              uint32        `desc:"Stop after this many input samples (0 = until interrupted)" flag:"count"`
+	Count              uint32        `desc:"Stop after this many input samples (0 = until interrupted); a sample is input data with a new sequence count, so that an input which does not change may never reach it" flag:"count"`
 	Changes            bool          `desc:"Only write a sample when the input data or run state changes" flag:"changes"`
 	OutputData         string        `desc:"Output data to send, as hex (--output-size octets; default zeros); needs --yes" flag:"output-data"`
 	Idle               bool          `desc:"Send the output in idle instead of run" flag:"idle"`
@@ -149,7 +150,9 @@ type DiscoverConfig struct {
 	Wait       time.Duration `desc:"How long replies are collected" flag:"wait"`
 	Local      string        `desc:"Local IPv4 address to send from, which picks the interface" flag:"local"`
 	MaxDelay   time.Duration `desc:"Largest delay a device may add to its reply (0 = the device's default)" flag:"max-delay"`
-	MaxDevices int           `desc:"Stop after this many replies (0 = 1024)" flag:"max-devices"`
+	MaxDevices int           `desc:"Stop after this many replies, at most 65536 (0 = 1024)" flag:"max-devices"`
+	// Limit, when positive, is the longest Wait: a --timeout of the command line.
+	Limit time.Duration
 }
 
 // TagReadConfig drives `tag read` and `tag decode`.
@@ -273,4 +276,7 @@ type AdapterConfig struct {
 	Logix       bool          `desc:"Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific)" flag:"logix"`
 	Duration    time.Duration `desc:"Stop after this long (0 = until interrupted)" flag:"duration"`
 	Requests    bool          `desc:"Also log every explicit request as an event" flag:"requests"`
+
+	MaxIOTimeout    time.Duration `desc:"Largest timeout (RPI x 4 << multiplier) of an I/O connection, e.g. 10m, at most 512h; one that asks for more is refused (0 = 2m)" flag:"max-io-timeout"`
+	MaxIOProduction int           `desc:"Most datagrams a second that are produced for all I/O connections together, a quarter of them for one client host, at most 1000000; a connection beyond that is refused (0 = 40000)" flag:"max-io-production"`
 }

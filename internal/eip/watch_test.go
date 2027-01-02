@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +14,10 @@ import (
 	ethernetip "github.com/otfabric/go-ethernetip"
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/logix"
+	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -105,6 +108,145 @@ func TestWatchDuration(t *testing.T) {
 				t.Errorf("%s, %d left out, %v\nwant %s, %d, %v", rounds, left, err, tc.rounds, tc.left, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A round that a signal ends has no record and is not counted, also when its values are
+// there and the question whether the controller's tags changed has no answer yet: an
+// exchange_error is for a failure, which the exit code has too. A round that is complete
+// has its record.
+func TestWatchInterruptedRound(t *testing.T) {
+	for name, tc := range map[string]struct {
+		inRead, answered bool
+		rounds           int
+	}{
+		"while it reads":            {inRead: true},
+		"while it asks":             {},
+		"after the last answer":     {answered: true, rounds: 1},
+		"as the connection is lost": {inRead: true, answered: true},
+	} {
+		for _, changes := range []bool{false, true} {
+			t.Run(fmt.Sprint(name, " ", changes), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				records := 0
+				w := &watcher{cfg: config.TagWatchConfig{Interval: 100 * msec, Changes: changes}, last: make([]string, 1), told: true, now: time.Now, wait: wait}
+				w.read = func(context.Context, []logix.TagRead) ([]logix.Result, error) {
+					if tc.inRead {
+						cancel()
+						err := ethernetip.ErrConnectionLost
+						if !tc.answered {
+							err = ctx.Err()
+						}
+						return []logix.Result{{Err: err}}, err
+					}
+					return []logix.Result{{Value: logix.Value{Type: cip.TypeDINT, Count: 1, Data: []byte{1, 0, 0, 0}}}}, nil
+				}
+				w.check = func(context.Context) (bool, error) {
+					cancel()
+					if tc.answered {
+						return false, nil
+					}
+					return false, ctx.Err()
+				}
+				w.write = func(r *types.TagWatchRound) error {
+					records++
+					if r.ExchangeError != nil {
+						t.Errorf("a record with %+v", *r.ExchangeError)
+					}
+					return nil
+				}
+				err := w.poll(ctx, []logix.TagRead{{Tag: "A", Count: 1}})
+				if !errors.Is(err, context.Canceled) || records != tc.rounds || w.round != uint64(tc.rounds) || w.failed != 0 {
+					t.Errorf("%v, %d records, %d rounds, %d without a value; want %d rounds", err, records, w.round, w.failed, tc.rounds)
+				}
+			})
+		}
+	}
+}
+
+// When the question whether the controller's tags changed has no answer, its round counts
+// and has a record with the values and that failure, which ends the watch.
+func TestWatchFailedQuestion(t *testing.T) {
+	var recs []types.TagWatchRound
+	w := &watcher{cfg: config.TagWatchConfig{Interval: 100 * msec}, last: make([]string, 1), told: true, now: time.Now, wait: wait,
+		read: func(context.Context, []logix.TagRead) ([]logix.Result, error) {
+			return []logix.Result{{Value: logix.Value{Type: cip.TypeDINT, Count: 1, Data: []byte{1, 0, 0, 0}}}}, nil
+		},
+		check: func(context.Context) (bool, error) { return false, ethernetip.ErrTimeout },
+		write: func(r *types.TagWatchRound) error { recs = append(recs, *r); return nil },
+	}
+	if err := w.poll(t.Context(), []logix.TagRead{{Tag: "A", Count: 1}}); !errors.Is(err, ethernetip.ErrTimeout) {
+		t.Error(err)
+	}
+	if len(recs) != 1 || w.round != 1 || w.failed != 0 {
+		t.Fatalf("%d records, %d rounds, %d without a value", len(recs), w.round, w.failed)
+	}
+	if e := recs[0].ExchangeError; e == nil || e.Code != errs.CodeRequestTimeout || len(recs[0].Tags) != 1 || recs[0].Tags[0].Outcome != outcomeRead {
+		t.Errorf("%+v", recs[0])
+	}
+}
+
+// The first question settles whether later ones have a use. A signal in it ends the watch
+// as one, also when the connection was lost with it.
+func TestWatchBegin(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err, want error
+		signal    bool
+		told      bool
+	}{
+		"answered":                 {nil, nil, false, true},
+		"no mark":                  {fmt.Errorf("x: %w", logix.ErrNoChangeMark), nil, false, false},
+		"no answer":                {ethernetip.ErrTimeout, ethernetip.ErrTimeout, false, true},
+		"a signal":                 {context.Canceled, context.Canceled, true, true},
+		"a signal and a failure":   {ethernetip.ErrConnectionLost, context.Canceled, true, true},
+		"a signal after an answer": {nil, nil, true, true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		w := &watcher{check: func(context.Context) (bool, error) {
+			if tc.signal {
+				cancel()
+			}
+			return false, tc.err
+		}}
+		if err := w.begin(ctx); !errors.Is(err, tc.want) || w.told != tc.told {
+			t.Errorf("%s: %v, told %v", name, err, w.told)
+		}
+		cancel()
+	}
+}
+
+// A failure that ended the watch stays one when a signal comes after it, while the
+// session is closed: it has its exit code and its error object. A signal that ended it
+// is no failure, whatever it met.
+func TestWatchSignalAfterAFailure(t *testing.T) {
+	for _, fails := range []bool{true, false} {
+		ts := logix.NewTagServer()
+		if err := ts.AddTag("A", cip.TypeDINT); err != nil {
+			t.Fatal(err)
+		}
+		srv, err := server.New(server.WithIOAddress("127.0.0.1:0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ts.Attach(srv)
+		addr := serve(t, srv)
+		ctx, cancel := context.WithCancel(t.Context())
+		e := Env{Global: config.NewGlobal(), Stderr: io.Discard}
+		code, err := e.TagWatch(ctx, addr, []string{"A"}, config.TagWatchConfig{Interval: 100 * msec}, func(r *types.TagWatchRound) error {
+			switch {
+			case r.ExchangeError != nil || !fails:
+				cancel()
+			case r.Round == 1:
+				return srv.Close()
+			}
+			return nil
+		})
+		x, isErr := errs.As(err)
+		if fails && (!isErr || x.Kind != errs.KindTransport) || !fails && (err != nil || code != errs.ExitOK) {
+			t.Errorf("fails %v: exit %d, %v", fails, code, err)
+		}
+		cancel()
 	}
 }
 

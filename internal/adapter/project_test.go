@@ -103,7 +103,7 @@ func FuzzScenario(f *testing.F) {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		p, err := Prepare(&config.AdapterConfig{Project: project, Scenario: path, AllowAnyClient: true})
+		p, err := Prepare(t.Context(), &config.AdapterConfig{Project: project, Scenario: path, AllowAnyClient: true})
 		if err != nil {
 			return
 		}

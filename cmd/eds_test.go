@@ -180,3 +180,23 @@ func TestEDSCodegenFileName(t *testing.T) {
 		}
 	}
 }
+
+// The name of a section stands at each of its issues: one that is too long for that is cut there,
+// which shows, and is whole in `eds inspect`.
+func TestEDSValidateWithALongSection(t *testing.T) {
+	t.Parallel()
+	name := strings.Repeat("N", 100_000)
+	var b strings.Builder
+	b.WriteString("[File]\n Revision=1.0;\n[Device]\n VendCode=1;\n ProdType=12;\n ProdCode=1;\n MajRev=1;\n MinRev=1;\n[" + name + "]\n")
+	for range 1000 {
+		b.WriteString(" k=1;\n")
+	}
+	p := writeFile(t, t.TempDir(), "long.eds", []byte(b.String()))
+	for _, fm := range []string{"text", "table", "json"} {
+		r := run(t, "eds", "validate", p, "--format", fm).want(t, 3)
+		if n := strings.Count(r.stdout, strings.Repeat("N", 256)+"... (100000 octets)"); n != 999 || len(r.stdout) > 1_000_000 {
+			t.Errorf("%s: %d issues, %d octets", fm, n, len(r.stdout))
+		}
+	}
+	run(t, "eds", "inspect", p).want(t, 0).has(t, name)
+}

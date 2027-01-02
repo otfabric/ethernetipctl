@@ -2,7 +2,7 @@
 
 Every command of `ethernetipctl` with its own flags, taken from `ethernetipctl <command> --help`. The global flags (`--format`, `--timeout`, `--port`, `--debug`) work with every command and are listed once, under the root; `-h`, `--help` prints the help of any command. The [README](../README.md#usage) explains what the commands do; [examples.md](examples.md) shows real runs. A number is decimal or hex with `0x`. A decimal integer with a leading zero is refused, and there is no octal, binary or underscore notation.
 
-`--port` and `ETHERNETIPCTL_PORT` apply to every command that addresses a device, those that write included. `--route` can come from `ETHERNETIPCTL_ROUTE` only where the flag says so; a command that changes a device is refused when the variable is set and `--route` is not given (`--route=` is the host itself).
+`--port` and `ETHERNETIPCTL_PORT` apply to every command that addresses a device, those that write included; a command that changes a device says so on stderr when the variable gives it another port than 44818. `--route` can come from `ETHERNETIPCTL_ROUTE` only where the flag says so; a command that changes a device is refused when the variable is set and `--route` is not given (`--route=` is the host itself).
 
 ## `ethernetipctl` (global flags)
 
@@ -35,6 +35,8 @@ Usage: `ethernetipctl adapter [flags]`
 | `--io-address string` |  | UDP address of implicit (I/O) messaging (default: port 2222 on the listen host) [env: ETHERNETIPCTL_IO_ADDRESS] |
 | `--listen string` |  | TCP address to listen on, host[:port] (default host 127.0.0.1, loopback only; 0.0.0.0 for every interface; port: --port); ListIdentity is also answered on UDP at the same port [env: ETHERNETIPCTL_LISTEN] |
 | `--logix` |  | Emulate a Logix tag database with a few demo tags (Rockwell, vendor specific) |
+| `--max-io-production int` |  | Most datagrams a second that are produced for all I/O connections together, a quarter of them for one client host, at most 1000000; a connection beyond that is refused (0 = 40000) |
+| `--max-io-timeout duration` |  | Largest timeout (RPI x 4 << multiplier) of an I/O connection, e.g. 10m, at most 512h; one that asks for more is refused (0 = 2m) |
 | `--product-code uint16` |  | Product code of the identity |
 | `--product-name string` |  | Product name of the identity |
 | `--project string` |  | Logix project (L5X) to serve as a simulated controller, in place of a model; needs --allow-client or --allow-any-client [env: ETHERNETIPCTL_ADAPTER_PROJECT] |
@@ -102,7 +104,7 @@ Usage: `ethernetipctl discover --address <broadcast or host> [flags]`
 | `--address string` |  | Where the one ListIdentity request goes: a broadcast address (255.255.255.255, 192.168.1.255) or one device, with an optional :port [env: ETHERNETIPCTL_DISCOVER_ADDRESS] |
 | `--local string` |  | Local IPv4 address to send from, which picks the interface |
 | `--max-delay duration` |  | Largest delay a device may add to its reply (0 = the device's default) |
-| `--max-devices int` |  | Stop after this many replies (0 = 1024) |
+| `--max-devices int` |  | Stop after this many replies, at most 65536 (0 = 1024) |
 | `--wait duration` |  | How long replies are collected |
 
 ## `ethernetipctl eds`
@@ -157,7 +159,7 @@ No flags of its own.
 
 ## `ethernetipctl forward-close`
 
-Usage: `ethernetipctl forward-close <host[:port]> --connection-serial N --originator-serial N --output N --input N [--config N] [flags]`
+Usage: `ethernetipctl forward-close <host[:port]> --connection-serial N --originator-serial N --output N --input N [--config N] --yes [flags]`
 
 | Flag | Short | Meaning |
 |---|---|---|
@@ -168,6 +170,7 @@ Usage: `ethernetipctl forward-close <host[:port]> --connection-serial N --origin
 | `--originator-vendor uint16` |  | Originator vendor ID (0 = 0xFFFF, unregistered) |
 | `--output uint32` |  | O->T connection point: the output assembly (or a heartbeat point for input-only and listen-only connections) |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address (only from the command line: a change does not take ETHERNETIPCTL_ROUTE) |
+| `--yes` |  | Confirm that the connection is closed: without it nothing is sent |
 
 ## `ethernetipctl forward-open`
 
@@ -180,9 +183,9 @@ Usage: `ethernetipctl forward-open <host[:port]> --output N --input N --rpi D [-
 | `--connection-serial uint16` |  | Connection serial number (0 = random) |
 | `--input uint32` |  | T->O connection point: the input assembly |
 | `--input-size uint16` |  | Size of the input (T->O) data in octets, without sequence count |
+| `--keep` |  | Leave the connection open instead of closing it with Forward_Close: the target times it out, or keeps it until forward-close closes it |
 | `--key string` |  | Electronic key put first in the connection path, as vendor/device-type/product-code/major.minor (decimal or 0x hex; 0 leaves a field unchecked), e.g. 1/12/65001/2.3: a target that is not that device refuses the connection |
 | `--key-compatible` |  | Set the compatibility bit of --key: a target with the same major and a minor revision at or above the key's is accepted |
-| `--keep` |  | Leave the connection open instead of closing it with Forward_Close: the target times it out, or forward-close closes it |
 | `--large` |  | Use Large_Forward_Open (chosen anyway for sizes above 511 octets) |
 | `--multicast` |  | Ask for the input (T->O) data by multicast |
 | `--originator-serial uint32` |  | Originator serial number (0 = random) |
@@ -244,7 +247,7 @@ Usage: `ethernetipctl io <host[:port]> --output N --input N --rpi D [--output-si
 | `--changes` |  | Only write a sample when the input data or run state changes |
 | `--config uint32` |  | Configuration assembly instance (0 = none; sent as instance 0 in the path) |
 | `--config-data string` |  | Configuration data sent in the connection path, as hex (an even number of octets); the target writes it to its configuration assembly, so it needs --yes |
-| `--count uint32` |  | Stop after this many input samples (0 = until interrupted) |
+| `--count uint32` |  | Stop after this many input samples (0 = until interrupted); a sample is input data with a new sequence count, so that an input which does not change may never reach it |
 | `--duration duration` |  | Stop after this long (0 = until interrupted) |
 | `--idle` |  | Send the output in idle instead of run |
 | `--input uint32` |  | T->O connection point: the input assembly |
@@ -258,8 +261,8 @@ Usage: `ethernetipctl io <host[:port]> --output N --input N --rpi D [--output-si
 | `--output uint32` |  | O->T connection point: the output assembly (or a heartbeat point for input-only and listen-only connections) |
 | `--output-data string` |  | Output data to send, as hex (--output-size octets; default zeros); needs --yes |
 | `--output-size uint16` |  | Size of the output (O->T) data in octets, without sequence count and run/idle header; 0 for a heartbeat |
-| `--rpi duration` |  | Requested packet interval of both directions, e.g. 10ms |
 | `--route string` |  | Route through the target to another device, as port/link pairs, comma-separated: 1/0 is slot 0 of the backplane, 1/0,2/192.168.1.10 then port 2 to that address (only from the command line: a change does not take ETHERNETIPCTL_ROUTE) |
+| `--rpi duration` |  | Requested packet interval of both directions, e.g. 10ms |
 | `--timeout-multiplier uint8` |  | The connection times out after RPI x 4 << multiplier (0-7) |
 | `--yes` |  | Confirm that the connection writes output data (--output-size above 0) or --config-data: without it nothing is sent |
 

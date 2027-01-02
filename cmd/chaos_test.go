@@ -20,7 +20,10 @@ import (
 // to forward and whether to keep the connection.
 type proxyFilter func(dir string, b []byte, sent int) ([]byte, bool)
 
-type proxy struct{ addr string }
+type proxy struct {
+	addr string
+	l    net.Listener
+}
 
 // startProxy forwards TCP connections to target through filter.
 func startProxy(t *testing.T, target string, filter proxyFilter) *proxy {
@@ -84,7 +87,7 @@ func startProxy(t *testing.T, target string, filter proxyFilter) *proxy {
 		mu.Unlock()
 		wg.Wait()
 	})
-	return &proxy{addr: l.Addr().String()}
+	return &proxy{l.Addr().String(), l}
 }
 
 // A delay below the timeout changes nothing; a delay above it is a timeout (5).
@@ -96,24 +99,25 @@ func TestChaosProxyDelay(t *testing.T) {
 		}
 		return b, true
 	})
-	run(t, "identify", slow.addr, "--timeout", "2s").want(t, 0)
-	run(t, "tag", "read", slow.addr, "Values", "--count", "10", "--timeout", "2s").want(t, 0).has(t, "[9] 9")
+	run(t, "identify", slow.addr, "--timeout", patience.String()).want(t, 0)
+	run(t, "tag", "read", slow.addr, "Values", "--count", "10", "--timeout", patience.String()).want(t, 0).has(t, "[9] 9")
 
-	var once sync.Once
+	late := make(chan struct{})
 	stuck := startProxy(t, a.addr, func(dir string, b []byte, sent int) ([]byte, bool) {
 		// The RegisterSession reply goes through; the next reply comes too late.
 		if dir == "down" && sent >= 28 {
-			once.Do(func() { time.Sleep(600 * time.Millisecond) })
+			<-late
 		}
 		return b, true
 	})
+	t.Cleanup(func() { close(late) })
 	start := time.Now()
-	r := run(t, "read", stuck.addr, "@1/1/7", "--timeout", "200ms", "--format", "json").want(t, 5)
+	r := run(t, "read", stuck.addr, "@1/1/7", "--timeout", patience.String(), "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("%s %s", kind, code)
 	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("a 200ms timeout took %v", d)
+	if d := time.Since(start); d < patience || d > 2*patience {
+		t.Errorf("a timeout of %v took %v", patience, d)
 	}
 }
 
@@ -237,7 +241,7 @@ func TestChaosInterrupt(t *testing.T) {
 	}
 	// io: a stream, exit 0, its JSON lines valid.
 	code, out := interruptAfter([]string{"io", f.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
-		"--rpi", "10ms", "--io-address", "127.0.0.1:0", "--format", "json"}, func(b *syncBuffer) bool { return strings.Contains(b.String(), "\n") })
+		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--format", "json"}, func(b *syncBuffer) bool { return strings.Contains(b.String(), "\n") })
 	if code != 0 {
 		t.Errorf("io interrupted: exit %d, want 0", code)
 	}

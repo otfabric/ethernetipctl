@@ -185,6 +185,43 @@ func TestIOWithoutReader(t *testing.T) {
 	}
 }
 
+// A terminal that closes ends io in order, which closes its connection first. That gives two signals,
+// of the system and of the shell, and the second does not end the process sooner.
+func TestHangup(t *testing.T) {
+	_, addr := startAdapter(t)
+	relay, halted := halting(t, addr, 2) // the answers to RegisterSession and Forward_Open
+	p := start(t, ioFlags(relay, "--timeout", "2s")...)
+	p.waitLine(t, `"seq":1`)
+	if err := p.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-halted: // at the Forward_Close
+	case <-time.After(20 * time.Second):
+		t.Fatal("no Forward_Close")
+	}
+	if code := p.signal(t, syscall.SIGHUP); code != 0 || !strings.Contains(p.errOut(), "the connection may still be open at the target") {
+		t.Errorf("exit %d: %s", code, p.errOut())
+	}
+}
+
+// Under nohup the signal stays ignored: a stream goes on, until another one ends it.
+func TestHangupIsIgnoredWithNohup(t *testing.T) {
+	_, addr := startAdapter(t, "--logix")
+	p := startCommand(t, exec.Command("sh", "-c", `trap "" HUP; exec "$0" "$@"`, os.Getenv("ETHERNETIPCTL_E2E_BIN"),
+		"tag", "watch", addr, "Count", "--interval", "100ms", "--format", "json"))
+	p.waitLine(t, `"round":1,`)
+	if err := p.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		p.waitLine(t, `"round":`)
+	}
+	if code := p.signal(t, syscall.SIGTERM); code != 0 {
+		t.Errorf("exit %d: %s", code, p.errOut())
+	}
+}
+
 // A reader that went away (io ... | head -1) is an output that fails, exit 10, and not the
 // end of the process: the I/O connection is closed.
 func TestClosedPipe(t *testing.T) {

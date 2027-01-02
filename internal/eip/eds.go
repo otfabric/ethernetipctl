@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"go/token"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,23 +23,31 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // ReadEDS reads and parses an EDS file.
-func ReadEDS(path string) (*eds.File, error) {
+func ReadEDS(ctx context.Context, path string) (*eds.File, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInputFileOpenFailed, fmt.Sprintf("cannot open %s: %v", path, err), err)
 	}
 	defer func() { _ = f.Close() }()
-	file, err := eds.Parse(f)
+	file, err := eds.Parse(UntilDone(ctx, f))
+	if err := errs.Interrupted(ctx); err != nil {
+		return nil, err
+	}
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInvalidEDS, fmt.Sprintf("%s: %v", path, err), err)
 	}
 	return file, nil
 }
+
+// maxIssueSection is how much of the name of its section an issue has: a file can have as many
+// issues in one section as it has entries, and `eds inspect` has the name whole.
+const maxIssueSection = 256
 
 // issuesOf converts validation issues and counts them.
 func issuesOf(is []eds.Issue) ([]types.EDSIssue, int, int) {
@@ -49,15 +59,15 @@ func issuesOf(is []eds.Issue) ([]types.EDSIssue, int, int) {
 		} else {
 			nwarn++
 		}
-		out = append(out, types.EDSIssue{Severity: i.Severity.String(), Line: i.Line, Section: i.Section, Message: i.Message})
+		out = append(out, types.EDSIssue{Severity: i.Severity.String(), Line: i.Line, Section: format.Shorten(i.Section, maxIssueSection), Message: i.Message})
 	}
 	return out, nerr, nwarn
 }
 
 // EDSValidate runs `eds validate`. It returns the exit code: 0 for a file without
 // errors, 3 (invalid input) for a file with errors; the report is written either way.
-func EDSValidate(path string) (*types.EDSValidateResult, int, error) {
-	f, err := ReadEDS(path)
+func EDSValidate(ctx context.Context, path string) (*types.EDSValidateResult, int, error) {
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -70,8 +80,8 @@ func EDSValidate(path string) (*types.EDSValidateResult, int, error) {
 }
 
 // EDSInspect runs `eds inspect`.
-func EDSInspect(path string) (*types.EDSInspectResult, error) {
-	f, err := ReadEDS(path)
+func EDSInspect(ctx context.Context, path string) (*types.EDSInspectResult, error) {
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -130,14 +140,14 @@ func edsErr(path string, err error) error {
 }
 
 // EDSCodegen runs `eds codegen`: Go source for the device an EDS describes.
-func EDSCodegen(path string, cfg config.EDSCodegenConfig) ([]byte, error) {
+func EDSCodegen(ctx context.Context, path string, cfg config.EDSCodegenConfig) ([]byte, error) {
 	if err := checkPackage(cfg.Package); err != nil {
 		return nil, err
 	}
 	if sameFile(path, cfg.Output) {
 		return nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the EDS file itself: --force does not replace it", cfg.Output)
 	}
-	f, err := ReadEDS(path)
+	f, err := ReadEDS(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -357,12 +367,28 @@ func (e Env) EDSGenerate(ctx context.Context, cfg config.EDSGenerateConfig) ([]b
 	return []byte(f.Format()), nil
 }
 
-// WriteOutput writes data to path ("" or "-" is stdout, which the caller handles) and
-// returns the result; an existing file is not replaced without force.
-func WriteOutput(path, kind string, data []byte, force bool) (*types.FileResult, error) {
-	if err := writeFile(path, data, force); err != nil {
+// WriteOutput writes what write gives to path ("" or "-" is stdout, which the caller handles)
+// and returns the result; an existing file is not replaced without force.
+func WriteOutput(path, kind string, write func(io.Writer) error, force bool) (*types.FileResult, error) {
+	r := &types.FileResult{Kind: kind, Output: path}
+	var sum hash.Hash
+	err := writeFile(path, func(w io.Writer) error {
+		sum = sha256.New() // it can be written twice: see writeFile
+		n := &counter{}
+		err := write(io.MultiWriter(w, sum, n))
+		r.Bytes = n.n
+		return err
+	}, force)
+	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(data)
-	return &types.FileResult{Kind: kind, Output: path, Bytes: len(data), SHA256: hex.EncodeToString(sum[:])}, nil
+	r.SHA256 = hex.EncodeToString(sum.Sum(nil))
+	return r, nil
+}
+
+type counter struct{ n int }
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.n += len(p)
+	return len(p), nil
 }

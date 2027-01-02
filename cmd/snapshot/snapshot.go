@@ -70,7 +70,7 @@ controller.`,
 		check := func() error { return eip.CheckSnapshotTake(args[1:], cfg) }
 		if cfg.Output != "-" {
 			return device.Formatted(cmd, g, check,
-				func(ctx context.Context) (any, error) { return e.SnapshotTakeFile(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit))
+				func(ctx context.Context) (any, error) { return e.SnapshotTakeFile(ctx, args[0], args[1:], cfg) }, runner.WithSuccessExit(eip.ManyExit), runner.WithDone())
 		}
 		if _, err := runner.AttachOutputFormat(cmd, g.OutputFormat); err != nil {
 			return err
@@ -81,12 +81,12 @@ controller.`,
 		if err := check(); err != nil {
 			return errs.WrapValidation(err)
 		}
-		data, r, err := e.SnapshotTake(cmd.Context(), args[0], args[1:], cfg)
+		write, r, err := e.SnapshotTake(cmd.Context(), args[0], args[1:], cfg)
 		if err != nil {
 			return err
 		}
-		if _, err := cmd.OutOrStdout().Write(data); err != nil {
-			return errs.Output(errs.CodeOutputWriteFailed, err)
+		if err := runner.WriteContent(cmd, write); err != nil {
+			return err
 		}
 		if inv := runner.InvocationFrom(cmd.Context()); inv != nil {
 			inv.SetSuccessExit(eip.ManyExit(r))
@@ -152,7 +152,7 @@ A file that is not a snapshot, or not in the one form of its version, has exit c
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) { return eip.SnapshotInspect(args[0]) })
+			return device.Formatted(cmd, g, func() error { return nil }, func(ctx context.Context) (any, error) { return eip.SnapshotInspect(ctx, args[0]) })
 		},
 	}
 }

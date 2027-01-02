@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -79,7 +80,7 @@ func TestAdapterFromFlags(t *testing.T) {
 	run(t, "tag", "decode", a.addr, "Motors[0]").want(t, 0).has(t, "Speed")
 	run(t, "tag", "read", a.addr, "Values", "--count", "10").want(t, 0).has(t, "[9] 9")
 	run(t, "tag", "read", a.addr, "Name").want(t, 0).has(t, `"line 1"`)
-	run(t, "forward-open", a.addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms").want(t, 0)
+	run(t, "forward-open", a.addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7").want(t, 0)
 	run(t, "reset", a.addr, "--yes").want(t, 0)
 	run(t, "connections", a.addr).want(t, 0).has(t, "open_requests            1", "close_requests           1")
 	if code := a.stop(t); code != 0 {
@@ -206,6 +207,7 @@ func (w *stalledWriter) Write(p []byte) (int, error) {
 // While stdout takes no events the adapter goes on serving, and it stops when it is
 // interrupted; the events wait for stdout, which gets them once it reads again.
 func TestAdapterServesWhileStdoutStalls(t *testing.T) {
+	t.Parallel()
 	w := &stalledWriter{first: make(chan string, 1), release: make(chan struct{})}
 	released := false
 	defer func() {
@@ -228,7 +230,7 @@ func TestAdapterServesWhileStdoutStalls(t *testing.T) {
 
 	// Stdout now holds every write: the adapter still answers.
 	for range 3 {
-		run(t, "identify", addr, "--timeout", "2s").want(t, 0).has(t, "ethernetipctl adapter")
+		run(t, "identify", addr, "--timeout", patience.String()).want(t, 0).has(t, "ethernetipctl adapter")
 	}
 	cancel()
 	select {
@@ -293,4 +295,65 @@ logix:
 	run(t, "tag", "write", b.addr, "R", "--type", "DINT", "--value", "1", "--yes").want(t, 6).errHas(t, "0x10")
 	must(t, os.WriteFile(model, []byte(id+"logix:\n  tags: [{name: R, type: DINT, access: write-only}]\n"), 0o600))
 	run(t, "adapter", "--config", model, "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--duration", "10ms").want(t, 3).errHas(t, "access")
+}
+
+// A connection whose timeout is above the limit, or whose production is above the share of one
+// client, is refused; the flags move both limits, and a share is a quarter of the whole.
+func TestAdapterIOLimits(t *testing.T) {
+	slow := []string{"--rpi", "1s", "--timeout-multiplier", "7"}  // 512 s
+	fast := []string{"--rpi", "1ms", "--timeout-multiplier", "7"} // 1000 datagrams a second
+	for _, c := range []struct {
+		flags, conn []string
+		status      string
+	}{
+		{nil, slow, "0x0133"},
+		{nil, fast, ""},
+		{[]string{"--max-io-timeout", "0", "--max-io-production", "0"}, slow, "0x0133"},
+		{[]string{"--max-io-timeout", "511.999999s"}, slow, "0x0133"},
+		{[]string{"--max-io-timeout", "512s"}, slow, ""},
+		{[]string{"--max-io-timeout", "512h", "--max-io-production", "1000000"}, slow, ""}, // the largest
+		{[]string{"--max-io-production", "3999"}, fast, "0x0302"},
+		{[]string{"--max-io-production", "4000"}, fast, ""},
+	} {
+		t.Run(strings.Join(slices.Concat(c.flags, c.conn), " "), func(t *testing.T) {
+			a := startAdapter(t, c.flags...)
+			args := slices.Concat([]string{"forward-open", a.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32"}, c.conn)
+			if c.status == "" {
+				run(t, args...).want(t, 0)
+				return
+			}
+			run(t, args...).want(t, 6).errHas(t, c.status)
+		})
+	}
+}
+
+// The trace of an adapter that nobody reads is counted where it is left out: in an event, for 256
+// entries wait for stderr and no more.
+func TestAdapterTraceThatNobodyReads(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stdout, stderr, done := &syncBuffer{}, newUnread(t), make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"adapter", "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--format", "json", "--debug"}, stdout, stderr)
+	}()
+	addr := ""
+	eventually(t, "the listening event", func() bool {
+		if line, _, ok := strings.Cut(stdout.String(), "\n"); ok {
+			addr, _ = jsonLines(t, line)[0]["address"].(string)
+		}
+		return addr != ""
+	})
+	for range 300 { // each is a session, which has an entry at least
+		run(t, "session", addr).want(t, 0)
+	}
+	cancel()
+	// It ends, although its stderr takes nothing.
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	events := jsonLines(t, stdout.String())
+	if last := events[len(events)-1]; last["event"] != "log-dropped" || !slices.ContainsFunc(events, func(e map[string]any) bool { return e["event"] == "stopping" }) {
+		t.Errorf("the last event is %v", last)
+	}
 }

@@ -14,20 +14,21 @@ import (
 // records continuously instead of one final result. It attaches the output format, runs
 // validate, then calls run with a [format.StreamWriter] on stdout. run returns the process
 // exit code for a completed stream (ExitOK or ExitPartial).
-func RunStream(cmd *cobra.Command, outputFormat string, validate func() error, run func(ctx context.Context, out *format.StreamWriter) (int, error)) error {
+func RunStream(cmd *cobra.Command, outputFormat string, validate func() error, run func(ctx context.Context, out *format.StreamWriter) (int, error), opts ...FormatRunOption) error {
+	cfg := configOf(opts)
 	outFmt, err := AttachOutputFormat(cmd, outputFormat)
 	if err != nil {
-		return err
+		return cfg.outcome(err)
 	}
 	if inv := InvocationFrom(cmd.Context()); inv != nil {
 		inv.Stream = true
 	}
 	if err := validate(); err != nil {
-		return errs.WrapValidation(err)
+		return cfg.outcome(errs.WrapValidation(err))
 	}
 	code, err := run(cmd.Context(), format.NewStreamWriter(cmd.OutOrStdout(), outFmt))
 	if err != nil {
-		return err
+		return cfg.outcome(err)
 	}
 	if inv := InvocationFrom(cmd.Context()); inv != nil {
 		inv.SetSuccessExit(code)

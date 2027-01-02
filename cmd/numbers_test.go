@@ -13,6 +13,7 @@ import (
 // connection: v0.17.0 read 0100 as the octal 64, another reader sees one hundred, and a
 // command must do neither in silence.
 func TestAmbiguousNumbersAreRefused(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	f.run(t, "tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "0x0100", "--yes").want(t, 0)
 	before := f.metrics.connects.Load()
@@ -107,4 +108,58 @@ func TestEnvironmentNumbers(t *testing.T) {
 	run(t, "version").want(t, 3).errHas(t, `ETHERNETIPCTL_PORT="0b11"`)
 	t.Setenv("ETHERNETIPCTL_PORT", "044818")
 	run(t, "version").want(t, 3).errHas(t, `ETHERNETIPCTL_PORT="044818"`, "without a leading zero")
+}
+
+// A REAL or LREAL is written in one notation, the one of README.md, by every command and file
+// that takes one, and all of them round the text in the same way.
+func TestFloatingPointNotation(t *testing.T) {
+	t.Parallel()
+	f := startFixture(t)
+	model := func(typ, v string) []string {
+		p := filepath.Join(t.TempDir(), "m.yaml")
+		must(t, os.WriteFile(p, fmt.Appendf(nil, "identity: {vendor_id: 1, product_code: 1, revision: \"1.1\", serial_number: 1, product_name: x}\nlogix: {tags: [{name: A, type: %s, value: %q}]}\n", typ, v), 0o600))
+		return []string{"adapter", "--config", p, "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--duration", "1ms"}
+	}
+	scenario := func(typ, v string) []string {
+		tag := map[string]string{"REAL": "Speed", "LREAL": "Speed"}[typ]
+		return []string{"adapter", "--project", adapterL5X, "--allow-any-client", "--check",
+			"--scenario", scenarioFile(t, fmt.Sprintf("steps: [{at: 1s, set: [{tag: %s, type: %s, value: %q}]}]\n", tag, typ, v))}
+	}
+	const hint = "not a decimal number such as 5, -1.5 or 2.5e-3"
+	for _, v := range []string{"1_0", "0x10", "0x1p0", "inf", "+Inf", "-infinity", "nan", ".5", "5.", "1e", ""} {
+		for _, typ := range []string{"REAL", "LREAL"} {
+			value := "1," + v
+			for _, args := range [][]string{
+				{"write", "ADDR", "@1/1/7", "--type", typ, "--value", value, "--yes"},
+				{"tag", "write", "ADDR", "Speed", "--type", typ, "--value", value, "--yes"},
+				{"tag", "write-many", "ADDR", "Speed=" + typ + ":" + value, "--yes"},
+				model(typ, value),
+				scenario(typ, value),
+			} {
+				r := f.run(t, args...).want(t, 3)
+				if v != "" {
+					r.errHas(t, hint)
+				}
+			}
+		}
+	}
+	if n := f.metrics.connects.Load(); n != 0 {
+		t.Errorf("%d connections", n)
+	}
+	for v, data := range map[string]string{"1.00000005960464477539062500001": "0100803f", "1.000000059604644775390625": "0000803f", "-0": "00000080",
+		"3.40282356779733661637539395458e38": "ffff7f7f", "+007.5e0": "0000f040"} {
+		if got, err := encodeForTest("REAL", v); err != nil || got != data {
+			t.Errorf("write %s: %s, %v, want %s", v, got, err, data)
+		}
+		for _, args := range [][]string{
+			{"tag", "write", "ADDR", "Speed", "--type", "REAL", "--value", v, "--yes"},
+			{"tag", "write-many", "ADDR", "Speed=REAL:" + v, "--yes"},
+		} {
+			f.run(t, args...).want(t, 0)
+			if got := f.run(t, "tag", "read", "ADDR", "Speed", "--format", "json").want(t, 0).json(t)["data"]; got != data {
+				t.Errorf("%v: %v, want %s", args[:2], got, data)
+			}
+		}
+		run(t, model("REAL", v)...).want(t, 0)
+	}
 }

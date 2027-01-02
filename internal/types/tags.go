@@ -5,6 +5,8 @@ package types
 import (
 	"fmt"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // TagReadItem is one tag of `tag read-many`.
@@ -48,22 +50,33 @@ func (it TagReadItem) valueText() string {
 }
 
 func joinValues(vs []any) string {
-	parts := make([]string, len(vs))
-	for i, v := range vs {
-		parts[i] = valueText(v)
-	}
-	return strings.Join(parts, ",")
+	var b strings.Builder
+	writeValues(&b, vs, ",")
+	return b.String()
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagReadManyResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%d of %d tags read at %s in %.1f ms\n", r.Count-r.Failed, r.Count, r.via(), r.RTTMs)
-	for _, it := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-24s %-8s %-8s %s\n", it.Tag, it.Outcome, dash(it.Type), it.valueText())
+func writeValues(b format.TextWriter, vs []any, sep string) {
+	writeList(b, len(vs), sep, func(i int) string { return valueText(vs[i]) })
+}
+
+// writeLine writes the line of a text output for the tag.
+func (it *TagReadItem) writeLine(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "  %-24s %-8s %-8s ", it.Tag, it.Outcome, dash(it.Type))
+	if it.Error == nil && len(it.Values) == 0 {
+		writeHex(b, it.Data)
+	} else {
+		_, _ = b.WriteString(it.valueText())
 	}
-	exchangeLine(&b, r.ExchangeError)
-	return b.String(), nil
+	_ = b.WriteByte('\n')
+}
+
+// WriteText implements format.TextMarshaler.
+func (r *TagReadManyResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%d of %d tags read at %s in %.1f ms\n", r.Count-r.Failed, r.Count, r.via(), r.RTTMs)
+	for i := range r.Tags {
+		r.Tags[i].writeLine(b)
+	}
+	exchangeLine(b, r.ExchangeError)
 }
 
 func dash(s string) string {
@@ -73,7 +86,7 @@ func dash(s string) string {
 	return s
 }
 
-func exchangeLine(b *strings.Builder, e *ErrorInfo) {
+func exchangeLine(b format.TextWriter, e *ErrorInfo) {
 	if e != nil {
 		_, _ = fmt.Fprintf(b, "Ended early: %s\n", printable(e.Message))
 	}
@@ -85,12 +98,10 @@ func (r *TagReadManyResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagReadManyResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags))
+func (r *TagReadManyResult) TableRows(row func(cells ...string)) {
 	for _, it := range r.Tags {
-		rows = append(rows, []string{it.Tag, it.Outcome, dash(it.Type), it.valueText()})
+		row(it.Tag, it.Outcome, dash(it.Type), it.valueText())
 	}
-	return rows
 }
 
 // TagWriteItem is one tag of `tag write-many`.
@@ -122,19 +133,19 @@ type TagWriteManyResult struct {
 // FailedTags returns how many tags are not known to be written.
 func (r *TagWriteManyResult) FailedTags() int { return r.Failed }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagWriteManyResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%d of %d tags written at %s in %.1f ms\n", r.Count-r.Failed, r.Count, r.via(), r.RTTMs)
+// WriteText implements format.TextMarshaler.
+func (r *TagWriteManyResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%d of %d tags written at %s in %.1f ms\n", r.Count-r.Failed, r.Count, r.via(), r.RTTMs)
 	for _, it := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-24s %-8s %s[%d] {%s}", it.Tag, it.Outcome, it.Type, it.Count, joinValues(it.Values))
+		_, _ = fmt.Fprintf(b, "  %-24s %-8s %s[%d] {", it.Tag, it.Outcome, it.Type, it.Count)
+		writeValues(b, it.Values, ",")
+		_ = b.WriteByte('}')
 		if it.Error != nil {
-			_, _ = fmt.Fprintf(&b, ": %s", printable(it.Error.Message))
+			_, _ = fmt.Fprintf(b, ": %s", printable(it.Error.Message))
 		}
-		b.WriteByte('\n')
+		_ = b.WriteByte('\n')
 	}
-	exchangeLine(&b, r.ExchangeError)
-	return b.String(), nil
+	exchangeLine(b, r.ExchangeError)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -143,10 +154,8 @@ func (r *TagWriteManyResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagWriteManyResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags))
+func (r *TagWriteManyResult) TableRows(row func(cells ...string)) {
 	for _, it := range r.Tags {
-		rows = append(rows, []string{it.Tag, it.Outcome, it.Type, fmt.Sprint(it.Count), joinValues(it.Values), dash(printable(ErrorMessage(it.Error)))})
+		row(it.Tag, it.Outcome, it.Type, fmt.Sprint(it.Count), joinValues(it.Values), dash(printable(ErrorMessage(it.Error))))
 	}
-	return rows
 }

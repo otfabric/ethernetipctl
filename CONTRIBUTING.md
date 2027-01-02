@@ -26,11 +26,12 @@ Thank you for your interest in contributing to `ethernetipctl`! This document co
 ### Build & Test
 
 ```sh
-# Run all checks (format, lint, vet, 32-bit typecheck, vulnerability scan, race tests, coverage gate)
+# Run all checks (format, lint, vet, 32-bit typecheck, vulnerability scan, tests with and without the race detector, coverage gate)
 make check
 
-# Run tests with the race detector
+# Run tests with the race detector, and without it (some repeat more then)
 make test
+make test-whole
 
 # Run tests with whole-module coverage (fails below 90%)
 make coverage
@@ -80,12 +81,15 @@ Where the tests run (pull request, `main`, nightly) and what a failure on `main`
 - Add tests for new functionality in the appropriate `_test.go` file
 - Anything that talks to a device runs against a real go-ethernetip server on a free loopback port: `startFixture` in [`cmd/helper_test.go`](cmd/helper_test.go) serves OpENer's sample assemblies, an output echoed to the input, a Logix tag database, and counts sessions and requests (which proves that a change without `--yes` sends nothing). Command tests run the real command tree through `cmd.Run` and assert on stdout, stderr and the exit code
 - The JSON output of representative commands is pinned by golden files in `cmd/testdata/golden`; after an intended change, regenerate them with `go test ./cmd -run TestGoldenJSON -update` and review the diff
-- A test whose prerequisite this machine may lack skips, and the skip message names its switch: with the switch set to `1` the test fails instead. `ETHERNETIPCTL_REQUIRE_UDP=1` covers the tests that need the fixture's UDP port (`discover`, the discover flood, interrupting `io`), which the server leaves out when another socket holds it; `ETHERNETIPCTL_REQUIRE_FIFO=1` covers the endless-input tests that need `mkfifo`. The per-package coverage job in CI sets both. Platform skips (`/dev/full` off Linux, file modes on Windows) and `-short` have no switch
+- A test whose prerequisite this machine may lack skips, and the skip message names its switch: with the switch set to `1` the test fails instead. `ETHERNETIPCTL_REQUIRE_UDP=1` covers the tests that need the fixture's UDP port (`discover`, interrupting `io`), which the server leaves out when another socket holds it; `ETHERNETIPCTL_REQUIRE_FIFO=1` covers the endless-input tests that need `mkfifo`; `ETHERNETIPCTL_REQUIRE_JQ=1` covers the test that runs the `jq` expressions of docs/json-output.md. The per-package coverage job in CI sets all three. Platform skips (`/dev/full` off Linux, file modes on Windows) and `-short` have no switch
 - `make e2e` builds the binary and runs the suite in [`e2e/`](e2e) (build tag `e2e`) against it: `main`, exit codes and signals. CI runs it with the other jobs of `ci.yml`
+- `make flood` runs the tests of `discover` among datagrams without end (build tag `flood`, `cmd/discover_flood_test.go`, names that begin with `TestFlood`) by themselves, with `ETHERNETIPCTL_REQUIRE_UDP=1`: they fill the loopback of the host, where the system then drops datagrams of other tests. CI runs it in a job of its own
+- A datagram can be lost on loopback too. A test may repeat a `discover` until there is an answer, up to one fixed deadline (`answerWithin`), and nothing else: a write is never repeated. What the command makes of the answers that it gets is tested in `internal/eip` over a socket that loses none
 - Assert behaviour (output, exit code, the device's data), not just that the code ran
 - Tests must not write files into the repository: use `t.TempDir()`
 - No goroutine of go-ethernetip or of the tool may outlive a test: [`internal/leakcheck`](internal/leakcheck) checks every test package that starts one (`TestMain` in `cmd`, `internal/adapter`, `internal/eip`), and `leakcheck.Check(t)` names the test that leaked. A test that blocks a callback on purpose releases it before it ends
 - Do not assume timing a device does not promise: wait for a condition with a deadline (`eventually`) instead of sleeping
+- A test of `cmd` that waits for an answer, a timeout or a duration is parallel; one that works on much data all the time is in `TestBusy`, which ends before the parallel ones go on. One with a bound on its own time is not parallel
 - Keep tests fast and race-clean; CI runs them with `-race`
 - Whole-module statement coverage must stay at or above 90% (`make coverage`)
 - If your change affects what goes on the wire, verify against a real device or another stack when possible (OpENer, or the containers of [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)), and say in the pull request what you tested against
@@ -159,3 +163,12 @@ By contributing to `ethernetipctl`, you agree that your contributions will be li
 | Release | `release.yml` | the release workflow tests the release commit again |
 
 Documentation means an added or modified `*.md` file outside `.github/`, `testdata/` and `vendor/`, other than `AGENTS.md`, `CLAUDE.md` and those that tests read (`code-paths` in `pr.yml`: the guides, the contracts and the command reference). A deleted or renamed document, or any other file, runs everything. `OT Fabric Required Checks` fails unless every job that applies succeeded; its summary lists them.
+
+## When a release failed half way
+
+Every run of `release.yml` makes a new version, of the present head of `main`: a run whose commit is not the head any more fails before it makes anything. A version tag and what was published under it stay as they are, so the workflow does not build an existing version again and does not replace a file of a release. A release that is not complete gets what it lacks, and nothing else:
+
+- **There is no tag yet**: start a new run. "Re-run failed jobs" is right only while `main` is still at the commit of the run: it keeps that commit, and does not repeat the job that compares it.
+- **There is a tag, and the release or files of it are missing**: the archives are in the run, one artifact for each platform. Get them with `gh run download <run>`, create the release if there is none (`gh release create <tag> --verify-tag`, with the notes of `RELEASE.md`), and add the files that are missing with `gh release upload <tag> <file>`, never with `--clobber`. The checksums file is the output of `sha256sum` over the same archives. Do not build them again: an archive of another build has another checksum.
+- **The container image is missing**: "Re-run failed jobs" builds it from the tag, and refuses when the version is there, or when the registry does not say that it is not.
+- **None of it is possible, or a published file is wrong**: release the next patch version.

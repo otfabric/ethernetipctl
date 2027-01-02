@@ -5,22 +5,26 @@ package eip
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
-// writeFile writes a new file for the user only (0600). The data goes to a temporary file
+// link is os.Link, but in a test: a file system without hard links.
+var link = os.Link
+
+// writeFile writes a new file for the user only (0600). The content goes to a temporary file
 // beside path, which then takes the name in one step: whoever opens path sees the old file
 // or the complete new one, and an error leaves the old one as it was.
 //
 // Without force the step fails when the name exists by then. With force it replaces the
 // name and never writes into the file that had it: what a symbolic link leads to, or
 // another hard link of that file, keeps its content.
-func writeFile(path string, data []byte, force bool) error {
+func writeFile(path string, write func(io.Writer) error, force bool) error {
 	if st, err := os.Stat(path); force && err == nil && !st.Mode().IsRegular() && !st.IsDir() {
-		return writeDevice(path, data)
+		return writeDevice(path, write)
 	}
 	if _, err := os.Lstat(path); !force && err == nil {
 		return errExists(path, os.ErrExist)
@@ -30,7 +34,7 @@ func writeFile(path string, data []byte, force bool) error {
 		return errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := fill(tmp, data); err != nil {
+	if err := fill(tmp, write); err != nil {
 		return err
 	}
 	if force {
@@ -39,13 +43,13 @@ func writeFile(path string, data []byte, force bool) error {
 		}
 		return nil
 	}
-	switch err := os.Link(tmp.Name(), path); {
+	switch err := link(tmp.Name(), path); {
 	case err == nil:
 		return nil
 	case errors.Is(err, os.ErrExist):
 		return errExists(path, err)
 	default:
-		return createFile(path, data)
+		return createFile(path, write)
 	}
 }
 
@@ -72,7 +76,7 @@ func errExists(path string, err error) error {
 
 // createFile writes a new file on a file system without hard links, such as FAT. It fails
 // for a name that exists as well, but the file is visible before it is complete.
-func createFile(path string, data []byte) error {
+func createFile(path string, write func(io.Writer) error) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	switch {
 	case errors.Is(err, os.ErrExist):
@@ -80,7 +84,7 @@ func createFile(path string, data []byte) error {
 	case err != nil:
 		return errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
-	if err := fill(f, data); err != nil {
+	if err := fill(f, write); err != nil {
 		_ = os.Remove(path) // the part of a file that this call created
 		return err
 	}
@@ -88,21 +92,21 @@ func createFile(path string, data []byte) error {
 }
 
 // writeDevice writes to what is no file and is not replaced: a pipe, /dev/stdout.
-func writeDevice(path string, data []byte) error {
+func writeDevice(path string, write func(io.Writer) error) error {
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		return errs.Output(errs.CodeOutputFileCreateFailed, err)
 	}
-	_, err = f.Write(data)
+	err = write(f)
 	if err := errors.Join(err, f.Close()); err != nil {
 		return errs.Output(errs.CodeOutputFileWriteFailed, err)
 	}
 	return nil
 }
 
-// fill writes data to a new file and closes it, once it is on the disk.
-func fill(f *os.File, data []byte) error {
-	_, err := f.Write(data)
+// fill writes the content to a new file and closes it, once it is on the disk.
+func fill(f *os.File, write func(io.Writer) error) error {
+	err := write(f)
 	if err == nil {
 		err = f.Sync()
 	}

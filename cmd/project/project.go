@@ -53,7 +53,7 @@ the project declares: a controller is not asked. Values are not shown.`,
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) { return eip.ProjectInspect(args[0]) })
+			return device.Formatted(cmd, g, func() error { return nil }, func(ctx context.Context) (any, error) { return eip.ProjectInspect(ctx, args[0]) })
 		},
 	}
 }
@@ -86,7 +86,7 @@ all that have it: a data type and a tag can share one.`,
 	runner.RegisterCommandCfg(cmd, &cfg, acceptCompletion(eip.ProjectProblemCodes()))
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		return device.Formatted(cmd, g, func() error { return eip.CheckProjectValidate(cfg) },
-			func(context.Context) (any, error) { return eip.ProjectValidate(args[0], cfg) }, runner.WithSuccessExit(eip.ValidateExit))
+			func(ctx context.Context) (any, error) { return eip.ProjectValidate(ctx, args[0], cfg) }, runner.WithSuccessExit(eip.ValidateExit))
 	}
 	return cmd
 }

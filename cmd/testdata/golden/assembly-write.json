@@ -1,0 +1,13 @@
+{
+  "attribute": 3,
+  "class": 4,
+  "class_name": "Assembly",
+  "connected": false,
+  "data": "0707070707070707070707070707070707070707070707070707070707070707",
+  "instance": 150,
+  "length": 32,
+  "path": "@4/150/3",
+  "rtt_ms": "<dynamic>",
+  "service": "Set_Attribute_Single",
+  "target": "ADDR"
+}

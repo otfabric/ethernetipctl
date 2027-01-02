@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otfabric/go-ethernetip/logix"
@@ -69,26 +70,29 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	if err != nil {
 		return 0, err
 	}
-	defer s.Close()
-	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, told: true, last: make([]string, len(tags))}
+	closeSession := sync.OnceFunc(s.Close)
+	defer closeSession()
+	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, last: make([]string, len(tags))}
 	reads := make([]logix.TagRead, len(tags))
 	for i, t := range tags {
 		reads[i] = logix.TagRead{Tag: strings.TrimSpace(t), Count: 1}
 	}
-	if _, err = lc.CheckChanges(ctx); errors.Is(err, logix.ErrNoChangeMark) {
-		w.told, err = false, nil
+	if err = w.begin(ctx); !w.told {
 		_, _ = fmt.Fprintln(e.Stderr, "The controller does not tell whether its tags change: a download is not reported.")
 	}
 	if err == nil {
 		err = w.poll(ctx, reads)
 	}
+	// From here err tells whether a signal ended the watch: one that comes while the session
+	// is closed changes nothing.
+	closeSession()
 	summary := fmt.Sprintf("%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
 	if errors.Is(err, errNotTaken) {
 		return notTaken(e.Stderr, summary), nil
 	}
 	_, _ = fmt.Fprint(e.Stderr, summary)
 	switch {
-	case errors.Is(err, errWatched) || ctx.Err() != nil && !isOutput(err):
+	case errors.Is(err, errWatched) || errors.Is(err, context.Canceled) && !isOutput(err):
 		if w.failed > 0 {
 			return errs.ExitPartial, nil
 		}
@@ -103,15 +107,34 @@ func isOutput(err error) bool {
 	return ok && e.Kind == errs.KindOutput
 }
 
+// begin asks for the mark that the later questions compare with, and learns whether the
+// controller has one.
+func (w *watcher) begin(ctx context.Context) error {
+	_, err := w.check(ctx)
+	if w.told = !errors.Is(err, logix.ErrNoChangeMark); !w.told {
+		return nil
+	}
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err() // whatever else it met
+	}
+	return err
+}
+
 // next writes the record of a round. The error it returns ends the watch.
 func (w *watcher) next(ctx context.Context, r logix.Round) error {
 	if ctx.Err() != nil {
 		return ctx.Err() // ended in the middle of a round: it has no record
 	}
+	end, changed := r.Err, false
+	if end == nil {
+		if changed, end = w.changed(ctx); end != nil && ctx.Err() != nil {
+			return ctx.Err() // so has one without the last of its answers
+		}
+	}
 	w.round++
 	w.missed += r.Missed
 	w.left += r.Missed
-	rec := &types.TagWatchRound{StartedAt: r.Time.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Round: w.round, Tags: []types.TagReadItem{}}
+	rec := &types.TagWatchRound{StartedAt: r.Time.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Round: w.round, ControllerChanged: changed, Tags: []types.TagReadItem{}}
 	for i, x := range r.Results {
 		it, _ := readItem(x, r.Err)
 		if it.Outcome != outcomeRead {
@@ -123,13 +146,6 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 			rec.Tags = append(rec.Tags, it)
 		}
 		w.last[i] = now
-	}
-	end := r.Err
-	if end == nil {
-		rec.ControllerChanged, end = w.changed(ctx)
-		if end != nil && ctx.Err() != nil {
-			end = ctx.Err()
-		}
 	}
 	if end != nil {
 		rec.ExchangeError = types.InfoOf(WrapError(end))

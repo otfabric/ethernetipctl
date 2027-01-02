@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // SnapshotFile names a snapshot that was read.
@@ -67,11 +69,11 @@ type SnapshotTag struct {
 	Dims   []int  `json:"dims"`
 	Access string `json:"access"`
 	// State is "read", "partial", "unreadable" or "not-listed".
-	State      string               `json:"state"`
-	From       string               `json:"from"`
-	To         string               `json:"to"`
-	Unreadable []SnapshotUnreadable `json:"unreadable"`
-	Project    *SnapshotTagProject  `json:"project,omitempty"`
+	State      string                           `json:"state"`
+	From       string                           `json:"from"`
+	To         string                           `json:"to"`
+	Unreadable format.Items[SnapshotUnreadable] `json:"unreadable"`
+	Project    *SnapshotTagProject              `json:"project,omitempty"`
 }
 
 func (t *SnapshotTag) typeText() string {
@@ -89,9 +91,9 @@ type SnapshotTakeResult struct {
 	SnapshotInfo
 	// Failed counts the tags that were not read in full, Omitted the entries of their
 	// Unreadable that are left out because the report would be too large.
-	Failed  int           `json:"failed"`
-	Omitted int           `json:"omitted"`
-	Tags    []SnapshotTag `json:"tags"`
+	Failed  int                       `json:"failed"`
+	Omitted int                       `json:"omitted"`
+	Tags    format.Items[SnapshotTag] `json:"tags"`
 }
 
 // FailedTags returns how many tags were not read in full.
@@ -101,15 +103,15 @@ func (r *SnapshotTakeResult) FailedTags() int { return r.Failed }
 type SnapshotInspectResult struct {
 	SnapshotFile
 	SnapshotInfo
-	Failed  int           `json:"failed"`
-	Omitted int           `json:"omitted"`
-	Tags    []SnapshotTag `json:"tags"`
+	Failed  int                       `json:"failed"`
+	Omitted int                       `json:"omitted"`
+	Tags    format.Items[SnapshotTag] `json:"tags"`
 }
 
-func infoLines(b *strings.Builder, i *SnapshotInfo) {
+func infoLines(b format.TextWriter, i *SnapshotInfo) {
 	_, _ = fmt.Fprintf(b, "Read     %s to %s\n", i.Started, i.Finished)
 	if i.Changes != "none" {
-		b.WriteString("         the controller does not tell whether its tags changed meanwhile\n")
+		_, _ = b.WriteString("         the controller does not tell whether its tags changed meanwhile\n")
 	}
 	if c := i.Controller; c != nil {
 		_, _ = fmt.Fprintf(b, "Device   %s, revision %s, vendor %d, product code %d, serial %s\n", printable(c.Name), c.Revision, c.Vendor, c.ProductCode, c.Serial)
@@ -119,9 +121,8 @@ func infoLines(b *strings.Builder, i *SnapshotInfo) {
 	}
 }
 
-func tagLines(b *strings.Builder, tags []SnapshotTag) {
-	for i := range tags {
-		t := &tags[i]
+func tagLines(b format.TextWriter, tags format.Items[SnapshotTag]) {
+	for _, t := range tags.All() {
 		_, _ = fmt.Fprintf(b, "  %-24s %-10s %-12s %s", printable(t.Name), t.State, t.typeText(), t.Access)
 		if t.Project != nil {
 			_, _ = fmt.Fprintf(b, ", project: %s", t.Project.Outcome)
@@ -129,66 +130,58 @@ func tagLines(b *strings.Builder, tags []SnapshotTag) {
 				_, _ = fmt.Fprintf(b, " (%s)", strings.Join(t.Project.Codes, ", "))
 			}
 		}
-		b.WriteByte('\n')
+		_ = b.WriteByte('\n')
 		if t.State == "not-listed" {
 			continue
 		}
-		for _, u := range t.Unreadable {
+		for _, u := range t.Unreadable.All() {
 			_, _ = fmt.Fprintf(b, "      %s: %s\n", printable(u.Name), printable(u.Reason))
 		}
 	}
 }
 
-func omittedLine(b *strings.Builder, n int) {
+func omittedLine(b format.TextWriter, n int) {
 	if n > 0 {
 		_, _ = fmt.Fprintf(b, "  and %d more, left out: too many to list\n", n)
 	}
 }
 
-func tagRows(tags []SnapshotTag) [][]string {
-	rows := make([][]string, 0, len(tags))
-	for i := range tags {
-		t := &tags[i]
-		rows = append(rows, []string{printable(t.Name), t.State, t.typeText(), t.Access, t.From, t.To})
+func tagRows(row func(cells ...string), tags format.Items[SnapshotTag]) {
+	for _, t := range tags.All() {
+		row(printable(t.Name), t.State, t.typeText(), t.Access, t.From, t.To)
 	}
-	return rows
 }
 
 var snapshotTagHeaders = []string{"TAG", "STATE", "TYPE", "ACCESS", "FROM", "TO"}
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *SnapshotTakeResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%d of %d tags read in full at %s\n", r.Count-r.Failed, r.Count, r.via())
-	infoLines(&b, &r.SnapshotInfo)
-	tagLines(&b, r.Tags)
-	omittedLine(&b, r.Omitted)
-	s, err := r.FileResult.MarshalTextOutput()
-	b.WriteString(s)
-	return b.String(), err
+// WriteText implements format.TextMarshaler.
+func (r *SnapshotTakeResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%d of %d tags read in full at %s\n", r.Count-r.Failed, r.Count, r.via())
+	infoLines(b, &r.SnapshotInfo)
+	tagLines(b, r.Tags)
+	omittedLine(b, r.Omitted)
+	r.FileResult.WriteText(b)
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *SnapshotTakeResult) TableHeaders() []string { return snapshotTagHeaders }
 
 // TableRows implements format.TableMarshaler.
-func (r *SnapshotTakeResult) TableRows() [][]string { return tagRows(r.Tags) }
+func (r *SnapshotTakeResult) TableRows(row func(cells ...string)) { tagRows(row, r.Tags) }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *SnapshotInspectResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s: a snapshot, version %d, %d of %d tags read in full\n", r.File, r.Version, r.Count-r.Failed, r.Count)
-	infoLines(&b, &r.SnapshotInfo)
-	tagLines(&b, r.Tags)
-	omittedLine(&b, r.Omitted)
-	return b.String(), nil
+// WriteText implements format.TextMarshaler.
+func (r *SnapshotInspectResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%s: a snapshot, version %d, %d of %d tags read in full\n", printable(r.File), r.Version, r.Count-r.Failed, r.Count)
+	infoLines(b, &r.SnapshotInfo)
+	tagLines(b, r.Tags)
+	omittedLine(b, r.Omitted)
 }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *SnapshotInspectResult) TableHeaders() []string { return snapshotTagHeaders }
 
 // TableRows implements format.TableMarshaler.
-func (r *SnapshotInspectResult) TableRows() [][]string { return tagRows(r.Tags) }
+func (r *SnapshotInspectResult) TableRows(row func(cells ...string)) { tagRows(row, r.Tags) }
 
 // SnapshotSource is one side of a comparison: a file, or a controller that was read now.
 type SnapshotSource struct {
@@ -199,7 +192,7 @@ type SnapshotSource struct {
 
 func (s *SnapshotSource) name() string {
 	if s.SnapshotFile != nil {
-		return s.File
+		return printable(s.File)
 	}
 	return s.via()
 }
@@ -218,17 +211,23 @@ type SnapshotDifference struct {
 
 // SnapshotTypeDiff is a structure that both have and that differs.
 type SnapshotTypeDiff struct {
-	Name        string               `json:"name"`
-	Differences []SnapshotDifference `json:"differences"`
+	Name        string                           `json:"name"`
+	Differences format.Items[SnapshotDifference] `json:"differences"`
+	// Omitted counts the differences of the type that Differences does not list, because the
+	// report would be too large.
+	Omitted int `json:"omitted"`
 }
 
 // SnapshotTagDiff is the outcome for one tag.
 type SnapshotTagDiff struct {
-	Name        string               `json:"name"`
-	Outcome     string               `json:"outcome"`
-	Schema      string               `json:"schema"`
-	Values      string               `json:"values"`
-	Differences []SnapshotDifference `json:"differences"`
+	Name        string                           `json:"name"`
+	Outcome     string                           `json:"outcome"`
+	Schema      string                           `json:"schema"`
+	Values      string                           `json:"values"`
+	Differences format.Items[SnapshotDifference] `json:"differences"`
+	// Omitted counts the values of the tag that differ or were not read and that Differences
+	// does not list, because the report would be too large.
+	Omitted int `json:"omitted"`
 }
 
 // SnapshotCompareResult is the result of `snapshot compare`.
@@ -247,9 +246,9 @@ type SnapshotCompareResult struct {
 	Summary map[string]int `json:"summary"`
 	// Omitted counts the differences that are left out because the report would be too
 	// large. The outcomes are those of all of them.
-	Omitted int                `json:"omitted"`
-	Types   []SnapshotTypeDiff `json:"types"`
-	Tags    []SnapshotTagDiff  `json:"tags"`
+	Omitted int                            `json:"omitted"`
+	Types   format.Items[SnapshotTypeDiff] `json:"types"`
+	Tags    format.Items[SnapshotTagDiff]  `json:"tags"`
 }
 
 // sides are what the two have: "-" for nothing, and quotes for a STRING without characters.
@@ -273,30 +272,38 @@ func (d *SnapshotDifference) sides() (before, after string) {
 	return dash(printable(d.Before)), dash(printable(d.After))
 }
 
-func diffLines(b *strings.Builder, ds []SnapshotDifference) {
-	for _, d := range ds {
+func diffLines(b format.TextWriter, ds format.Items[SnapshotDifference]) {
+	for _, d := range ds.All() {
 		before, after := d.sides()
 		_, _ = fmt.Fprintf(b, "      %-11s %s: %s -> %s\n", d.Code, printable(d.Name), before, after)
 	}
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *SnapshotCompareResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "Before   %s, read %s\nAfter    %s, read %s\n", r.Before.name(), r.Before.Started, r.After.name(), r.After.Started)
-	_, _ = fmt.Fprintf(&b, "Outcome  %s: types %s, values %s\n", r.Outcome, r.Schema, r.Values)
-	_, _ = fmt.Fprintf(&b, "Beside   device identity %s, project fingerprint %s (not part of the outcome)\n", r.Identity, r.Project)
-	for _, t := range r.Types {
-		_, _ = fmt.Fprintf(&b, "  type %s\n", printable(t.Name))
-		diffLines(&b, t.Differences)
+// WriteText implements format.TextMarshaler.
+func (r *SnapshotCompareResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "Before   %s, read %s\nAfter    %s, read %s\n", r.Before.name(), r.Before.Started, r.After.name(), r.After.Started)
+	_, _ = fmt.Fprintf(b, "Outcome  %s: types %s, values %s\n", r.Outcome, r.Schema, r.Values)
+	_, _ = fmt.Fprintf(b, "Beside   device identity %s, project fingerprint %s (not part of the outcome)\n", r.Identity, r.Project)
+	for _, t := range r.Types.All() {
+		_, _ = fmt.Fprintf(b, "  type %s\n", printable(t.Name))
+		diffLines(b, t.Differences)
+		if t.Omitted > 0 {
+			_, _ = fmt.Fprintf(b, "      and %d more differences, not listed\n", t.Omitted)
+		}
 	}
-	for i := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-24s %s\n", printable(r.Tags[i].Name), r.Tags[i].Outcome)
-		diffLines(&b, r.Tags[i].Differences)
+	for _, t := range r.Tags.All() {
+		_, _ = fmt.Fprintf(b, "  %-24s %s\n", printable(t.Name), t.Outcome)
+		diffLines(b, t.Differences)
+		if t.Omitted > 0 {
+			_, _ = fmt.Fprintf(b, "      %s\n", notListed(t.Omitted))
+		}
 	}
-	omittedLine(&b, r.Omitted)
-	return b.String(), nil
+	if r.Omitted > 0 {
+		_, _ = fmt.Fprintf(b, "Omitted  %d in all: too many to list, and part of the outcomes\n", r.Omitted)
+	}
 }
+
+func notListed(n int) string { return fmt.Sprintf("and %d more values, not listed", n) }
 
 // TableHeaders implements format.TableMarshaler.
 func (r *SnapshotCompareResult) TableHeaders() []string {
@@ -304,17 +311,17 @@ func (r *SnapshotCompareResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *SnapshotCompareResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags))
-	for i := range r.Tags {
-		t := &r.Tags[i]
-		if len(t.Differences) == 0 {
-			rows = append(rows, []string{printable(t.Name), t.Outcome, t.Schema, t.Values, "-", "-", "-", "-"})
+func (r *SnapshotCompareResult) TableRows(row func(cells ...string)) {
+	for _, t := range r.Tags.All() {
+		if t.Differences.Len == 0 && t.Omitted == 0 {
+			row(printable(t.Name), t.Outcome, t.Schema, t.Values, "-", "-", "-", "-")
 		}
-		for _, d := range t.Differences {
+		for _, d := range t.Differences.All() {
 			before, after := d.sides()
-			rows = append(rows, []string{printable(t.Name), t.Outcome, t.Schema, t.Values, d.Code, printable(d.Name), before, after})
+			row(printable(t.Name), t.Outcome, t.Schema, t.Values, d.Code, printable(d.Name), before, after)
+		}
+		if t.Omitted > 0 {
+			row(printable(t.Name), t.Outcome, t.Schema, t.Values, "-", notListed(t.Omitted), "-", "-")
 		}
 	}
-	return rows
 }

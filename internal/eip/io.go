@@ -8,16 +8,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/client"
+	"github.com/otfabric/go-ethernetip/implicit"
 	"github.com/otfabric/go-ethernetip/scanner"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -150,8 +157,9 @@ func (s *sampler) droppedSamples() uint64 {
 
 // IO runs `io`: opens an I/O connection with the scanner and writes every input sample
 // until --duration, --count, a signal or the end of the connection. It returns the exit
-// code of a completed stream.
-func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write func(*types.IOSample) error, stderr io.Writer) (int, error) {
+// code of a completed stream. The records are *types.IOSample, and at the end a *types.IOLeft when
+// the connection may still be open at the target.
+func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write func(any) error, stderr io.Writer) (int, error) {
 	t, err := e.ParseTarget(host)
 	if err != nil {
 		return 0, err
@@ -162,6 +170,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	}
 	configData, _ := checkIO(cfg.IOConnConfig)
 	route, _ := ParseRoute(cfg.Route) // CheckIO checked it
+	ch := e.watch(host)
 	c, err := e.dial(ctx, t, route)
 	if err != nil {
 		return 0, err
@@ -171,54 +180,72 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	if ioAddr == "" {
 		ioAddr = DefaultIOAddress
 	}
-	sc, err := scanner.New(c, scanner.WithLocalAddr(ioAddr), scanner.WithLogger(e.Logger()))
+	sc, err := scanner.New(c, scanner.WithLocalAddr(ioAddr), scanner.WithCloseTimeout(e.Timeout()), scanner.WithLogger(e.Logger()))
 	if err != nil {
 		return 0, errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("cannot open the I/O endpoint %s: %v", ioAddr, err), err)
 	}
-	closed := false
-	closeIO := func() {
-		if closed {
-			return
-		}
-		closed = true
-		cctx, cancel := context.WithTimeout(context.Background(), e.Timeout())
-		_ = sc.Shutdown(cctx)
-		cancel()
-	}
-	defer closeIO()
+	// Close is Shutdown within the timeout above, without what that says of goroutines of the command.
+	closeIO := sync.OnceValue(sc.Close)
+	defer func() { _ = closeIO() }()
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
-	ioc, err := sc.Open(ctx, sCfg)
-	if err != nil {
-		return 0, WrapError(err)
+	tr := nextTriad(c)
+	// The numbers that close the connection are said before it is asked for: whoever ends this process
+	// from here on may leave it at the target.
+	_, _ = fmt.Fprintf(stderr, "opening an I/O connection to %s: triad %s\n", t, named(tr).Triad())
+	format.Written(ctx, stderr)
+	var ioc *scanner.IO
+	before := ch.packets.Load()
+	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return openError(err) }); err != nil {
+		// The scanner closes what a Forward_Open without an answer may have opened, and once more now.
+		// Without an error, and with a request after the Forward_Open, that was answered.
+		if closeIO() == nil && ch.packets.Load() > before+1 {
+			return 0, closedAfter(err, tr)
+		}
+		return 0, mayExist(err, tr)
 	}
-	info := ioc.Info()
-	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
-		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, info.Path)
+	// The target took --config-data with the connection; it confirms no outputs.
+	outcome := errs.OutcomeWritten
+	if cfg.OutputSize > 0 {
+		outcome = errs.OutcomeUnknown
+	}
 	// end is done as soon as the stream is to end, also while a record waits for the output:
-	// its cause says why.
+	// its cause says why. The connection is closed then, before anything else is done: the
+	// target's outputs are not to be driven on for the sake of a record or a message.
 	end, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	if cfg.Duration > 0 {
 		defer time.AfterFunc(cfg.Duration, func() { stop(errDuration) }).Stop()
 	}
-	watching := make(chan struct{})
+	var last ioEnd
+	closed := make(chan struct{})
 	go func() {
-		defer close(watching)
+		defer close(closed)
 		select {
 		case <-ioc.Done():
 			stop(errIOEnded)
 		case <-end.Done():
 		}
+		last = ioEnd{stats: ioc.Stats(), state: ioc.State(), err: ioc.Err(), timeout: e.Timeout()}
+		if last.close = closeIO(); isGone(last.close) {
+			last.close = nil
+		}
 	}()
-	defer func() { stop(nil); <-watching }()
+	defer func() { stop(nil); <-closed }()
+	info := ioc.Info()
+	conn := ConnectionOf(info)
+	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, triad %s, path %s\n",
+		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, conn.Triad(), info.Path)
 	var (
 		written uint64
 		o       output
 	)
 	flush := func() (bool, error) {
 		for _, s := range smp.take() {
+			if written == 0 {
+				s.Connection = &conn
+			}
 			if err := o.write(end, func() error { return write(&s) }); err != nil {
 				return true, err
 			}
@@ -239,16 +266,25 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		ended = end.Err() != nil
 		counted, err = flush()
 	}
+	why := context.Cause(end) // before stop has one
+	stop(nil)
+	<-closed
+	summary := last.summary(smp, written, conn)
 	if errors.Is(err, errNotTaken) {
-		// First the connection: the target's outputs are not to be driven on for the sake of
-		// a message.
-		summary := ioSummary(ioc, smp, written)
-		closeIO()
 		return notTaken(stderr, summary), nil
 	}
-	_, _ = fmt.Fprint(stderr, ioSummary(ioc, smp, written))
-	if err == nil && !counted && errors.Is(context.Cause(end), errIOEnded) {
-		err = WrapError(ioc.Err())
+	_, _ = fmt.Fprint(stderr, summary)
+	if err == nil && last.close != nil {
+		left := types.IOLeft{Connection: conn, CloseError: last.closeError(), ClosesIt: conn.ClosesIt()}
+		if err = o.write(end, func() error { return write(&left) }); errors.Is(err, errNotTaken) {
+			return notTaken(stderr, ""), nil
+		}
+	}
+	if err == nil && !counted && errors.Is(why, errIOEnded) {
+		err = WrapError(last.err)
+	}
+	if e, ok := errs.As(err); ok {
+		err = e.WithOutcome(outcome)
 	}
 	return errs.ExitOK, err
 }
@@ -259,15 +295,119 @@ var (
 	errIOEnded  = errors.New("the I/O connection ended")
 )
 
-// ioSummary is the line about the connection at the end of the stream.
-func ioSummary(ioc *scanner.IO, smp *sampler, written uint64) string {
-	st := ioc.Stats()
+// ioEnd is an I/O connection at the end of its stream.
+type ioEnd struct {
+	stats implicit.Stats
+	state ethernetip.State
+	err   error // why it ended by itself
+	close error // why it may still be open at the target
+	// timeout is how long its close waited at most.
+	timeout time.Duration
+}
+
+// summary is the text about the connection at the end of the stream.
+func (x *ioEnd) summary(smp *sampler, written uint64, conn types.Connection) string {
 	s := fmt.Sprintf("%d sample(s) written; sent %d, received %d, dropped %d, duplicates %d; state %s",
-		written, st.Sent, st.Received, st.Dropped, st.Duplicates, ioc.State())
+		written, x.stats.Sent, x.stats.Received, x.stats.Dropped, x.stats.Duplicates, x.state)
 	if n := smp.droppedSamples(); n > 0 {
 		s += fmt.Sprintf("; %d sample(s) not written: the output did not keep up", n)
 	}
+	if x.close != nil {
+		s += "\nthe connection may still be open " + mayKeep + ": " + x.closeError() + " (" + conn.ClosesIt() + ")"
+	}
 	return s + "\n"
+}
+
+// afterLoss returns the error of the attempt to open another session, when the one of the Forward_Close
+// was lost and there was such an attempt: err wraps the two then, in this order. The loss itself wraps
+// ErrConnectionLost and its cause.
+func afterLoss(err error) error {
+	// Not by errors.Unwrap: the library has an error that is looked into with errors.As alone.
+	several, ok := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err)
+	if !ok {
+		return nil
+	}
+	of := several.Unwrap()
+	if len(of) > 1 && of[0] != ethernetip.ErrConnectionLost && errors.Is(of[0], ethernetip.ErrConnectionLost) {
+		return of[len(of)-1]
+	}
+	for _, e := range of {
+		if again := afterLoss(e); again != nil {
+			return again
+		}
+	}
+	return nil
+}
+
+// isLate reports whether err is that of a time that was over.
+func isLate(err error) bool {
+	return errors.Is(err, ethernetip.ErrTimeout) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// closeError says for the user why the close had no success, in one line: that the target refused it,
+// that it was not sent, or that it was and what came of it is not known.
+func (x *ioEnd) closeError() string {
+	err := x.close
+	s := trimPrefix(err.Error())
+	if refused, ok := errors.AsType[*ethernetip.CIPError](err); ok {
+		s = trimPrefix(refused.Error())
+	} else if errors.Is(err, ethernetip.ErrConnectionLost) {
+		s = "the connection to the target was lost before it answered Forward_Close"
+		if again := afterLoss(err); again != nil {
+			s += ", and " + x.noSession(again)
+		}
+	} else if errors.Is(err, ethernetip.ErrConnectFailed) || errors.Is(err, ethernetip.ErrNotConnected) {
+		s = "Forward_Close was not sent: " + x.noSession(err)
+	} else if isLate(err) {
+		s = fmt.Sprintf("the target did not answer Forward_Close within %v", x.timeout)
+	}
+	return format.OneLine(s)
+}
+
+// noSession says why there is no session for the close: err is that of the attempt to open it.
+func (x *ioEnd) noSession(err error) string {
+	s, why := "there is no session with the target", ""
+	op, dialed := dialError(err)
+	if dialed {
+		s = "the target cannot be reached"
+	}
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
+		why = errno.Error()
+	} else if refused, ok := errors.AsType[*ethernetip.EncapError](err); ok {
+		why = trimPrefix(refused.Error())
+	} else if isLate(err) {
+		why = fmt.Sprintf("no answer within %v", x.timeout)
+	} else if dialed && op.Err != nil {
+		why = op.Err.Error()
+	}
+	if why != "" {
+		s += " (" + why + ")"
+	}
+	return s
+}
+
+// openError is the error of Scanner.Open without what its text says of a Forward_Close that had no
+// success: another one follows, and the command says itself what came of it.
+func openError(err error) error {
+	if of := errors.Unwrap(err); of != nil && strings.HasPrefix(err.Error(), of.Error()+" (the target may hold the connection") {
+		return of
+	}
+	return err
+}
+
+// nextTriad is the triad of the next connection that c opens: the scanner does not tell it when
+// that fails, and then the target may have the connection. The serial numbers of a client follow
+// each other.
+func nextTriad(c *client.Client) cip.Triad {
+	t := c.NewTriad()
+	if t.Serial == math.MaxUint16 {
+		t = c.NewTriad() // no connection has the number 0, which forward-close takes for none
+	}
+	t.Serial++
+	return t
 }
 
 // scannerConfig is the scanner's configuration of an I/O connection. The

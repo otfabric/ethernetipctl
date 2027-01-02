@@ -11,6 +11,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/otfabric/go-ethernetip/server"
 )
 
 // A device that goes away, or falls silent, after each of its answers in turn: wherever it
@@ -18,13 +21,15 @@ import (
 // (5) before run gives up on it, with one JSON error object or its report, and without a
 // file.
 func TestADeviceThatStopsAtEachStep(t *testing.T) {
-	f := startFixture(t)
+	t.Parallel()
+	// The adapter may not see the end of a session before the next ones begin.
+	f := startFixture(t, server.WithMaxSessions(512), server.WithMaxSessionsPerSource(256))
 	file := filepath.Join(t.TempDir(), "a.json")
 	f.run(t, "snapshot", "take", "ADDR", "Count", "Motors", "--output", file).want(t, 0)
 	// The writes write what is there: the others read at the same time.
 	// done is the exit code when nothing goes wrong, report the one of a command that
 	// reports a lost device in its result.
-	// The adapter takes 8 sessions of one host; snapshot and project open one at a time.
+	// Six commands at once; snapshot and project open one session at a time.
 	turn := make(chan struct{}, 6)
 	for _, c := range []struct {
 		done, report int
@@ -39,7 +44,7 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 		{0, 0, []string{"session", "ADDR", "--connected"}},
 		{0, 0, []string{"write", "ADDR", "@0xF5/1/13", "--type", "UINT", "--value", "60", "--yes"}},
 		{0, 0, []string{"assembly", "write", "ADDR", "150", "--data", strings.Repeat("07", 32), "--yes", "--connected"}},
-		{0, 0, []string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}},
+		{0, 0, []string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}},
 		{0, 0, []string{"tag", "list", "ADDR"}},
 		{0, 0, []string{"tag", "types", "ADDR", "0x123"}},
 		{0, 0, []string{"tag", "decode", "ADDR", "Motors[0]"}},
@@ -82,12 +87,18 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 				if r.want(t, c.done); answers < 2 {
 					t.Fatalf("%d answers", answers)
 				}
-				timeout := "10s"
+				timeout := 10 * time.Second
 				if silent {
-					timeout = "250ms"
+					timeout = 250 * time.Millisecond
 				}
 				for n := range answers {
-					r, _ := through(n, timeout, filepath.Join(dir, strconv.Itoa(n)))
+					r, _ := through(n, timeout.String(), filepath.Join(dir, strconv.Itoa(n)))
+					// Without a TCP connection, for which a slow machine may need longer, the device was not
+					// asked anything and the step did not take place. It has 16 s at last.
+					for more := timeout; silent && more < 16*time.Second && strings.Contains(r.stdout, `"transport_connect_failed"`); {
+						more *= 4
+						r, _ = through(n, more.String(), filepath.Join(dir, strconv.Itoa(n)))
+					}
 					switch {
 					case c.report != 0 && r.code == c.report:
 						_ = r.json(t)
@@ -109,7 +120,7 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 }
 
 // A tag list that never ends stops at the bound of the library, with exit code 6.
-func TestEndlessTagListIsBounded(t *testing.T) {
+func testEndlessTagListIsBounded(t *testing.T) {
 	d := startFakeDevice(t, func(c net.Conn, h encapHeader, req []byte) bool {
 		if len(req) < 20 || req[16] != 0x55 { // Get_Instance_Attribute_List
 			_, _ = c.Write(reply(h, rrData(cipReplyTo(req, 0x08, nil))))

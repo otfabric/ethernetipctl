@@ -18,7 +18,7 @@ import (
 
 type text string
 
-func (t text) MarshalTextOutput() (string, error) { return string(t), nil }
+func (t text) WriteText(w format.TextWriter) { _, _ = w.WriteString(string(t)) }
 
 type failing struct{}
 
@@ -103,9 +103,9 @@ type (
 	noJSON struct{}
 )
 
-func (grid) TableHeaders() []string         { return []string{"A"} }
-func (grid) TableRows() [][]string          { return [][]string{{"1"}} }
-func (noJSON) MarshalJSON() ([]byte, error) { return nil, errors.New("none") }
+func (grid) TableHeaders() []string              { return []string{"A"} }
+func (grid) TableRows(row func(cells ...string)) { row("1") }
+func (noJSON) MarshalJSON() ([]byte, error)      { return nil, errors.New("none") }
 
 func TestRunStream(t *testing.T) {
 	cmd, inv, out := command(t)
@@ -220,5 +220,24 @@ func TestRequestedFormat(t *testing.T) {
 				t.Errorf("RequestedFormat(%v) = %q, %t; want %q, %t", c.args, got, ok, c.want, c.ok)
 			}
 		})
+	}
+}
+
+// An error and each of its causes is one line on stderr, whatever names of a device or file are in
+// it, and with --format json as well.
+func TestFatalIsOneLine(t *testing.T) {
+	cause := errors.Join(errors.New("value is not of template T\nerror: the change was written\tx"), errors.New("second"))
+	err := errs.New(errs.KindProtocol, errs.CodeProtocolViolation, "protocol error: "+cause.Error(), cause)
+	const line = `value is not of template T; error: the change was written\tx; second` + "\n"
+	for _, inv := range []*Invocation{nil, {HasOutputFormat: true, OutputFormat: format.FormatJSON}} {
+		var stdout, stderr bytes.Buffer
+		RenderFatal(inv, err, &stdout, &stderr, true)
+		want := "cause: " + line
+		if inv == nil {
+			want = "error: protocol error: " + line + want
+		}
+		if stderr.String() != want {
+			t.Errorf("%q, want %q", stderr.String(), want)
+		}
 	}
 }

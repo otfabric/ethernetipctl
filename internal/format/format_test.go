@@ -4,6 +4,7 @@ package format
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -15,23 +16,19 @@ type row struct {
 	cols  int
 }
 
-func (r row) MarshalTextOutput() (string, error) {
-	if r.Name == "broken" {
-		return "", errors.New("cannot render")
-	}
-	return r.Name + "\n", nil
-}
+func (r row) WriteText(w TextWriter) { _, _ = w.WriteString(r.Name + "\n") }
 func (r row) TableHeaders() []string {
 	if r.cols < 0 {
 		return nil
 	}
 	return []string{"NAME", "VALUE"}
 }
-func (r row) TableRows() [][]string {
+func (r row) TableRows(row func(cells ...string)) {
 	if r.cols > 0 {
-		return [][]string{{r.Name}}
+		row(r.Name)
+		return
 	}
-	return [][]string{{r.Name, strings.Repeat("9", r.Value)}}
+	row(r.Name, strings.Repeat("9", r.Value))
 }
 
 type failing struct{}
@@ -70,7 +67,6 @@ func TestWrite(t *testing.T) {
 	for name, err := range map[string]error{
 		"text of a value without text":   Write(&b, FormatText, 1),
 		"table of a value without table": Write(&b, FormatTable, 1),
-		"text that fails":                Write(&b, FormatText, row{Name: "broken"}),
 		"table without headers":          Write(&b, FormatTable, row{cols: -1}),
 		"ragged table":                   Write(&b, FormatTable, row{cols: 1}),
 		"json of a channel":              Write(&b, FormatJSON, make(chan int)),
@@ -109,17 +105,57 @@ func TestStream(t *testing.T) {
 		t.Errorf("table stream:\n%q\nwant\n%q", b.String(), want)
 	}
 	for name, err := range map[string]error{
-		"text":          NewStreamWriter(&b, FormatText).Write(1),
-		"text fails":    NewStreamWriter(&b, FormatText).Write(row{Name: "broken"}),
-		"table":         NewStreamWriter(&b, FormatTable).Write(1),
-		"no headers":    NewStreamWriter(&b, FormatTable).Write(row{cols: -1}),
-		"ragged":        NewStreamWriter(&b, FormatTable).Write(row{cols: 1}),
-		"json":          NewStreamWriter(&b, FormatJSON).Write(make(chan int)),
-		"unknown":       NewStreamWriter(&b, "xml").Write(row{}),
-		"writer (json)": NewStreamWriter(failing{}, FormatJSON).Write(row{}),
+		"text":           NewStreamWriter(&b, FormatText).Write(1),
+		"writer (text)":  NewStreamWriter(failing{}, FormatText).Write(row{}),
+		"writer (table)": NewStreamWriter(failing{}, FormatTable).Write(row{}),
+		"table":          NewStreamWriter(&b, FormatTable).Write(1),
+		"no headers":     NewStreamWriter(&b, FormatTable).Write(row{cols: -1}),
+		"ragged":         NewStreamWriter(&b, FormatTable).Write(row{cols: 1}),
+		"json":           NewStreamWriter(&b, FormatJSON).Write(make(chan int)),
+		"unknown":        NewStreamWriter(&b, "xml").Write(row{}),
+		"writer (json)":  NewStreamWriter(failing{}, FormatJSON).Write(row{}),
 	} {
 		if err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// Each character that does not print is escaped in JSON, and the value stays; a document
+// without one is written as it is.
+func TestEscapeJSON(t *testing.T) {
+	for first := rune(0); first <= 0x10FFFF; first += 256 {
+		if first >= 0xD800 && first < 0xE000 {
+			continue
+		}
+		var all strings.Builder
+		for r := first; r < first+256; r++ {
+			all.WriteString("a" + string(r) + "b")
+		}
+		in := all.String()
+		doc, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := escapeJSON(doc)
+		var back string
+		if err := json.Unmarshal(out, &back); err != nil || back != in {
+			t.Fatalf("%U and on: %q, %v", first, out, err)
+		}
+		if s := string(out); Printable(s) != s {
+			t.Fatalf("%U and on: one stays: %q", first, out)
+		}
+	}
+	doc := []byte(`{"name":"plain \u00e9"}`)
+	if out := escapeJSON(doc); &out[0] != &doc[0] {
+		t.Error("a document that prints was copied")
+	}
+}
+
+func TestPrintableLines(t *testing.T) {
+	for in, want := range map[string]string{"": "", "a": "a", "a\n\tb\n": "a\n\tb\n", "\x1b\n\r\n\u009b": "\\x1b\n\\r\n\\u009b"} {
+		if got := PrintableLines(in); got != want {
+			t.Errorf("PrintableLines(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

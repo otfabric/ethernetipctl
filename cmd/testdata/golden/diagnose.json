@@ -18,10 +18,12 @@
     },
     {
       "detail": {
+        "device_status": 0,
         "product_name": "test adapter",
         "revision": "3.7",
-        "state": "operational",
-        "status": "0x0000",
+        "state": 3,
+        "state_name": "operational",
+        "status_flags": "",
         "vendor_id": 1
       },
       "duration_ms": "<dynamic>",
@@ -30,7 +32,15 @@
     },
     {
       "detail": {
-        "services": "Communications"
+        "services": [
+          {
+            "capabilities": 288,
+            "name": "Communications",
+            "tcp": true,
+            "udp": true,
+            "version": 1
+          }
+        ]
       },
       "duration_ms": "<dynamic>",
       "name": "list-services",
@@ -40,7 +50,7 @@
       "detail": {
         "product_code": 42,
         "product_name": "test adapter",
-        "serial_number": "0x12345678"
+        "serial_number": 305419896
       },
       "duration_ms": "<dynamic>",
       "name": "identity",
@@ -49,9 +59,9 @@
     {
       "detail": {
         "gateway": "0.0.0.0",
+        "interface_status": 1,
         "ip": "127.0.0.1",
-        "mask": "0.0.0.0",
-        "status": 1
+        "mask": "0.0.0.0"
       },
       "duration_ms": "<dynamic>",
       "name": "tcpip-interface",

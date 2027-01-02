@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"net"
 	"strings"
 	"sync"
@@ -14,11 +16,12 @@ import (
 	"time"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/client"
 	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/leakcheck"
-	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // The samples waiting for the output are bounded in number and in data: the oldest are
@@ -55,9 +58,9 @@ func TestSamplerQueueIsBounded(t *testing.T) {
 
 // startIOServer starts a go-ethernetip adapter on loopback with input assembly 100 and the
 // input-only heartbeat point 152.
-func startIOServer(t *testing.T) (string, *server.Assembly) {
+func startIOServer(t *testing.T, opts ...server.Option) (string, *server.Assembly) {
 	t.Helper()
-	srv, err := server.New(server.WithIOAddress("127.0.0.1:0"))
+	srv, err := server.New(append(opts, server.WithIOAddress("127.0.0.1:0"))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +71,12 @@ func startIOServer(t *testing.T) (string, *server.Assembly) {
 	if _, err := srv.AddAssembly(152, server.AssemblyInputOnly, 0); err != nil {
 		t.Fatal(err)
 	}
+	return serve(t, srv), in
+}
+
+// serve runs srv on loopback until the test ends, and returns its address.
+func serve(t *testing.T, srv *server.Server) string {
+	t.Helper()
 	if err := srv.Listen("127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +88,7 @@ func startIOServer(t *testing.T) (string, *server.Assembly) {
 			t.Errorf("Serve returned %v", err)
 		}
 	})
-	return srv.Addr().String(), in
+	return srv.Addr().String()
 }
 
 // While the output takes no samples the queue stays within its bound, and an interrupt
@@ -124,7 +133,7 @@ func TestIOWithAStalledOutput(t *testing.T) {
 
 	release := make(chan struct{})
 	var writes atomic.Int64
-	write := func(*types.IOSample) error {
+	write := func(any) error {
 		if writes.Add(1) > 1 {
 			<-release // the output stalls after the first sample
 		}
@@ -247,5 +256,67 @@ func TestSamplerDoesNotKeepTheBorrowedData(t *testing.T) {
 	q := s.take()
 	if len(q) != 2 || q[0].Data != "01020304" || q[1].Data != "eeeeeeee" {
 		t.Fatalf("samples %+v", q)
+	}
+}
+
+// onClosed closes its channel when the target closed a connection.
+type onClosed struct {
+	ethernetip.NopMetrics
+	c chan struct{}
+}
+
+var _ ethernetip.ServerMetrics = onClosed{}
+
+func (o onClosed) OnHandled(net.Addr, cip.Service, cip.GeneralStatus, time.Duration) {
+}
+func (o onClosed) OnConnectionOpened(net.Addr, ethernetip.ConnectionInfo)        {}
+func (o onClosed) OnConnectionClosed(net.Addr, ethernetip.ConnectionInfo, error) { close(o.c) }
+
+// The connection is closed when the stream ends, and not when its last records are written: they
+// have their time after it, and the stream is complete.
+func TestIOClosesBeforeItsLastRecords(t *testing.T) {
+	old := writeGrace
+	t.Cleanup(func() { writeGrace = old })
+	writeGrace = time.Minute
+	closed := onClosed{c: make(chan struct{})}
+	addr, _ := startIOServer(t, server.WithMetrics(closed))
+	g := config.NewGlobal()
+	g.Timeout = 5 * time.Second
+	var stderr bytes.Buffer
+	cfg := config.IOConfig{IOAddress: "127.0.0.1:0", Duration: time.Second, IOConnConfig: config.IOConnConfig{
+		ConnectionPathConfig: config.ConnectionPathConfig{Output: 152, Input: 100}, InputSize: 32, RPI: 5 * time.Millisecond, TimeoutMultiplier: 7}}
+	wrote := 0
+	code, err := Env{Global: g, Stderr: &stderr}.IO(t.Context(), addr, cfg, func(any) error {
+		select {
+		case <-closed.c:
+			wrote++
+			return nil
+		case <-time.After(30 * time.Second):
+			return errors.New("the connection is still open")
+		}
+	}, &stderr)
+	if code != 0 || err != nil || wrote == 0 || !strings.Contains(stderr.String(), fmt.Sprintf("%d sample(s) written; ", wrote)) || !strings.Contains(stderr.String(), "; state connected\n") {
+		t.Errorf("exit %d, %v, %d records\n%s", code, err, wrote, stderr.String())
+	}
+}
+
+// nextTriad says what the next connection gets, at the end of the count too: 1 comes after 65535,
+// for 0 is no number of a connection.
+func TestNextTriad(t *testing.T) {
+	c, err := client.New("127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// nextTriad takes a number itself, and another when that is the last of the count.
+	for last, want := range map[uint16]uint16{1: 3, math.MaxUint16 - 3: math.MaxUint16 - 1, math.MaxUint16 - 2: math.MaxUint16, math.MaxUint16 - 1: 2, math.MaxUint16: 2} {
+		for range math.MaxUint16 + 1 {
+			if c.NewTriad().Serial == last {
+				break
+			}
+		}
+		said := nextTriad(c)
+		if got := c.NewTriad(); said.Serial != want || got != said {
+			t.Errorf("after %d: said %v, the connection has %v, want the number %d", last, said, got, want)
+		}
 	}
 }

@@ -3,6 +3,7 @@
 package eip
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -58,10 +59,10 @@ func TestWriteFileReplacesTheNameOnly(t *testing.T) {
 		if !sameFile(project, out) {
 			t.Errorf("%s is not seen to be the project", out)
 		}
-		if err := writeFile(out, []byte("code"), false); codeOf(err) != errs.CodeOutputFileCreateFailed || contentOf(t, out) != "project" {
+		if err := writeFile(out, octets("code"), false); codeOf(err) != errs.CodeOutputFileCreateFailed || contentOf(t, out) != "project" {
 			t.Errorf("%s without force: %v", out, err)
 		}
-		if err := writeFile(out, []byte("code"), true); err != nil {
+		if err := writeFile(out, octets("code"), true); err != nil {
 			t.Fatal(err)
 		}
 		if contentOf(t, out) != "code" || contentOf(t, project) != "project" || sameFile(project, out) {
@@ -87,7 +88,7 @@ func TestWriteFileOneWinner(t *testing.T) {
 			for j := range data {
 				data[j] = 'a' + byte(i)
 			}
-			if err := writeFile(path, data, false); err == nil {
+			if err := writeFile(path, octets(string(data)), false); err == nil {
 				wins.Add(1)
 			} else if codeOf(err) != errs.CodeOutputFileCreateFailed {
 				t.Errorf("%v", err)
@@ -110,10 +111,10 @@ func TestWriteFileFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, force := range []bool{false, true} {
-		if err := writeFile(sub, []byte("x"), force); codeOf(err) != errs.CodeOutputFileCreateFailed {
+		if err := writeFile(sub, octets("x"), force); codeOf(err) != errs.CodeOutputFileCreateFailed {
 			t.Errorf("a directory, force %t: %v", force, err)
 		}
-		if err := writeFile(filepath.Join(dir, "no", "x"), []byte("x"), force); codeOf(err) != errs.CodeOutputFileCreateFailed {
+		if err := writeFile(filepath.Join(dir, "no", "x"), octets("x"), force); codeOf(err) != errs.CodeOutputFileCreateFailed {
 			t.Errorf("no directory, force %t: %v", force, err)
 		}
 	}
@@ -121,10 +122,10 @@ func TestWriteFileFails(t *testing.T) {
 
 	// The way for a file system without hard links keeps to the same rules.
 	path := filepath.Join(dir, "x")
-	if err := createFile(path, []byte("one")); err != nil || contentOf(t, path) != "one" {
+	if err := createFile(path, octets("one")); err != nil || contentOf(t, path) != "one" {
 		t.Errorf("%v", err)
 	}
-	if err := createFile(path, []byte("two")); codeOf(err) != errs.CodeOutputFileCreateFailed || contentOf(t, path) != "one" {
+	if err := createFile(path, octets("two")); codeOf(err) != errs.CodeOutputFileCreateFailed || contentOf(t, path) != "one" {
 		t.Errorf("a name that exists: %v", err)
 	}
 	if err := createFile(filepath.Join(dir, "no", "x"), nil); codeOf(err) != errs.CodeOutputFileCreateFailed {
@@ -134,7 +135,7 @@ func TestWriteFileFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fill(f, []byte("x")); codeOf(err) != errs.CodeOutputFileWriteFailed {
+	if err := fill(f, octets("x")); codeOf(err) != errs.CodeOutputFileWriteFailed {
 		t.Errorf("a write that fails: %v", err)
 	}
 }
@@ -152,10 +153,10 @@ func TestWriteFileLinks(t *testing.T) {
 		if err := os.Symlink(to, link); err != nil {
 			t.Skipf("no symbolic links here: %v", err)
 		}
-		if err := writeFile(link, []byte("x"), false); codeOf(err) != errs.CodeOutputFileCreateFailed {
+		if err := writeFile(link, octets("x"), false); codeOf(err) != errs.CodeOutputFileCreateFailed {
 			t.Errorf("%s without force: %v", to, err)
 		}
-		if err := writeFile(link, []byte("x"), true); err != nil {
+		if err := writeFile(link, octets("x"), true); err != nil {
 			t.Errorf("%s: %v", to, err)
 		}
 		st, err := os.Lstat(link)
@@ -172,7 +173,7 @@ func TestWriteFileLinks(t *testing.T) {
 
 // With --force, a device is written to and not replaced.
 func TestWriteFileDevice(t *testing.T) {
-	if err := writeFile(os.DevNull, []byte("x"), true); err != nil {
+	if err := writeFile(os.DevNull, octets("x"), true); err != nil {
 		t.Errorf("%s: %v", os.DevNull, err)
 	}
 	if st, err := os.Stat(os.DevNull); err != nil || st.Mode().IsRegular() {
@@ -180,5 +181,12 @@ func TestWriteFileDevice(t *testing.T) {
 	}
 	if err := writeDevice(filepath.Join(t.TempDir(), "none"), nil); codeOf(err) != errs.CodeOutputFileCreateFailed {
 		t.Errorf("no device: %v", err)
+	}
+}
+
+func octets(s string) func(io.Writer) error {
+	return func(w io.Writer) error {
+		_, err := io.WriteString(w, s)
+		return err
 	}
 }

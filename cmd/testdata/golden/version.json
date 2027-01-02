@@ -1,0 +1,15 @@
+{
+  "built": "<dynamic>",
+  "commit": "<dynamic>",
+  "go": "<dynamic>",
+  "libraries": [
+    {
+      "name": "go-ethernetip",
+      "version": "<dynamic>"
+    }
+  ],
+  "name": "ethernetipctl",
+  "platform": "<dynamic>",
+  "tag": "<dynamic>",
+  "version": "<dynamic>"
+}

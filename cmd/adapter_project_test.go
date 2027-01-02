@@ -35,6 +35,7 @@ func (a *adapterRun) detail(t *testing.T, event string) []string {
 // The project as a controller, by the commands of the tool: its tags, their access, what a
 // scenario sets, and a write whose answer is lost and which was done all the same.
 func TestAdapterProject(t *testing.T) {
+	t.Parallel()
 	a := startAdapter(t, "--project", lineL5X, "--allow-client", "127.0.0.1", "--scenario", scenarioFile(t, `
 steps:
   - {at: 0s, set: [{tag: LineSpeed, type: DINT, value: "600"}, {tag: Pump1.Speed, type: DINT, value: "1450"}]}
@@ -51,7 +52,7 @@ faults:
 	if kind, code := run(t, "tag", "read", a.addr, "Produced", "--format", "json").want(t, 6).errorCode(t); kind != "refused" || code != "resource_unavailable" {
 		t.Errorf("a refused read: %s %s", kind, code)
 	}
-	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "7", "--yes", "--timeout", "300ms").want(t, 5)
+	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "7", "--yes", "--timeout", patience.String()).want(t, 5)
 	run(t, "tag", "read", a.addr, "LineSpeed").want(t, 0).has(t, " 7")
 	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "8", "--yes").want(t, 0)
 	// What the project does not permit.
@@ -72,7 +73,7 @@ faults:
 func TestAdapterProjectAdmission(t *testing.T) {
 	a := startAdapter(t, "--project", adapterL5X, "--allow-client", "192.0.2.7", "--allow-client", "198.51.100.0/24", "--requests")
 	for _, args := range [][]string{{"identify", a.addr}, {"tag", "read", a.addr, "Count"}, {"tag", "write", a.addr, "Count", "--type", "DINT", "--value", "1", "--yes"}} {
-		if r := run(t, append(args, "--timeout", "1s")...); r.code == 0 {
+		if r := run(t, append(args, "--timeout", patience.String())...); r.code == 0 {
 			t.Errorf("%v was served: %s", args, r.stdout)
 		}
 	}
@@ -153,6 +154,8 @@ func TestAdapterProjectInvalid(t *testing.T) {
 		{"model", with("--config", "../testdata/adapter.yaml"), code, "--config"},
 		{"demo tags", with("--logix"), code, "--logix"},
 		{"echo", with("--echo"), code, "--echo"},
+		{"max-io-timeout", with("--max-io-timeout", "10m"), code, "--max-io-timeout"},
+		{"max-io-production", with("--max-io-production", "1"), code, "--max-io-production"},
 		{"identity", with("--product-name", "x"), code, "--product-name"},
 		{"scenario alone", []string{"--scenario", scenarioYAML}, code, "--project"},
 		{"check alone", []string{"--check"}, code, "--project"},
@@ -207,6 +210,7 @@ func TestAdapterProjectInvalid(t *testing.T) {
 // The values go on changing while the adapter runs, and repeat; a stop in the middle, also
 // of a fault that waits, ends it cleanly.
 func TestAdapterScenarioRepeats(t *testing.T) {
+	t.Parallel()
 	a := startAdapter(t, "--project", adapterL5X, "--allow-any-client", "--scenario", scenarioFile(t, `
 repeat: 40ms
 steps:
@@ -218,7 +222,7 @@ faults:
 	for _, want := range []string{" 1\n", " 2\n", " 1\n"} {
 		eventually(t, "Count ="+want, func() bool { return strings.Contains(run(t, "tag", "read", a.addr, "Count").stdout+"\n", want) })
 	}
-	run(t, "tag", "read", a.addr, "Speed", "--timeout", "200ms").want(t, 5)
+	run(t, "tag", "read", a.addr, "Speed", "--timeout", patience.String()).want(t, 5)
 	if code := a.stop(t); code != 0 || a.events(t)["scenario-ended"] != 0 {
 		t.Errorf("exit %d: %s", code, a.stdout.String())
 	}

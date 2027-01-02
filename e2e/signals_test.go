@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// Signals sent to the built binary: Ctrl-C (SIGINT) and SIGTERM end a stream normally
+// Signals sent to the built binary: Ctrl-C (SIGINT), SIGTERM and SIGHUP end a stream normally
 // (0) and a one-shot command with 130, as docs/exitcodes.md says. The process must end
 // promptly, and its stdout must stay valid JSON.
 
@@ -39,7 +39,12 @@ func start(t *testing.T, args ...string) *proc {
 	if bin == "" {
 		t.Fatal("ETHERNETIPCTL_E2E_BIN is not set; run make e2e")
 	}
-	p := &proc{cmd: exec.Command(bin, args...), lines: make(chan string, 1024), done: make(chan struct{})}
+	return startCommand(t, exec.Command(bin, args...))
+}
+
+func startCommand(t *testing.T, cmd *exec.Cmd) *proc {
+	t.Helper()
+	p := &proc{cmd: cmd, lines: make(chan string, 1024), done: make(chan struct{})}
 	out, err := p.cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +138,7 @@ func startAdapter(t *testing.T, extra ...string) (*proc, string) {
 }
 
 func TestSignalAdapter(t *testing.T) {
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
 			a, _ := startAdapter(t)
 			if code := a.signal(t, sig); code != 0 {
@@ -149,11 +154,11 @@ func TestSignalAdapter(t *testing.T) {
 }
 
 func TestSignalIO(t *testing.T) {
-	_, addr := startAdapter(t)
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	a, addr := startAdapter(t)
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
 			io := start(t, "io", addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
-				"--rpi", "10ms", "--io-address", "127.0.0.1:0", "--format", "json")
+				"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--format", "json")
 			io.waitLine(t, `"seq":1`)
 			if code := io.signal(t, sig); code != 0 {
 				t.Errorf("io after %v: exit %d, want 0\n%s", sig, code, io.errOut())
@@ -162,12 +167,13 @@ func TestSignalIO(t *testing.T) {
 			if !strings.Contains(io.errOut(), "sample(s) written") {
 				t.Errorf("no summary on stderr:\n%s", io.errOut())
 			}
+			closedInOrder(t, a)
 		})
 	}
 }
 
 func TestSignalDiscover(t *testing.T) {
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
 			silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
 			if err != nil {

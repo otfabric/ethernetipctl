@@ -14,10 +14,10 @@ func TestLoadModelSize(t *testing.T) {
 	if err := os.WriteFile(big, []byte(strings.Repeat("#", MaxModelSize+1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(big); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, err := Load(t.Context(), big); err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("model of %d octets: %v", MaxModelSize+1, err)
 	}
-	if _, err := Load(filepath.Join(dir, "missing.yaml")); err == nil {
+	if _, err := Load(t.Context(), filepath.Join(dir, "missing.yaml")); err == nil {
 		t.Fatal("missing model loaded")
 	}
 }

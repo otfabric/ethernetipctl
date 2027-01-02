@@ -22,8 +22,15 @@ import (
 // debug trace goes.
 type Env struct {
 	Global *config.Global
-	// Stderr receives the --debug trace and progress messages.
+	// Stderr receives the --debug trace and progress messages. A write to it must not wait for
+	// a reader (format.Notes): it is made while a connection is open.
 	Stderr io.Writer
+	// PortVariable is the environment variable that the default port comes from; "" for none.
+	PortVariable string
+	// change follows the change that the command makes; nil for none.
+	change *change
+	// listener opens the socket of `discover`; nil for one of the host.
+	listener client.PacketListener
 }
 
 // Timeout returns the timeout of connecting and of each request.
@@ -85,6 +92,9 @@ func (e Env) dial(ctx context.Context, t config.Target, route cip.Path, extra ..
 	opts := []client.Option{client.WithTimeout(e.Timeout()), client.WithLogger(e.Logger())}
 	if len(route) > 0 {
 		opts = append(opts, client.WithRoute(route))
+	}
+	if e.change != nil {
+		opts = append(opts, client.WithMetrics(e.change))
 	}
 	opts = append(opts, extra...)
 	c, err := client.New(t.Addr(), opts...)

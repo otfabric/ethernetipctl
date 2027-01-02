@@ -37,6 +37,14 @@ func RouteFromFlagOnly(cmd *cobra.Command) {
 	f.Usage = strings.TrimSuffix(f.Usage, " [env: "+routeEnv+"]") + " (only from the command line: a change does not take " + routeEnv + ")"
 }
 
+// FromVariable returns variable when it gives flag of cmd its value, and "" otherwise.
+func FromVariable(cmd *cobra.Command, flag, variable string) string {
+	if os.Getenv(variable) == "" || cmd.Flags().Changed(flag) {
+		return ""
+	}
+	return variable
+}
+
 // RequireRouteChoice refuses cmd, a command of RouteFromFlagOnly, when ETHERNETIPCTL_ROUTE is
 // set and --route is not given: a change must neither follow the variable in silence nor
 // reach the host itself where the device behind it was meant. --route, also an empty one, is

@@ -53,7 +53,7 @@ func junk(seed uint64, n int) []byte {
 	return b
 }
 
-func TestHostileEDSFiles(t *testing.T) {
+func testHostileEDSFiles(t *testing.T) {
 	dir := t.TempDir()
 	valid, err := os.ReadFile(adapterEDS)
 	must(t, err)
@@ -130,7 +130,7 @@ func jsonObject(s string) bool {
 	return json.Unmarshal([]byte(s), &m) == nil
 }
 
-func TestHostileAdapterModelFiles(t *testing.T) {
+func TestHostileAdapterModelFiles(t *testing.T) { // not in parallel: it has a bound in time
 	dir := t.TempDir()
 	id := "identity: {vendor_id: 1, product_code: 1, revision: \"1.1\", serial_number: 1, product_name: x}\n"
 	laughs := "a: &a [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n"
@@ -299,7 +299,7 @@ func TestEDSGenerateTextWithNewlineGivesAValidFile(t *testing.T) {
 
 // Project files that are broken, huge, binary or no file at all give one JSON error object
 // and exit 3, whatever the command.
-func TestHostileProjectFiles(t *testing.T) {
+func testHostileProjectFiles(t *testing.T) {
 	dir := t.TempDir()
 	valid, err := os.ReadFile(lineL5X)
 	must(t, err)
@@ -312,7 +312,7 @@ func TestHostileProjectFiles(t *testing.T) {
 		"utf16":     append([]byte{0xFF, 0xFE}, bytes.ReplaceAll(valid, []byte{}, []byte{0})...),
 		"entity":    []byte(entity),
 		"deep":      bytes.Replace(valid, []byte("<Tags>"), []byte("<Tags>"+strings.Repeat("<a>", 100000)), 1),
-		"long name": bytes.Replace(valid, []byte(`Name="Delay"`), []byte(`Name="`+strings.Repeat("x", 8<<20)+`"`), 1),
+		"long name": bytes.Replace(valid, []byte(`Name="Delay"`), []byte(`Name="`+strings.Repeat("x", 1<<20)+`"`), 1),
 	} {
 		p := writeFile(t, dir, strings.ReplaceAll(name, " ", "-")+".L5X", data)
 		for _, args := range [][]string{

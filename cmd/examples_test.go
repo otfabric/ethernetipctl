@@ -14,6 +14,7 @@ import (
 // flags exist, their values can be held, and the arguments are as many as it wants. docsync
 // looks at those in the documents.
 func TestExamplesOfTheHelpParse(t *testing.T) {
+	t.Parallel()
 	words := regexp.MustCompile(`'[^']*'|"[^"]*"|[^\s'"]+`)
 	n := 0
 	var walk func(c *cobra.Command)

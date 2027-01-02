@@ -82,7 +82,7 @@ func TestSpecConnectionBounds(t *testing.T) {
 // Output files are created for the user only.
 func TestWriteOutputMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out.eds")
-	if _, err := WriteOutput(path, "EDS", []byte("x"), false); err != nil {
+	if _, err := WriteOutput(path, "EDS", octets("x"), false); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(path)
@@ -120,7 +120,7 @@ func TestWriteOutputWriteFails(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("/dev/full is Linux")
 	}
-	_, err := WriteOutput("/dev/full", "EDS", []byte("x"), true)
+	_, err := WriteOutput("/dev/full", "EDS", octets("x"), true)
 	if codeOf(err) != errs.CodeOutputFileWriteFailed {
 		t.Fatalf("write to /dev/full: %v", err)
 	}
@@ -156,7 +156,11 @@ func TestTagValueRanges(t *testing.T) {
 		{"SINT", "-128", int64(-128)},
 		{"USINT", "255", uint64(255)},
 		{"REAL", "3.4e38", 3.4e38},
-		{"REAL", "-inf", "-Inf"},
+		{"REAL", "-3.4e38", -3.4e38},
+		// Rounded once: a float64 in between would give 1 for the first and a number too large
+		// for the second.
+		{"REAL", "1.00000005960464477539062500001", 1.0000001},
+		{"REAL", "3.40282356779733661637539395458e38", 3.4028235e38},
 		{"LREAL", "1e300", 1e300},
 	} {
 		v, vals, err := tagValue(tc.typ, tc.value)
@@ -165,7 +169,9 @@ func TestTagValueRanges(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ typ, value, msg string }{
-		{"REAL", "3.5e38", "invalid value: 3.5e+38 does not fit REAL"},
+		{"REAL", "3.5e38", `invalid REAL value "3.5e38"`},
+		{"REAL", "-inf", `invalid REAL value "-inf": not a decimal number`},
+		{"LREAL", "NaN", `invalid LREAL value "NaN": not a decimal number`},
 		{"SINT", "300", "invalid value: 300 does not fit SINT"},
 		{"USINT", "256", "invalid value: 256 does not fit USINT"},
 		{"UDINT", "-1", `invalid UDINT value "-1"`},

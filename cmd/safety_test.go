@@ -3,7 +3,9 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"net"
 	"path/filepath"
@@ -23,7 +25,7 @@ import (
 // unconfirmed are the changes of a device, each with all it needs but --yes.
 func unconfirmed(addr string) map[string][]string {
 	data := strings.Repeat("07", 32)
-	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	heartbeat := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}
 	return map[string][]string{
 		"write":                      {"write", addr, "@0xF5/1/8", "--type", "USINT", "--value", "5"},
 		"reset":                      {"reset", addr},
@@ -33,10 +35,11 @@ func unconfirmed(addr string) map[string][]string {
 		"tag write of a bit":         {"tag", "write", addr, "Flags.3", "--type", "DINT", "--value", "1"},
 		"tag write-many":             {"tag", "write-many", addr, "Count=DINT:7", "Flags=DINT:1"},
 		"forward-open --config-data": append([]string{"forward-open", addr, "--config-data", "0102"}, heartbeat...),
+		"forward-close":              {"forward-close", addr, "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
 		"io --config-data":           append([]string{"io", addr, "--config-data", "0102", "--io-address", "127.0.0.1:0"}, heartbeat...),
-		"io with output data": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms",
+		"io with output data": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 			"--output-data", data, "--io-address", "127.0.0.1:0"},
-		"io with zeros": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms",
+		"io with zeros": {"io", addr, "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 			"--io-address", "127.0.0.1:0"},
 	}
 }
@@ -44,7 +47,7 @@ func unconfirmed(addr string) map[string][]string {
 // Without --yes a change is refused before a connection to the device, whatever the
 // environment has. The first connection that the listener gets is the one this test makes.
 func TestNoChangeWithoutYesOpensAConnection(t *testing.T) {
-	for _, v := range []string{"YES", "CONFIRM", "FORCE", "WRITE_YES", "RESET_YES", "TAG_YES", "TAG_WRITE_YES", "ASSEMBLY_YES", "IO_YES", "FORWARD_OPEN_YES"} {
+	for _, v := range []string{"YES", "CONFIRM", "FORCE", "WRITE_YES", "RESET_YES", "TAG_YES", "TAG_WRITE_YES", "ASSEMBLY_YES", "IO_YES", "FORWARD_OPEN_YES", "FORWARD_CLOSE_YES"} {
 		t.Setenv("ETHERNETIPCTL_"+v, "true")
 	}
 	t.Setenv("ETHERNETIPCTL_CONNECTED", "true") // a default of the reading commands
@@ -60,7 +63,7 @@ func TestNoChangeWithoutYesOpensAConnection(t *testing.T) {
 				t.Errorf("%s %v: exit %d\n%s", name, more, r.code, r.stdout)
 				continue
 			}
-			if kind, code := r.errorCode(t); kind != "usage" || code != "confirmation_required" || !strings.Contains(r.stdout, "nothing was sent") {
+			if kind, code := r.errorCode(t); kind != "usage" || code != "confirmation_required" || !strings.Contains(r.stdout, "nothing was sent") || r.outcome(t) != "not_sent" {
 				t.Errorf("%s %v: %s", name, more, r.stdout)
 			}
 		}
@@ -111,36 +114,51 @@ func TestWhichFlagsTakeTheEnvironment(t *testing.T) {
 
 // A change that the device does not answer is sent once, is not repeated over another
 // connection, and ends with a code that leaves its outcome open: 4 when the connection is
-// lost, 5 when nothing comes. tag write-many has the outcome "unknown" in its result.
+// lost, 5 when nothing comes. io closes what it may have opened, and sends nothing else. tag write-many has the outcome "unknown" in its result.
 func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
+	t.Parallel()
 	for _, silent := range []bool{false, true} {
-		d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return silent })
-		code, want, timeout := 4, "connection_lost", "5s"
-		if silent {
-			code, want, timeout = 5, "request_timeout", "300ms"
-		}
-		changes := unconfirmed(d.addr)
-		changes["forward-close"] = []string{"forward-close", d.addr, "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"}
-		for _, name := range slices.Sorted(maps.Keys(changes)) {
-			args := append(changes[name], "--timeout", timeout, "--format", "json")
-			if name != "forward-close" {
-				args = append(args, "--yes")
-			}
-			before := d.requests.Load()
-			r := run(t, args...)
-			if name == "tag write-many" {
-				m := r.want(t, 7).json(t)
-				if e, _ := m["exchange_error"].(map[string]any); outcomes(t, m) != "unknown unknown" || e["code"] != want {
-					t.Errorf("%s: %s", name, r.stdout)
+		for name := range unconfirmed("") {
+			t.Run(fmt.Sprintf("%s, silent %v", name, silent), func(t *testing.T) {
+				t.Parallel()
+				var mu sync.Mutex
+				var requests [][]byte
+				d := startFakeDevice(t, func(_ net.Conn, _ encapHeader, data []byte) bool {
+					mu.Lock()
+					defer mu.Unlock()
+					requests = append(requests, data[16:]) // the CIP request
+					return silent
+				})
+				code, want, timeout := 4, "connection_lost", "5s"
+				if silent {
+					code, want, timeout = 5, "request_timeout", "2s" // in which a slow machine has sent it
 				}
-			} else {
-				if _, c := r.want(t, code).errorCode(t); c != want {
-					t.Errorf("%s: code %s, want %s", name, c, want)
+				r := run(t, append(unconfirmed(d.addr)[name], "--timeout", timeout, "--format", "json", "--yes")...)
+				if name == "tag write-many" {
+					m := r.want(t, 7).json(t)
+					if e, _ := m["exchange_error"].(map[string]any); outcomes(t, m) != "unknown unknown" || e["code"] != want {
+						t.Errorf("%s", r.stdout)
+					}
+				} else {
+					if _, c := r.want(t, code).errorCode(t); c != want || r.outcome(t) != "unknown" {
+						t.Errorf("want code %s and the outcome unknown:\n%s", want, r.stdout)
+					}
 				}
-			}
-			if n := d.requests.Load() - before; n != 1 {
-				t.Errorf("%s (silent %v): %d requests, want 1", name, silent, n)
-			}
+				mu.Lock()
+				defer mu.Unlock()
+				if len(requests) == 0 {
+					t.Fatal("no request")
+				}
+				// What follows is nothing, and for io the Forward_Close of the connection that it asked for.
+				body := func(b []byte) []byte { return b[2+2*int(b[1]):] }
+				for i, b := range requests[1:] {
+					first := requests[0]
+					if !strings.HasPrefix(name, "io ") || first[0] != 0x54 || !toConnectionManager(slices.Concat(make([]byte, 16), b)) ||
+						b[0] != 0x4E || !bytes.Equal(body(b)[2:10], body(first)[10:18]) {
+						t.Errorf("request %d after % X: % X", i+2, first, b)
+					}
+				}
+			})
 		}
 	}
 }
@@ -149,14 +167,25 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 // them, send services that read and nothing else, over a connection too. The authorizer
 // sees each service, also those in a Multiple_Service_Packet.
 func TestReadingCommandsSendOnlyReads(t *testing.T) {
-	reads := map[cip.Service]bool{
+	t.Parallel()
+	// From 0x4B on, what a code means depends on the class: 0x4E closes a connection, or writes
+	// bits of a tag. A name of a tag is of the class Symbol.
+	const template = cip.Class(0x6C)
+	type of struct {
+		class   cip.Class
+		service cip.Service
+	}
+	common := map[cip.Service]bool{
 		0x01: true, // Get_Attributes_All
 		0x03: true, // Get_Attribute_List
 		0x0A: true, // Multiple_Service_Packet
 		0x0E: true, // Get_Attribute_Single
-		0x4C: true, // Read_Tag, and Read_Template of class 0x6C
-		0x52: true, // Read_Tag_Fragmented
-		0x55: true, // Get_Instance_Attribute_List
+	}
+	reads := map[of]bool{
+		{cip.ClassSymbol, 0x4C}: true, // Read_Tag
+		{template, 0x4C}:        true, // Read_Template
+		{cip.ClassSymbol, 0x52}: true, // Read_Tag_Fragmented
+		{cip.ClassSymbol, 0x55}: true, // Get_Instance_Attribute_List
 	}
 	var mu sync.Mutex
 	seen := map[string]int{}
@@ -165,7 +194,7 @@ func TestReadingCommandsSendOnlyReads(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			seen[op.Request.Service.String()]++
-			if !reads[op.Request.Service] {
+			if class, _ := op.Request.Path.Class(); !common[op.Request.Service] && !reads[of{class, op.Request.Service}] {
 				t.Errorf("service %v of %v", op.Request.Service, op.Request.Path)
 			}
 		}

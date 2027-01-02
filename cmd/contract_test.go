@@ -11,6 +11,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,6 +29,7 @@ import (
 // of --duration and at the end of the connection the outputs are let go, and that samples
 // are missing is told. With stderr on the same pipe the connection is closed all the same.
 func TestIOStuckOutput(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"signal", "duration", "one pipe", "connection"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -128,6 +131,7 @@ func TestWriteStringNeedsTheValue(t *testing.T) {
 // identify that got no answer to its second request has no result: a device that does not
 // answer is exit 5, an interrupt 130. A device that refuses the Identity object has one.
 func TestIdentifyWithoutAnswer(t *testing.T) {
+	t.Parallel()
 	var asked atomic.Int32
 	device := startFakeDevice(t, func(c net.Conn, h encapHeader, _ []byte) bool {
 		if h.command == cmdListIdentity {
@@ -137,7 +141,7 @@ func TestIdentifyWithoutAnswer(t *testing.T) {
 		asked.Add(1)
 		return true // silence
 	})
-	r := run(t, "identify", device.addr, "--timeout", "300ms", "--format", "json").want(t, 5)
+	r := run(t, "identify", device.addr, "--timeout", patience.String(), "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("%s %s", kind, code)
 	}
@@ -233,6 +237,7 @@ func TestMalformedEnvironmentHonoursFormat(t *testing.T) {
 // diagnose classifies a connection that cannot be made as every other command does, carries
 // the CIP status of a refusal, and has no report when the user ends it.
 func TestDiagnoseErrors(t *testing.T) {
+	t.Parallel()
 	refused := refusedAddr(t)
 	_, code := run(t, "identify", refused, "--format", "json").want(t, 4).errorCode(t)
 	m := run(t, "diagnose", refused, "--format", "json").want(t, 1).json(t)
@@ -266,12 +271,32 @@ func TestForwardOpenLeftOpen(t *testing.T) {
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		return refuseForwardClose(dir, b), true
 	})
-	r := run(t, "forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
-		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json").want(t, 6)
-	r.has(t, "the connection was opened", "--connection-serial 77 --originator-vendor 65535 --originator-serial 1234", `"cip_status": 1`)
-	if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" {
-		t.Errorf("%s %s", kind, code)
+	args := []string{"forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
+		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json"}
+	// The configuration data was taken with the connection: that is the change of this command.
+	for outcome, more := range map[string][]string{"": nil, "written": {"--config-data", "a1a2a3a4a5a6a7a8a9aa", "--yes"}} {
+		r := run(t, slices.Concat(args, more)...).want(t, 6)
+		r.has(t, "the connection was opened", "Forward_Close failed: the target answered with an error: ", "(forward-close --yes --connection-serial 77 --originator-vendor 65535 --originator-serial 1234", `"cip_status": 1`)
+		if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" {
+			t.Errorf("%s %s", kind, code)
+		}
+		if got := r.outcome(t); got != outcome {
+			t.Errorf("%v: outcome %q, want %q", more, got, outcome)
+		}
 	}
+}
+
+// The command line that forward-open --keep prints closes the connection, with the flags of the
+// path, which it names.
+func TestForwardOpenKeepSaysHowToClose(t *testing.T) {
+	f := startFixture(t)
+	path := []string{"--config", "151", "--output", "152", "--input", "100"}
+	r := f.run(t, slices.Concat([]string{"forward-open", "ADDR", "--keep", "--input-size", "32", "--rpi", "1s", "--timeout-multiplier", "4"}, path)...).want(t, 0)
+	line := regexp.MustCompile(`close it with (forward-close .*) and the same --route and path flags`).FindStringSubmatch(r.stdout)
+	if line == nil {
+		t.Fatal(r.stdout)
+	}
+	run(t, append(strings.Fields(line[1]), path...)...).want(t, 0).has(t, "accepted")
 }
 
 // refuseForwardClose turns a successful reply to Forward_Close (0x4E) from the device into
@@ -360,7 +385,7 @@ func TestRefuseForwardClose(t *testing.T) {
 // changing are the commands that change a device or end somebody's connection, with arguments
 // that the fixture takes.
 func changing() [][]string {
-	ioFlags := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms"}
+	ioFlags := []string{"--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7"}
 	return [][]string{
 		{"write", "ADDR", "@0xF5/1/8", "--type", "USINT", "--value", "5", "--yes"},
 		{"reset", "ADDR", "--yes"},
@@ -368,7 +393,7 @@ func changing() [][]string {
 		{"tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "7", "--yes"},
 		{"tag", "write-many", "ADDR", "Count=DINT:7", "--yes"},
 		append([]string{"forward-open", "ADDR"}, ioFlags...),
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--config", "151", "--output", "152", "--input", "100"},
 		append([]string{"io", "ADDR", "--io-address", "127.0.0.1:0", "--count", "1"}, ioFlags...),
 	}
 }

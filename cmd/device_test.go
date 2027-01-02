@@ -254,7 +254,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	f.run(t, "session", "ADDR", "--route", "x").want(t, 3)
 	f.run(t, "session", "ADDR", "--connected", "--size", "65535").want(t, 3)
 
-	io := []string{"--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms"}
+	io := []string{"--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7"}
 	f.run(t, append([]string{"forward-open", "ADDR"}, io...)...).want(t, 0).has(t, "Forward_Open to", "O->T 38 octets, T->O 34 octets", "closed again with Forward_Close")
 	f.run(t, append([]string{"forward-open", "ADDR", "--large", "--format", "table", "--config-data", "01020304050607080910", "--yes"}, io...)...).want(t, 0).has(t, "Large_Forward_Open")
 	if n := len(f.srv.Connections()); n != 0 {
@@ -262,8 +262,8 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	}
 
 	keep := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "77", "--originator-serial", "1234"}
-	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--multicast").
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "77", "--originator-serial", "1234"}
+	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7", "--multicast").
 		want(t, 0).has(t, "closed again")
 	m = f.run(t, append(keep, "--format", "json")...).want(t, 0).json(t)
 	conn := m["connection"].(map[string]any)
@@ -275,7 +275,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	if n := len(f.srv.Connections()); n != 1 {
 		t.Fatalf("%d connections open", n)
 	}
-	closeArgs := []string{"forward-close", "ADDR", "--connection-serial", "77", "--originator-serial", "1234", "--config", "151", "--output", "152", "--input", "100"}
+	closeArgs := []string{"forward-close", "ADDR", "--yes", "--connection-serial", "77", "--originator-serial", "1234", "--config", "151", "--output", "152", "--input", "100"}
 	f.run(t, closeArgs...).want(t, 0).has(t, "Forward_Close of connection serial 77 vendor 65535 originator 1234")
 	r := f.run(t, append(closeArgs, "--format", "json")...).want(t, 6)
 	if kind, code := r.errorCode(t); kind != "refused" || code != "connection_failure" || !strings.Contains(r.stdout, `"extended_status": [`) {
@@ -293,9 +293,9 @@ func TestSessionAndForwardOpen(t *testing.T) {
 		{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "10ms", "--route", "x"},
 		{"forward-open", "-", "--output", "150", "--input", "100", "--rpi", "10ms"},
 		{"forward-close", "ADDR", "--output", "150", "--input", "100"},
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1"},
-		{"forward-close", "ADDR", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1", "--route", "x"},
-		{"forward-close", "-", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1"},
+		{"forward-close", "ADDR", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1", "--route", "x"},
+		{"forward-close", "-", "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1"},
 	} {
 		f.run(t, args...).want(t, 3)
 	}
@@ -303,7 +303,7 @@ func TestSessionAndForwardOpen(t *testing.T) {
 	f.run(t, "forward-open", "ADDR", "--config", "151", "--output", "150", "--input", "100", "--output-size", "31", "--input-size", "32", "--rpi", "10ms").
 		want(t, 6).errHas(t, "connection failure")
 	f.run(t, "forward-open", refusedAddr(t), "--output", "150", "--input", "100", "--rpi", "10ms").want(t, 4)
-	f.run(t, "forward-close", refusedAddr(t), "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1").want(t, 4)
+	f.run(t, "forward-close", refusedAddr(t), "--yes", "--connection-serial", "1", "--originator-serial", "1", "--output", "1", "--input", "1").want(t, 4)
 }
 
 func TestAssembly(t *testing.T) {
@@ -320,19 +320,20 @@ func TestAssembly(t *testing.T) {
 }
 
 func TestDiagnose(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t, server.WithInterface(server.Interface{HostName: "plc-1", MAC: [6]byte{0, 1, 2, 3, 4, 5}, SpeedMbps: 1000}))
 	f.run(t, "diagnose", "ADDR").want(t, 0).has(t, "8 passed, 0 failed, 0 skipped", "host_name=plc-1", "mac=00:01:02:03:04:05", "speed_mbps=1000")
 	f.run(t, "diagnose", "ADDR", "--format", "table").want(t, 0).has(t, "CHECK", "connection-manager")
 
 	// A silent listener: TCP works, RegisterSession times out, the rest is skipped.
-	r := run(t, "diagnose", silentListener(t), "--timeout", "200ms", "--format", "json").want(t, 1)
+	r := run(t, "diagnose", silentListener(t), "--timeout", patience.String(), "--format", "json").want(t, 1)
 	m := r.json(t)
 	checks := m["checks"].([]any)
 	if m["ok"] != false || checks[0].(map[string]any)["status"] != "ok" || checks[1].(map[string]any)["status"] != "error" ||
 		checks[1].(map[string]any)["error"].(map[string]any)["kind"] != "timeout" || checks[2].(map[string]any)["status"] != "skipped" {
 		t.Errorf("diagnose of a silent listener: %s", r.stdout)
 	}
-	run(t, "diagnose", refusedAddr(t), "--timeout", "1s").want(t, 1).has(t, "ERROR   tcp-connect", "SKIPPED register-session")
+	run(t, "diagnose", refusedAddr(t), "--timeout", patience.String()).want(t, 1).has(t, "ERROR   tcp-connect", "SKIPPED register-session")
 	run(t, "diagnose", "300.0.0.1").want(t, 3)
 
 	// A device without the TCP/IP Interface and Ethernet Link objects fails those checks.
@@ -345,13 +346,19 @@ func TestDiagnose(t *testing.T) {
 func TestDiscover(t *testing.T) {
 	f := startFixture(t)
 	f.requireUDP(t)
-	r := run(t, "discover", "--address", f.addr, "--wait", "300ms", "--local", "127.0.0.1", "--max-delay", "10ms").want(t, 0)
+	r := discovered(t, "--address", f.addr, "--wait", "300ms", "--local", "127.0.0.1", "--max-delay", "10ms")
 	r.has(t, "1 device(s)", `"test adapter" (vendor 1 Rockwell Automation/Allen-Bradley, Communications Adapter, product 42, rev 3.7, serial 0x12345678)`)
-	m := run(t, "discover", "--address", f.addr, "--wait", "300ms", "--max-devices", "1", "--format", "json").want(t, 0).json(t)
+	m := discovered(t, "--address", f.addr, "--wait", "300ms", "--max-devices", "1", "--format", "json").json(t)
 	if m["found"] != 1.0 || m["devices"].([]any)[0].(map[string]any)["address"] != f.addr {
 		t.Errorf("discover json: %v", m)
 	}
-	run(t, "discover", "--address", f.addr, "--wait", "300ms", "--format", "table").want(t, 0).has(t, "PRODUCT", "test adapter", "operational")
+	discovered(t, "--address", f.addr, "--wait", "300ms", "--format", "table").has(t, "PRODUCT", "test adapter", "operational")
+	// --timeout 0 is 5s, as for every other command, and not without a limit.
+	for timeout, want := range map[string]float64{"0": 5000, "4s": 4000, "1h": 10000} {
+		if m := discovered(t, "--address", f.addr, "--wait", "10s", "--timeout", timeout, "--max-devices", "1", "--format", "json").json(t); m["wait_ms"] != want {
+			t.Errorf("--timeout %s: %v ms, want %v", timeout, m["wait_ms"], want)
+		}
+	}
 	for _, args := range [][]string{
 		{"discover"},
 		{"discover", "--address", "192.168.1.0/24"},
@@ -365,17 +372,18 @@ func TestDiscover(t *testing.T) {
 }
 
 func TestErrorKinds(t *testing.T) {
+	t.Parallel()
 	// Connection refused: transport, 4.
 	r := run(t, "identify", refusedAddr(t), "--format", "json").want(t, 4)
 	if kind, code := r.errorCode(t); kind != "transport" || code != "transport_connect_failed" {
 		t.Errorf("refused: %s %s", kind, code)
 	}
 	// A silent listener: RegisterSession times out, 5.
-	r = run(t, "read", silentListener(t), "@1/1/7", "--timeout", "200ms", "--format", "json").want(t, 5)
+	r = run(t, "read", silentListener(t), "@1/1/7", "--timeout", patience.String(), "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("silent: %s %s", kind, code)
 	}
-	run(t, "status", silentListener(t), "--timeout", "200ms", "--debug").want(t, 5).errHas(t, "error: timeout", "cause: ")
+	run(t, "status", silentListener(t), "--timeout", patience.String(), "--debug").want(t, 5).errHas(t, "error: timeout", "cause: ")
 	// --debug traces go-ethernetip's log to stderr.
 	f := startFixture(t)
 	f.run(t, "identify", "ADDR", "--debug").want(t, 0).errHas(t, "level=")
@@ -391,7 +399,11 @@ func TestErrorKinds(t *testing.T) {
 	if code := Run(context.Background(), []string{"identify", f.addr, "--format", "table"}, failingWriter{}, &stderr); code != 10 {
 		t.Errorf("unwritable stdout (table): exit %d", code)
 	}
-	// The environment gives the format of every command.
+}
+
+// The environment gives the format of every command.
+func TestTheFormatOfTheEnvironment(t *testing.T) {
+	f := startFixture(t)
 	t.Setenv("ETHERNETIPCTL_OUTPUT_FORMAT", "json")
 	f.run(t, "status", "ADDR").want(t, 0).json(t)
 }

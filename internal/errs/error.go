@@ -3,6 +3,7 @@
 package errs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -19,6 +20,24 @@ type Error struct {
 	// "" and 0 when there is none.
 	Where string
 	Line  int
+	// Outcome is what became of the change that the command was to make: one of the
+	// Outcome constants, "" for a command that changes nothing.
+	Outcome string
+}
+
+// The outcomes of a change, the words of the outcomes of `tag write-many`.
+const (
+	OutcomeNotSent = "not_sent" // the target did not get it
+	OutcomeRefused = "refused"  // the target answered that it did not do it
+	OutcomeUnknown = "unknown"  // it was sent, and the target may have done it
+	OutcomeWritten = "written"  // the target confirmed it, and something after it failed
+)
+
+// WithOutcome returns a copy of e with the outcome.
+func (e *Error) WithOutcome(outcome string) *Error {
+	c := *e
+	c.Outcome = outcome
+	return &c
 }
 
 // CIPStatus is the general status and the additional status words of a CIP response.
@@ -94,4 +113,18 @@ func WrapValidation(cause error) *Error {
 		return e
 	}
 	return InvalidInput(CodeInvalidInput, fmt.Sprintf("invalid input: %v", cause), cause)
+}
+
+// Interrupted is the error of a command that ctx ended before it had its result, and nil as long as
+// ctx goes on.
+func Interrupted(ctx context.Context) error {
+	err := ctx.Err()
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return New(KindTimeout, CodeRequestTimeout, "timeout", err)
+	default:
+		return New(KindInterrupted, CodeContextCanceled, "interrupted", err)
+	}
 }

@@ -10,20 +10,56 @@ on:
         required: true
         type: choice
         options:
-          - none
           - patch
           - minor
           - major
         default: patch
 
 permissions:
-  contents: write
-  # go-binary-release v4 attests the build provenance of the archives.
-  id-token: write
-  attestations: write
+  contents: read
+
+# With a shell that is named, a pipe fails when any command of it does.
+defaults:
+  run:
+    shell: bash
+
+# One release after the other: each looks at the tags that are there.
+concurrency:
+  group: release
 
 jobs:
+  # A release is made from the head of main, and always has a version of its own: what is published under a
+  # version stays as it is, so there is no rebuild of an existing one (bump=none of the called
+  # workflow). A run that is started again keeps its commit, so the head is asked for each time.
+  # CONTRIBUTING.md tells what to do when a release failed half way.
+  ref:
+    name: From main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: The commit is the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::a release is made from main, not from $GITHUB_REF"
+            exit 1
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$GITHUB_SHA" != "$head" ]; then
+            echo "::error::this run is of $GITHUB_SHA, and main is at $head now; start a new run"
+            exit 1
+          fi
+
   release-ethernetipctl-binary:
+    needs: ref
+    permissions:
+      contents: write
+      # go-binary-release attests the build provenance of the archives.
+      id-token: write
+      attestations: write
     uses: otfabric/.github/.github/workflows/go-binary-release.yml@v4.0.0
     with:
       bump: ${{ inputs.bump }}
@@ -31,16 +67,16 @@ jobs:
       main-path: ./
       ldflags: "-s -w -X main.version=${VERSION} -X main.tag=${TAG} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}"
       run-tests: true
+      replace-release-assets: false
     secrets: inherit
 
   # The container image of the release, from its tag: ghcr.io/otfabric/ethernetipctl:<version>
   # for linux/amd64 and linux/arm64. One runner builds both: the Dockerfile cross-compiles
   # and its last stage only copies. interop.yml ran the image of the pull request on both.
-  # A published tag is never replaced: bump=none builds no image.
+  # A published tag is never replaced.
   image:
     name: Container image
     needs: release-ethernetipctl-binary
-    if: inputs.bump != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -53,7 +89,7 @@ jobs:
       VERSION: ${{ needs.release-ethernetipctl-binary.outputs.version }}
       TAG: ${{ needs.release-ethernetipctl-binary.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-ethernetipctl-binary.outputs.tag }}
       - name: Commit and its date
@@ -61,21 +97,41 @@ jobs:
         run: |
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "date=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Only the registry's own "not found" says that the tag is free: a registry or a token service
+      # that does not answer, or refuses, says nothing of it.
       - name: The tag is not published yet
         run: |
-          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+          errors=$(mktemp)
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>"$errors"; then
             echo "::error::$IMAGE:$VERSION exists; a published tag is never replaced"
             exit 1
           fi
+          cat "$errors"
+          last=$(grep '^ERROR: ' "$errors" | tail -n 1) || true
+          if [ "$last" != "ERROR: $IMAGE:$VERSION: not found" ]; then
+            echo "::error::whether $IMAGE:$VERSION exists is not known; run the failed job again"
+            exit 1
+          fi
+      # latest is the newest version, also when the job of an older one runs again.
+      - name: Tags of the image
+        id: tags
+        run: |
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*/||' | grep -E '^v[0-9]+[.][0-9]+[.][0-9]+$' | sort -V | tail -n 1)
+          {
+            echo "tags<<EOF"
+            echo "$IMAGE:$VERSION"
+            if [ "$TAG" = "$newest" ]; then echo "$IMAGE:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: packaging/Dockerfile
@@ -87,9 +143,17 @@ jobs:
             BUILD_DATE=${{ steps.source.outputs.date }}
           provenance: false
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ env.VERSION }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ steps.tags.outputs.tags }}
+      # A registry cannot refuse a second writer: one that came since the look above is noticed here.
+      - name: The tag has this image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          published=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$VERSION")
+          if [ "$published" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION is $published, and this run pushed $DIGEST"
+            exit 1
+          fi
       - name: Run it
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -97,7 +161,7 @@ jobs:
           docker run --rm "$IMAGE@$DIGEST" version | tee version.txt
           grep -qF "ethernetipctl $VERSION " version.txt
           echo "Image: \`$IMAGE:$VERSION\` \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/attest-build-provenance@v4
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}

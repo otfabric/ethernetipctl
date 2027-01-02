@@ -36,7 +36,7 @@ func FuzzLoadModel(f *testing.F) {
 		if err := os.WriteFile(p, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		m, err := Load(p)
+		m, err := Load(t.Context(), p)
 		if err != nil {
 			return
 		}

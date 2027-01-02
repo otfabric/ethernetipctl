@@ -89,19 +89,10 @@ func FuzzEncode(f *testing.F) {
 		if err != nil {
 			t.Fatalf("%s %q: decoded text %v does not encode: %v", dt, value, texts, err)
 		}
-		if !bytes.Equal(again, b) && !hasNaN(texts) {
+		if !bytes.Equal(again, b) {
 			t.Fatalf("%s %q: % x, then % x", dt, value, b, again)
 		}
 	})
-}
-
-func hasNaN(texts []string) bool {
-	for _, s := range texts {
-		if s == "NaN" {
-			return true
-		}
-	}
-	return false
 }
 
 // FuzzTagValue: tag write's values encode exactly Count elements of their type; an

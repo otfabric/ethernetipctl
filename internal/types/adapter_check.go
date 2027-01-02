@@ -5,7 +5,8 @@ package types
 import (
 	"fmt"
 	"strconv"
-	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // Outcomes of AdapterCheckResult.
@@ -63,20 +64,20 @@ func (f *AdapterFinding) level() string {
 	return "note"
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *AdapterCheckResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	clients := strings.Join(r.Clients, " ")
+// WriteText implements format.TextMarshaler.
+func (r *AdapterCheckResult) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%s: %s, %s: %d tag(s) served, %s, %d note(s)\n", printable(r.File), extent(r.Complete), r.Outcome, len(r.Served), r.LeftOutText(), len(r.Findings)-r.LeftOut)
+	_, _ = b.WriteString("  lets in ")
 	if r.AnyClient {
-		clients = "every client"
+		_, _ = b.WriteString("every client")
+	} else {
+		writeList(b, len(r.Clients), " ", func(i int) string { return r.Clients[i] })
 	}
-	_, _ = fmt.Fprintf(&b, "%s: %s, %s: %d tag(s) served, %s, %d note(s)\n", r.File, extent(r.Complete), r.Outcome, len(r.Served), r.LeftOutText(), len(r.Findings)-r.LeftOut)
-	_, _ = fmt.Fprintf(&b, "  lets in %s; %d step(s), %d fault(s)\n", clients, r.Steps, r.Faults)
+	_, _ = fmt.Fprintf(b, "; %d step(s), %d fault(s)\n", r.Steps, r.Faults)
 	for i := range r.Findings {
 		f := &r.Findings[i]
-		_, _ = fmt.Fprintf(&b, "  %-8s line %-6d %-10s %s %s: %s\n", f.level(), f.Line, f.Code, f.Kind, printable(f.Name), printable(f.Message))
+		_, _ = fmt.Fprintf(b, "  %-8s line %-6d %-10s %s %s: %s\n", f.level(), f.Line, f.Code, f.Kind, printable(f.Name), printable(f.Message))
 	}
-	return b.String(), nil
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -85,11 +86,9 @@ func (r *AdapterCheckResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *AdapterCheckResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Findings))
+func (r *AdapterCheckResult) TableRows(row func(cells ...string)) {
 	for i := range r.Findings {
 		f := &r.Findings[i]
-		rows = append(rows, []string{f.level(), strconv.Itoa(f.Line), f.Code, f.Kind, printable(f.Name), printable(f.Message)})
+		row(f.level(), strconv.Itoa(f.Line), f.Code, f.Kind, printable(f.Name), printable(f.Message))
 	}
-	return rows
 }

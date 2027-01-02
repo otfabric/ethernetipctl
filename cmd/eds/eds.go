@@ -46,7 +46,7 @@ func newInspectCmd(g *config.Global) *cobra.Command {
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) { return eip.EDSInspect(args[0]) })
+			return device.Formatted(cmd, g, func() error { return nil }, func(ctx context.Context) (any, error) { return eip.EDSInspect(ctx, args[0]) })
 		},
 	}
 }
@@ -69,8 +69,8 @@ allowed) and 3 when it has errors, so that a pipeline fails on an invalid file.`
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			code := errs.ExitOK
-			return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) {
-				r, c, err := eip.EDSValidate(args[0])
+			return device.Formatted(cmd, g, func() error { return nil }, func(ctx context.Context) (any, error) {
+				r, c, err := eip.EDSValidate(ctx, args[0])
 				code = c
 				return r, err
 			}, runner.WithSuccessExit(func(any) int { return code }))
@@ -82,14 +82,11 @@ allowed) and 3 when it has errors, so that a pipeline fails on an invalid file.`
 // in the --format of the invocation.
 func writeOutput(cmd *cobra.Command, g *config.Global, output, kind string, force bool, data []byte) error {
 	if output == "" || output == "-" {
-		if _, err := cmd.OutOrStdout().Write(data); err != nil {
-			return errs.Output(errs.CodeOutputWriteFailed, err)
-		}
-		return nil
+		return runner.WriteContent(cmd, runner.Octets(data))
 	}
 	return device.Formatted(cmd, g, func() error { return nil }, func(context.Context) (any, error) {
-		return eip.WriteOutput(output, kind, data, force)
-	})
+		return eip.WriteOutput(output, kind, runner.Octets(data), force)
+	}, runner.WithDone())
 }
 
 func newGenerateCmd(g *config.Global) *cobra.Command {
@@ -170,7 +167,7 @@ Without --output the source goes to stdout.`,
 		if _, err := runner.AttachOutputFormat(cmd, g.OutputFormat); err != nil {
 			return err
 		}
-		src, err := eip.EDSCodegen(args[0], cfg)
+		src, err := eip.EDSCodegen(cmd.Context(), args[0], cfg)
 		if err != nil {
 			return err
 		}

@@ -5,7 +5,8 @@ package types
 import (
 	"fmt"
 	"strconv"
-	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // TagWatchRound is one record of `tag watch`.
@@ -28,22 +29,20 @@ type TagWatchRound struct {
 	ExchangeError *ErrorInfo `json:"exchange_error,omitempty"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *TagWatchRound) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%s round %d", r.StartedAt, r.Round)
+// WriteText implements format.TextMarshaler.
+func (r *TagWatchRound) WriteText(b format.TextWriter) {
+	_, _ = fmt.Fprintf(b, "%s round %d", r.StartedAt, r.Round)
 	if r.Missed > 0 {
-		_, _ = fmt.Fprintf(&b, ", %d missed", r.Missed)
+		_, _ = fmt.Fprintf(b, ", %d missed", r.Missed)
 	}
 	if r.ControllerChanged {
-		b.WriteString(", the tags of the controller changed")
+		_, _ = b.WriteString(", the tags of the controller changed")
 	}
-	b.WriteByte('\n')
-	for _, it := range r.Tags {
-		_, _ = fmt.Fprintf(&b, "  %-24s %-8s %-8s %s\n", it.Tag, it.Outcome, dash(it.Type), it.valueText())
+	_ = b.WriteByte('\n')
+	for i := range r.Tags {
+		r.Tags[i].writeLine(b)
 	}
-	exchangeLine(&b, r.ExchangeError)
-	return b.String(), nil
+	exchangeLine(b, r.ExchangeError)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -52,16 +51,14 @@ func (r *TagWatchRound) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *TagWatchRound) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Tags)+2)
+func (r *TagWatchRound) TableRows(row func(cells ...string)) {
 	for _, it := range r.Tags {
-		rows = append(rows, []string{r.StartedAt, strconv.FormatUint(r.Round, 10), it.Tag, it.Outcome, dash(it.Type), it.valueText()})
+		row(r.StartedAt, strconv.FormatUint(r.Round, 10), it.Tag, it.Outcome, dash(it.Type), it.valueText())
 	}
 	if r.ControllerChanged {
-		rows = append(rows, []string{r.StartedAt, strconv.FormatUint(r.Round, 10), "-", "controller_changed", "-", "-"})
+		row(r.StartedAt, strconv.FormatUint(r.Round, 10), "-", "controller_changed", "-", "-")
 	}
 	if r.ExchangeError != nil {
-		rows = append(rows, []string{r.StartedAt, strconv.FormatUint(r.Round, 10), "-", "ended", "-", printable(r.ExchangeError.Message)})
+		row(r.StartedAt, strconv.FormatUint(r.Round, 10), "-", "ended", "-", printable(r.ExchangeError.Message))
 	}
-	return rows
 }

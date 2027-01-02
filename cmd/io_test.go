@@ -106,9 +106,9 @@ func TestIOOutputEchoed(t *testing.T) {
 	if code := <-done; code != 0 {
 		t.Fatalf("io: exit %d\n%s", code, stderr.String())
 	}
-	for _, l := range jsonLines(t, stdout.String()) {
-		if l["size"] != 32.0 || l["run"] != true {
-			t.Errorf("sample %v", l)
+	for i, l := range jsonLines(t, stdout.String()) {
+		if _, named := l["connection"]; l["size"] != 32.0 || l["run"] != true || named != (i == 0) {
+			t.Errorf("sample %d: %v", i, l)
 		}
 	}
 	if !bytes.Equal(f.out.Data()[:2], []byte{1, 2}) {
@@ -171,12 +171,12 @@ func TestForwardOpenSendsThePathOfIO(t *testing.T) {
 		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--count", "1").want(t, 0).errHas(t, "path "+want+"\n")
 
 	conn := f.run(t, "forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "78", "--originator-serial", "4321", "--format", "json").
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "78", "--originator-serial", "4321", "--format", "json").
 		want(t, 0).json(t)["connection"].(map[string]any)
 	if conn["path"] != want {
 		t.Errorf("forward-open path %v, io path %s", conn["path"], r.stderr)
 	}
-	m := f.run(t, "forward-close", "ADDR", "--connection-serial", "78", "--originator-serial", "4321",
+	m := f.run(t, "forward-close", "ADDR", "--yes", "--connection-serial", "78", "--originator-serial", "4321",
 		"--output", "152", "--input", "100", "--format", "json").want(t, 0).json(t)
 	if m["path"] != want {
 		t.Errorf("forward-close path %v, want %s", m["path"], want)
@@ -192,7 +192,7 @@ func TestConfigDataNeedsYes(t *testing.T) {
 	f := startFixture(t)
 	cfg := f.srv.Assembly(151)
 	zeros := strings.Repeat("00", 10)
-	open := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
+	open := []string{"forward-open", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 		"--config-data", "0102030405060708090a"}
 	io := []string{"io", "ADDR", "--config", "151", "--output", "152", "--input", "100", "--output-size", "0", "--input-size", "32",
 		"--rpi", "10ms", "--timeout-multiplier", "7", "--io-address", "127.0.0.1:0", "--count", "1", "--config-data", "a1a2a3a4a5a6a7a8a9aa"}
@@ -234,18 +234,23 @@ func TestIOStartsWithOutputAndRunState(t *testing.T) {
 		var mu sync.Mutex
 		var first []byte
 		var firstRun, seen bool
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		f.out.OnWrite(func(d []byte, run bool) {
 			mu.Lock()
 			defer mu.Unlock()
 			if !seen {
 				first, firstRun, seen = append([]byte(nil), d...), run, true
+				cancel()
 			}
 		})
-		extra := []string{"--yes", "--output-data", data, "--duration", "50ms"}
+		extra := []string{"--yes", "--output-data", data, "--duration", "30s"}
 		if idle {
 			extra = append(extra, "--idle")
 		}
-		f.run(t, ioArgs("150", "32", extra...)...).want(t, 0)
+		args := ioArgs("150", "32", extra...)
+		args[1] = f.addr
+		runCtx(t, ctx, args...).want(t, 0)
 		mu.Lock()
 		if !seen || !bytes.Equal(first, want) || firstRun == idle {
 			t.Errorf("idle %v: first datagram %x run %v (seen %v)", idle, first, firstRun, seen)
@@ -274,11 +279,12 @@ func TestIOMulticastInterfaceRefused(t *testing.T) {
 // TestIOMulticastInterface: inputs by multicast arrive on the interface the flag names,
 // the loopback one here, by name and by address, where the system's choice is another.
 func TestIOMulticastInterface(t *testing.T) {
+	t.Parallel()
 	lo := loopbackMulticast(t)
 	f := startFixture(t)
 	must(t, f.in.SetData(bytes.Repeat([]byte{0x5C}, 32)))
 	for _, ifname := range []string{lo.Name, "127.0.0.1"} {
-		args := ioArgs("152", "0", "--multicast", "--multicast-interface", ifname, "--duration", "300ms", "--format", "json")
+		args := ioArgs("152", "0", "--multicast", "--multicast-interface", ifname, "--count", "1", "--duration", "30s", "--format", "json")
 		args = append(args, "--io-address", "0.0.0.0:0") // the last one wins
 		r := f.run(t, args...).want(t, 0)
 		lines := jsonLines(t, r.stdout)
@@ -352,7 +358,7 @@ func loopbackMulticast(t *testing.T) *net.Interface {
 func TestIOAndForwardOpenElectronicKey(t *testing.T) {
 	f := startFixture(t) // vendor 1, device type 12, product 42, revision 3.7
 	open := func(extra ...string) []string {
-		return append([]string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--format", "json"}, extra...)
+		return append([]string{"forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7", "--format", "json"}, extra...)
 	}
 	m := f.run(t, open("--key", "1/12/42/3.7")...).want(t, 0).json(t)
 	if p := m["connection"].(map[string]any)["path"].(string); !strings.HasPrefix(p, "[key 1/12/42 3.7") {
@@ -394,8 +400,8 @@ func TestIORoute(t *testing.T) {
 func TestForwardCloseTable(t *testing.T) {
 	f := startFixture(t)
 	f.run(t, "forward-open", "ADDR", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "1s",
-		"--timeout-multiplier", "7", "--keep", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234").want(t, 0)
-	r := f.run(t, "forward-close", "ADDR", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234",
+		"--timeout-multiplier", "4", "--keep", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234").want(t, 0)
+	r := f.run(t, "forward-close", "ADDR", "--yes", "--connection-serial", "91", "--originator-vendor", "7", "--originator-serial", "1234",
 		"--output", "152", "--input", "100", "--format", "table").want(t, 0)
 	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")
 	if len(lines) != 3 {

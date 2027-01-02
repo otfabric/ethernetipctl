@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/otfabric/ethernetipctl/internal/format"
 )
 
 // ProjectSource names an L5X file and what it declares.
@@ -135,20 +137,20 @@ type ProjectProblem struct {
 // ProjectInspectResult is the result of `project inspect`.
 type ProjectInspectResult struct {
 	ProjectSource
-	Size             int64              `json:"size"`
-	SchemaRevision   string             `json:"schema_revision"`
-	SoftwareRevision string             `json:"software_revision"`
-	TargetType       string             `json:"target_type"`
-	TargetName       string             `json:"target_name"`
-	ContainsContext  string             `json:"contains_context"`
-	Controller       ProjectController  `json:"controller"`
-	Types            []ProjectType      `json:"types"`
-	Programs         []ProjectProgram   `json:"programs"`
-	Tags             []ProjectTag       `json:"tags"`
-	Instructions     []ProjectComponent `json:"instructions"`
-	Modules          []ProjectComponent `json:"modules"`
-	Excluded         []ProjectExclusion `json:"excluded"`
-	Skipped          []ProjectSkipped   `json:"skipped"`
+	Size             int64                          `json:"size"`
+	SchemaRevision   string                         `json:"schema_revision"`
+	SoftwareRevision string                         `json:"software_revision"`
+	TargetType       string                         `json:"target_type"`
+	TargetName       string                         `json:"target_name"`
+	ContainsContext  string                         `json:"contains_context"`
+	Controller       ProjectController              `json:"controller"`
+	Types            format.Items[ProjectType]      `json:"types"`
+	Programs         []ProjectProgram               `json:"programs"`
+	Tags             format.Items[ProjectTag]       `json:"tags"`
+	Instructions     []ProjectComponent             `json:"instructions"`
+	Modules          []ProjectComponent             `json:"modules"`
+	Excluded         format.Items[ProjectExclusion] `json:"excluded"`
+	Skipped          []ProjectSkipped               `json:"skipped"`
 	// Unresolved and Notes count what `project validate` lists.
 	Unresolved int `json:"unresolved"`
 	Notes      int `json:"notes"`
@@ -229,23 +231,21 @@ func (m *ProjectMember) detail() string {
 	return strings.Join(s, ", ")
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ProjectInspectResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
+// WriteText implements format.TextMarshaler.
+func (r *ProjectInspectResult) WriteText(b format.TextWriter) {
 	line := func(format string, args ...any) {
-		b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
+		_, _ = b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
 	}
 	c := r.Controller
-	line("%s: controller %s", r.File, quoteName(c.Name))
-	kv(&b, "  ", "processor", orDash(printable(c.Processor))+", firmware "+orDash(printable(c.Revision)))
-	kv(&b, "  ", "export of", fmt.Sprintf("%s %s, %s", printable(r.TargetType), quoteName(r.TargetName), extent(r.Complete)))
-	kv(&b, "  ", "written by", "Studio 5000 "+orDash(printable(r.SoftwareRevision))+", schema "+printable(r.SchemaRevision))
-	kv(&b, "  ", "sha256", r.SHA256)
-	kv(&b, "  ", "fingerprint", r.Fingerprint)
-	kv(&b, "  ", "left open", fmt.Sprintf("%d unresolved, %d note(s)", r.Unresolved, r.Notes))
-	line("Data types (%d):", len(r.Types))
-	for i := range r.Types {
-		t := &r.Types[i]
+	line("%s: controller %s", printable(r.File), quoteName(c.Name))
+	kv(b, "  ", "processor", orDash(printable(c.Processor))+", firmware "+orDash(printable(c.Revision)))
+	kv(b, "  ", "export of", fmt.Sprintf("%s %s, %s", printable(r.TargetType), quoteName(r.TargetName), extent(r.Complete)))
+	kv(b, "  ", "written by", "Studio 5000 "+orDash(printable(r.SoftwareRevision))+", schema "+printable(r.SchemaRevision))
+	kv(b, "  ", "sha256", r.SHA256)
+	kv(b, "  ", "fingerprint", r.Fingerprint)
+	kv(b, "  ", "left open", fmt.Sprintf("%d unresolved, %d note(s)", r.Unresolved, r.Notes))
+	line("Data types (%d):", r.Types.Len)
+	for _, t := range r.Types.All() {
 		note := ""
 		if !t.Recognized {
 			note = fmt.Sprintf("  class %s, family %s: no known meaning", quoteName(t.Class), quoteName(t.Family))
@@ -260,9 +260,8 @@ func (r *ProjectInspectResult) MarshalTextOutput() (string, error) {
 	for _, p := range r.Programs {
 		line("  %s", printable(p.Name))
 	}
-	line("Tags (%d):", len(r.Tags))
-	for i := range r.Tags {
-		t := &r.Tags[i]
+	line("Tags (%d):", r.Tags.Len)
+	for _, t := range r.Tags.All() {
 		line("  %-32s %-28s %-10s %s", printable(t.Name), t.typeText(), t.Access, t.detail())
 	}
 	for _, x := range []struct {
@@ -277,23 +276,22 @@ func (r *ProjectInspectResult) MarshalTextOutput() (string, error) {
 			line("  %s", printable(c.Name))
 		}
 	}
-	excludedText(line, r.Excluded, r.Skipped)
-	return b.String(), nil
+	excludedText(b, line, r.Excluded, r.Skipped)
 }
 
-func excludedText(line func(string, ...any), excluded []ProjectExclusion, skipped []ProjectSkipped) {
-	if len(excluded) > 0 {
-		line("Excluded (%d):", len(excluded))
-		for _, x := range excluded {
+func excludedText(b format.TextWriter, line func(string, ...any), excluded format.Items[ProjectExclusion], skipped []ProjectSkipped) {
+	if excluded.Len > 0 {
+		line("Excluded (%d):", excluded.Len)
+		for _, x := range excluded.All() {
 			line("  %-32s %-18s %s", printable(x.Name), x.Code, printable(x.Message))
 		}
 	}
 	if len(skipped) > 0 {
-		s := make([]string, len(skipped))
-		for i, x := range skipped {
-			s[i] = fmt.Sprintf("%s (%d)", printable(x.Element), x.Count)
-		}
-		line("Elements not read: %s", strings.Join(s, ", "))
+		_, _ = b.WriteString("Elements not read: ")
+		writeList(b, len(skipped), ", ", func(i int) string {
+			return fmt.Sprintf("%s (%d)", printable(skipped[i].Element), skipped[i].Count)
+		})
+		_ = b.WriteByte('\n')
 	}
 }
 
@@ -303,36 +301,33 @@ func (r *ProjectInspectResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ProjectInspectResult) TableRows() [][]string {
-	rows := [][]string{{"project", orDash(printable(r.Controller.Name)), orDash(printable(r.TargetType)), "-", r.Fingerprint}}
-	for i := range r.Types {
-		t := &r.Types[i]
-		rows = append(rows, []string{"type", printable(t.Name), orDash(printable(t.Family)), "-", fmt.Sprintf("%d members", len(t.Members))})
+func (r *ProjectInspectResult) TableRows(row func(cells ...string)) {
+	row("project", orDash(printable(r.Controller.Name)), orDash(printable(r.TargetType)), "-", r.Fingerprint)
+	for _, t := range r.Types.All() {
+		row("type", printable(t.Name), orDash(printable(t.Family)), "-", fmt.Sprintf("%d members", len(t.Members)))
 		for j := range t.Members {
 			m := &t.Members[j]
-			rows = append(rows, []string{"member", printable(t.Name + "." + m.Name), m.typeText(), m.Access, orDash(m.detail())})
+			row("member", printable(t.Name+"."+m.Name), m.typeText(), m.Access, orDash(m.detail()))
 		}
 	}
 	for _, p := range r.Programs {
-		rows = append(rows, []string{"program", printable(p.Name), "-", "-", "-"})
+		row("program", printable(p.Name), "-", "-", "-")
 	}
-	for i := range r.Tags {
-		t := &r.Tags[i]
-		rows = append(rows, []string{"tag", printable(t.Name), t.typeText(), t.Access, orDash(t.detail())})
+	for _, t := range r.Tags.All() {
+		row("tag", printable(t.Name), t.typeText(), t.Access, orDash(t.detail()))
 	}
 	for _, c := range r.Instructions {
-		rows = append(rows, []string{"instruction", printable(c.Name), "-", "-", "name only"})
+		row("instruction", printable(c.Name), "-", "-", "name only")
 	}
 	for _, c := range r.Modules {
-		rows = append(rows, []string{"module", printable(c.Name), "-", "-", "name only"})
+		row("module", printable(c.Name), "-", "-", "name only")
 	}
-	for _, x := range r.Excluded {
-		rows = append(rows, []string{"excluded", printable(x.Name), "-", "-", x.Code})
+	for _, x := range r.Excluded.All() {
+		row("excluded", printable(x.Name), "-", "-", x.Code)
 	}
 	for _, x := range r.Skipped {
-		rows = append(rows, []string{"skipped", printable(x.Element), "-", "-", strconv.Itoa(x.Count)})
+		row("skipped", printable(x.Element), "-", "-", strconv.Itoa(x.Count))
 	}
-	return rows
 }
 
 // Accepted is what the caller answers for with --accept, and the outcome that gives. It is
@@ -348,17 +343,20 @@ type Acceptance struct {
 	Name string `json:"name"`
 }
 
-func (a *Accepted) text(outcome string) string {
+// line writes the line of a text output for it, and nothing when there is none.
+func (a *Accepted) line(b format.TextWriter, outcome string) {
 	if a == nil {
-		return ""
+		return
 	}
-	by := make([]string, len(a.Accept))
-	for i, x := range a.Accept {
-		if by[i] = x.Code; x.Name != "" {
-			by[i] += " of " + printable(x.Name)
+	_, _ = b.WriteString("  accepted by the caller, not verified: ")
+	writeList(b, len(a.Accept), ", ", func(i int) string {
+		x := a.Accept[i]
+		if x.Name == "" {
+			return x.Code
 		}
-	}
-	return fmt.Sprintf("accepted by the caller, not verified: %s; the exit code is that of %s", strings.Join(by, ", "), orSame(a.Outcome, outcome))
+		return x.Code + " of " + printable(x.Name)
+	})
+	_, _ = fmt.Fprintf(b, "; the exit code is that of %s\n", orSame(a.Outcome, outcome))
 }
 
 func orSame(accepted, outcome string) string {
@@ -378,13 +376,13 @@ const (
 type ProjectValidateResult struct {
 	ProjectSource
 	// Outcome is "resolved" or "unresolved". A file that is not valid gives an error.
-	Outcome    string             `json:"outcome"`
-	Accepted   *Accepted          `json:"accepted,omitempty"`
-	Unresolved int                `json:"unresolved"`
-	Notes      int                `json:"notes"`
-	Problems   []ProjectProblem   `json:"problems"`
-	Excluded   []ProjectExclusion `json:"excluded"`
-	Skipped    []ProjectSkipped   `json:"skipped"`
+	Outcome    string                         `json:"outcome"`
+	Accepted   *Accepted                      `json:"accepted,omitempty"`
+	Unresolved int                            `json:"unresolved"`
+	Notes      int                            `json:"notes"`
+	Problems   format.Items[ProjectProblem]   `json:"problems"`
+	Excluded   format.Items[ProjectExclusion] `json:"excluded"`
+	Skipped    []ProjectSkipped               `json:"skipped"`
 }
 
 func (p *ProjectProblem) level() string {
@@ -394,22 +392,17 @@ func (p *ProjectProblem) level() string {
 	return "note"
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ProjectValidateResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
+// WriteText implements format.TextMarshaler.
+func (r *ProjectValidateResult) WriteText(b format.TextWriter) {
 	line := func(format string, args ...any) {
-		b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
+		_, _ = b.WriteString(strings.TrimRight(fmt.Sprintf(format, args...), " ") + "\n")
 	}
-	line("%s: valid, %s, %s: %d unresolved, %d note(s), %d excluded", r.File, extent(r.Complete), r.Outcome, r.Unresolved, r.Notes, len(r.Excluded))
-	if s := r.Accepted.text(r.Outcome); s != "" {
-		line("  %s", s)
-	}
-	for i := range r.Problems {
-		p := &r.Problems[i]
+	line("%s: valid, %s, %s: %d unresolved, %d note(s), %d excluded", printable(r.File), extent(r.Complete), r.Outcome, r.Unresolved, r.Notes, r.Excluded.Len)
+	r.Accepted.line(b, r.Outcome)
+	for _, p := range r.Problems.All() {
 		line("  %-10s line %-6d %-22s %s: %s", p.level(), p.Line, p.Code, orDash(printable(p.Name)), printable(p.Message))
 	}
-	excludedText(line, r.Excluded, r.Skipped)
-	return b.String(), nil
+	excludedText(b, line, r.Excluded, r.Skipped)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -418,16 +411,13 @@ func (r *ProjectValidateResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ProjectValidateResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Problems)+len(r.Excluded))
-	for i := range r.Problems {
-		p := &r.Problems[i]
-		rows = append(rows, []string{p.level(), strconv.Itoa(p.Line), p.Code, orDash(printable(p.Name)), printable(p.Message)})
+func (r *ProjectValidateResult) TableRows(row func(cells ...string)) {
+	for _, p := range r.Problems.All() {
+		row(p.level(), strconv.Itoa(p.Line), p.Code, orDash(printable(p.Name)), printable(p.Message))
 	}
-	for _, x := range r.Excluded {
-		rows = append(rows, []string{"excluded", strconv.Itoa(x.Line), x.Code, printable(x.Name), printable(x.Message)})
+	for _, x := range r.Excluded.All() {
+		row("excluded", strconv.Itoa(x.Line), x.Code, printable(x.Name), printable(x.Message))
 	}
-	return rows
 }
 
 // ProjectReason is why a declaration is not compatible.
@@ -486,25 +476,21 @@ type ProjectCompareResult struct {
 	// Actual is the other project; omitted with --controller.
 	Actual *ProjectSource `json:"actual,omitempty"`
 	// Controller is the controller of --controller; omitted for two projects.
-	Controller   *Messaging           `json:"controller,omitempty"`
-	Summary      ProjectSummary       `json:"summary"`
-	Declarations []ProjectDeclaration `json:"declarations"`
-	Additional   []ProjectName        `json:"additional"`
-	DurationMs   float64              `json:"duration_ms"`
+	Controller   *Messaging                       `json:"controller,omitempty"`
+	Summary      ProjectSummary                   `json:"summary"`
+	Declarations format.Items[ProjectDeclaration] `json:"declarations"`
+	Additional   []ProjectName                    `json:"additional"`
+	DurationMs   float64                          `json:"duration_ms"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ProjectCompareResult) MarshalTextOutput() (string, error) {
-	var b strings.Builder
-	line := func(format string, args ...any) { _, _ = fmt.Fprintf(&b, format+"\n", args...) }
+// WriteText implements format.TextMarshaler.
+func (r *ProjectCompareResult) WriteText(b format.TextWriter) {
+	line := func(format string, args ...any) { _, _ = fmt.Fprintf(b, format+"\n", args...) }
 	line("%s: %s", strings.ToUpper(r.Outcome), r.sides())
 	s := r.Summary
 	line("  %d incompatible, %d indeterminate, %d compatible, %d excluded, %d additional", s.Incompatible, s.Indeterminate, s.Compatible, s.Excluded, len(r.Additional))
-	if s := r.Accepted.text(r.Outcome); s != "" {
-		line("  %s", s)
-	}
-	for i := range r.Declarations {
-		d := &r.Declarations[i]
+	r.Accepted.line(b, r.Outcome)
+	for _, d := range r.Declarations.All() {
 		if d.Outcome == "compatible" {
 			continue
 		}
@@ -513,23 +499,24 @@ func (r *ProjectCompareResult) MarshalTextOutput() (string, error) {
 			line("  %-14s %-18s %s", x.Outcome, x.Code, printable(x.Message))
 		}
 		if len(d.Reasons) == 0 {
-			line("  by its data type: %s", needsText(d.Needs))
+			_, _ = b.WriteString("  by its data type: ")
+			writeList(b, len(d.Needs), ", ", func(i int) string { return printable(d.Needs[i].Name) })
+			_ = b.WriteByte('\n')
 		}
 	}
 	for _, x := range r.Additional {
 		line("%-14s %s", "additional", x.text())
 	}
-	return b.String(), nil
 }
 
 func (r *ProjectCompareResult) sides() string {
 	with := ""
 	if r.Actual != nil {
-		with = r.Actual.File
+		with = printable(r.Actual.File)
 	} else if r.Controller != nil {
 		with = "the controller " + r.Controller.via()
 	}
-	return with + " against " + r.Required.File
+	return with + " against " + printable(r.Required.File)
 }
 
 func needsText(needs []ProjectName) string {
@@ -547,26 +534,23 @@ func (r *ProjectCompareResult) TableHeaders() []string {
 
 // TableRows implements format.TableMarshaler: one row per reason, and one for a declaration
 // without any.
-func (r *ProjectCompareResult) TableRows() [][]string {
-	rows := make([][]string, 0, len(r.Declarations)+len(r.Additional))
-	for i := range r.Declarations {
-		d := &r.Declarations[i]
+func (r *ProjectCompareResult) TableRows(row func(cells ...string)) {
+	for _, d := range r.Declarations.All() {
 		name := orDash(printable(d.Name))
 		if len(d.Reasons) == 0 {
 			why := "-"
 			if d.Outcome != "compatible" {
 				why = "by its data type: " + needsText(d.Needs)
 			}
-			rows = append(rows, []string{d.Kind, name, d.Outcome, "-", why})
+			row(d.Kind, name, d.Outcome, "-", why)
 		}
 		for _, x := range d.Reasons {
-			rows = append(rows, []string{d.Kind, name, x.Outcome, x.Code, printable(x.Message)})
+			row(d.Kind, name, x.Outcome, x.Code, printable(x.Message))
 		}
 	}
 	for _, x := range r.Additional {
-		rows = append(rows, []string{x.Kind, printable(x.Name), "additional", "-", "-"})
+		row(x.Kind, printable(x.Name), "additional", "-", "-")
 	}
-	return rows
 }
 
 // ProjectGoResult is the result of `generate go --project` with --output.
@@ -582,10 +566,10 @@ type ProjectGoResult struct {
 	Tags        []string `json:"tags"`
 }
 
-// MarshalTextOutput implements format.TextMarshaler.
-func (r *ProjectGoResult) MarshalTextOutput() (string, error) {
-	s, err := r.FileResult.MarshalTextOutput()
-	return s + "\nfingerprint " + r.Fingerprint, err
+// WriteText implements format.TextMarshaler.
+func (r *ProjectGoResult) WriteText(b format.TextWriter) {
+	r.FileResult.WriteText(b)
+	_, _ = b.WriteString("\nfingerprint " + r.Fingerprint)
 }
 
 // TableHeaders implements format.TableMarshaler.
@@ -594,6 +578,6 @@ func (r *ProjectGoResult) TableHeaders() []string {
 }
 
 // TableRows implements format.TableMarshaler.
-func (r *ProjectGoResult) TableRows() [][]string {
-	return [][]string{append(r.FileResult.TableRows()[0], r.Fingerprint)}
+func (r *ProjectGoResult) TableRows(row func(cells ...string)) {
+	r.FileResult.TableRows(func(cells ...string) { row(append(cells, r.Fingerprint)...) })
 }

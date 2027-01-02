@@ -98,7 +98,7 @@ func TestGoldenJSON(t *testing.T) {
 	golden(t, "object", j("object", "ADDR", "identity").want(t, 0), f.addr)
 	golden(t, "connections", j("connections", "ADDR").want(t, 0), f.addr)
 	golden(t, "session", j("session", "ADDR", "--connected").want(t, 0), f.addr)
-	golden(t, "forward-open", j("forward-open", "ADDR", "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms").want(t, 0), f.addr)
+	golden(t, "forward-open", j("forward-open", "ADDR", "--config", "151", "--output", "150", "--input", "100", "--output-size", "32", "--input-size", "32", "--rpi", "10ms", "--timeout-multiplier", "7").want(t, 0), f.addr)
 	golden(t, "diagnose", j("diagnose", "ADDR").want(t, 0), f.addr)
 	golden(t, "tag-list", j("tag", "list", "ADDR").want(t, 0), f.addr)
 	golden(t, "tag-read", j("tag", "read", "ADDR", "Values", "--count", "3").want(t, 0), f.addr)

@@ -5,12 +5,14 @@ package adapter
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"github.com/spf13/cobra"
 
 	"github.com/otfabric/ethernetipctl/cmd/device"
 	"github.com/otfabric/ethernetipctl/internal/adapter"
+	"github.com/otfabric/ethernetipctl/internal/cli"
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/eip"
 	"github.com/otfabric/ethernetipctl/internal/errs"
@@ -36,7 +38,8 @@ or by flags: the identity flags, --assembly instance:kind[:size] (default: input
 output 150 of 32 octets, configuration 151 of 10, heartbeat points 152 input-only and 153
 listen-only), --echo (output data copied to the input assembly of the same size) and
 --logix (an emulated Rockwell Logix tag database with demo tags, for the "tag" commands).
-Flags given with --config override the model's identity.
+Flags given with --config override the model's identity. --max-io-timeout and
+--max-io-production set how slow an I/O connection may be and how much all of them produce.
 
 --project serves a Rockwell Logix project (L5X) as a simulated controller, in place of a
 model: its tags, data types, access and values. No logic runs, and what cannot be simulated is
@@ -62,6 +65,9 @@ address, or 0.0.0.0 for every interface. Without --project it accepts every clie
   # On every interface, for a scanner or a PLC on the network
   ethernetipctl adapter --listen 0.0.0.0 --echo
 
+  # I/O connections that time out after up to 30 minutes
+  ethernetipctl adapter --echo --max-io-timeout 30m
+
   # A free I/O port, with Logix tags, events as JSON Lines
   ethernetipctl adapter --io-address 127.0.0.1:0 --logix --format json
 
@@ -83,7 +89,7 @@ address, or 0.0.0.0 for every interface. Without --project it accepts every clie
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		if cfg.Check {
 			return device.Formatted(cmd, g, func() error { _, err := adapter.ListenAddress(cfg.Listen, g.Port); return err },
-				func(context.Context) (any, error) { return adapter.Check(&cfg) }, runner.WithSuccessExit(adapter.CheckExit))
+				func(ctx context.Context) (any, error) { return adapter.Check(ctx, &cfg) }, runner.WithSuccessExit(adapter.CheckExit))
 		}
 		var prepared *adapter.Prepared // read once: a file may be a pipe
 		return runner.RunStream(cmd, g.OutputFormat,
@@ -95,7 +101,7 @@ address, or 0.0.0.0 for every interface. Without --project it accepts every clie
 					return err
 				}
 				var err error
-				prepared, err = adapter.Prepare(&cfg)
+				prepared, err = adapter.Prepare(cmd.Context(), &cfg)
 				return err
 			},
 			func(ctx context.Context, out *format.StreamWriter) (int, error) {
@@ -111,7 +117,15 @@ address, or 0.0.0.0 for every interface. Without --project it accepts every clie
 						writeErr = err
 					}
 				}
-				env := eip.Env{Global: g, Stderr: cmd.ErrOrStderr()}
+				if v := cli.FromVariable(cmd, "listen", "ETHERNETIPCTL_LISTEN"); v != "" && !adapter.Loopback(cfg.Listen) {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "listening beyond this computer: the address %s is that of %s\n", cfg.Listen, v)
+				}
+				// The trace of the server has a goroutine and a count of its own.
+				trace := cmd.ErrOrStderr()
+				if n, ok := trace.(*format.Notes); ok {
+					trace = n.Unwrap()
+				}
+				env := eip.Env{Global: g, Stderr: trace}
 				if err := prepared.Run(ctx, g, env.Logger(), log); err != nil {
 					return 0, err
 				}

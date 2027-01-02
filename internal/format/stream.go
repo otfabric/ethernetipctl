@@ -3,10 +3,11 @@
 package format
 
 import (
-	"encoding/json"
+	"bufio"
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 )
 
 // StreamWriter renders a sequence of records of the same shape, one at a time, for commands
@@ -15,7 +16,7 @@ import (
 //   - text: one [TextMarshaler] rendering per record;
 //   - json: one compact JSON object per line (JSON Lines);
 //   - table: a header before the first record, then one line per row. Column widths are
-//     fixed by the first record; wider cells are not truncated.
+//     fixed by the first record, at maxColumnWidth at most; wider cells are not truncated.
 type StreamWriter struct {
 	w      io.Writer
 	f      OutputFormat
@@ -27,6 +28,9 @@ func NewStreamWriter(w io.Writer, f OutputFormat) *StreamWriter {
 	return &StreamWriter{w: w, f: f}
 }
 
+// JSON reports whether the records are written as JSON.
+func (s *StreamWriter) JSON() bool { return s.f == FormatJSON }
+
 // minStreamColumnWidth leaves room for typical values under a short header such as an address.
 const minStreamColumnWidth = 8
 
@@ -34,22 +38,13 @@ const minStreamColumnWidth = 8
 func (s *StreamWriter) Write(v any) error {
 	switch s.f {
 	case FormatJSON:
-		line, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		_, err = s.w.Write(append(line, '\n'))
-		return err
+		return WriteJSON(s.w, v, true)
 	case FormatText:
 		tm, ok := v.(TextMarshaler)
 		if !ok {
 			return fmt.Errorf("text output is not supported for this result type")
 		}
-		text, err := tm.MarshalTextOutput()
-		if err != nil {
-			return err
-		}
-		return writeTextWithTrailingNewline(s.w, text)
+		return writeText(s.w, tm)
 	case FormatTable:
 		tm, ok := v.(TableMarshaler)
 		if !ok {
@@ -63,50 +58,51 @@ func (s *StreamWriter) Write(v any) error {
 
 func (s *StreamWriter) writeTable(tm TableMarshaler) error {
 	headers := tm.TableHeaders()
-	rows := tm.TableRows()
-	if len(headers) == 0 {
-		return fmt.Errorf("table has no headers")
-	}
-	for _, row := range rows {
-		if len(row) != len(headers) {
-			return fmt.Errorf("table row has %d columns, want %d", len(row), len(headers))
-		}
-	}
-
-	var b strings.Builder
-	if s.widths == nil {
-		s.widths = make([]int, len(headers))
+	first := s.widths == nil
+	widths := s.widths
+	if first {
+		widths = make([]int, len(headers))
 		for i, h := range headers {
-			s.widths[i] = max(len(h), minStreamColumnWidth)
-			for _, row := range rows {
-				s.widths[i] = max(s.widths[i], len(row[i]))
-			}
+			widths[i] = max(len(h), minStreamColumnWidth)
 		}
-		s.writeRow(&b, headers)
+	}
+	if err := checkRows(s.w, tm, headers, func(j int, c string) {
+		if first {
+			widths[j] = max(widths[j], min(len(c), maxColumnWidth))
+		}
+	}); err != nil {
+		return err
+	}
+	s.widths = widths
+	bw := bufio.NewWriterSize(s.w, partSize)
+	row := func(cells ...string) { s.writeRow(bw, printableCells(cells)) }
+	if first {
+		row(headers...)
 		rule := make([]string, len(headers))
 		for i := range rule {
 			rule[i] = "-"
 		}
-		s.writeRow(&b, rule)
+		row(rule...)
 	}
-	for _, row := range rows {
-		s.writeRow(&b, row)
-	}
-	_, err := io.WriteString(s.w, b.String())
-	return err
+	tm.TableRows(row)
+	return bw.Flush()
 }
 
-// writeRow pads every cell to its column width, separated by two spaces, and trims the
-// trailing padding.
-func (s *StreamWriter) writeRow(b *strings.Builder, cells []string) {
-	var line strings.Builder
+// writeRow pads every cell to its column width, separated by two spaces, and leaves out the
+// spaces at the end of the line.
+func (s *StreamWriter) writeRow(w *bufio.Writer, cells []string) {
+	spaces := 0
 	for i, c := range cells {
-		width := minStreamColumnWidth
-		if i < len(s.widths) {
-			width = s.widths[i]
+		if text := strings.TrimRight(c, " "); text != "" {
+			for range spaces {
+				_ = w.WriteByte(' ')
+			}
+			_, _ = w.WriteString(text)
+			spaces = len(c) - len(text)
+		} else {
+			spaces += len(c)
 		}
-		_, _ = fmt.Fprintf(&line, "%-*s  ", width, c)
+		spaces += max(s.widths[i]-utf8.RuneCountInString(c), 0) + 2
 	}
-	b.WriteString(strings.TrimRight(line.String(), " "))
-	b.WriteString("\n")
+	_ = w.WriteByte('\n')
 }

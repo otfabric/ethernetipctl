@@ -4,17 +4,21 @@ package eip
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	ethernetip "github.com/otfabric/go-ethernetip"
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/client"
 	"github.com/otfabric/go-ethernetip/logix"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
@@ -172,10 +176,16 @@ func (e Env) TagRead(ctx context.Context, host, tag string, cfg config.TagReadCo
 			return nil, err
 		}
 		fs, err := lc.DecodeStruct(ctx, id, v)
+		if errors.Is(err, logix.ErrType) {
+			err = fmt.Errorf("%w: %w", ethernetip.ErrProtocol, err) // value and template are both of the controller
+		}
 		if err != nil {
 			return nil, WrapError(err)
 		}
-		r.Fields = fieldsOf(fs)
+		b := fieldBudget(len(v.Data) + maxFieldBits)
+		if r.Fields, err = b.fieldsOf(fs); err != nil {
+			return nil, err
+		}
 		if tpl, err := lc.Template(ctx, id); err == nil {
 			r.Struct = tpl.Name
 		}
@@ -217,19 +227,35 @@ func templateOfHandle(ctx context.Context, lc *logix.Client, tag string) (uint16
 	return 0, invalid(errs.CodeInvalidPath, "--decode: %q is not a structure tag of the tag list", base)
 }
 
-// fieldsOf converts decoded structure members.
-func fieldsOf(fs []logix.Field) []types.TagField {
+// fieldBudget is how many octets the fields of one decode may still have. Members of a template
+// can stand over the same octets, so the value does not bound what its fields have in all: BOOLs
+// share those of their host, and other members of a controller's template can too.
+type fieldBudget int
+
+// maxFieldBits is the octets beyond those of the value. It has room for every BOOL, which has one
+// in a field: a structure is decoded into at most 65536 fields.
+const maxFieldBits = 1 << 16
+
+// fieldsOf converts decoded structure members. The name of a member stands at each structure of
+// its type, so a long one is shortened. Fields beyond the budget are an error, before they take
+// room, and none is returned.
+func (b *fieldBudget) fieldsOf(fs []logix.Field) ([]types.TagField, error) {
 	out := make([]types.TagField, 0, len(fs))
 	for _, f := range fs {
-		tf := types.TagField{Name: f.Name}
+		tf := types.TagField{Name: format.Shorten(f.Name, maxTypeName)}
 		tf.Type, _ = typeName(f.Value)
-		if tf.Type == "STRING" {
-			if vs := valuesOf(f.Value); len(vs) == 1 {
-				tf.Value = vs[0]
+		if len(f.Struct) > 0 && tf.Type != "STRING" {
+			var err error
+			if tf.Fields, err = b.fieldsOf(f.Struct); err != nil {
+				return nil, err
 			}
-		} else if len(f.Struct) > 0 {
-			tf.Fields = fieldsOf(f.Struct)
-		} else if vs := valuesOf(f.Value); len(vs) == 1 {
+			out = append(out, tf)
+			continue
+		}
+		if *b -= fieldBudget(len(f.Value.Data)); *b < 0 {
+			return nil, errs.New(errs.KindProtocol, errs.CodeProtocolViolation, "the members of the controller's template stand over the same octets so often that the structure is not decoded: tag types shows the members, and tag read the value", nil)
+		}
+		if vs := valuesOf(f.Value); len(vs) == 1 {
 			tf.Value = vs[0]
 		} else if len(vs) > 1 {
 			tf.Value = vs
@@ -238,7 +264,7 @@ func fieldsOf(fs []logix.Field) []types.TagField {
 		}
 		out = append(out, tf)
 	}
-	return out
+	return out, nil
 }
 
 // TagValue encodes a value as `tag write` takes it.
@@ -247,10 +273,24 @@ func TagValue(typ, value string) (logix.Value, error) {
 	return v, err
 }
 
+// TagElements is how many elements the value has that TagValue takes: a STRING is one, whatever
+// commas are in it.
+func TagElements(typ, value string) int {
+	if tagTypeName(typ) == stringType {
+		return 1
+	}
+	return 1 + strings.Count(value, ",")
+}
+
+// stringType is the one type of `tag write` whose value is no list.
+const stringType = "STRING"
+
+func tagTypeName(typ string) string { return strings.ToUpper(strings.TrimSpace(typ)) }
+
 // tagValue encodes the values of `tag write`.
 func tagValue(typ, value string) (logix.Value, []any, error) {
-	name := strings.ToUpper(strings.TrimSpace(typ))
-	if name == "STRING" {
+	name := tagTypeName(typ)
+	if name == stringType {
 		v, err := logix.Strings(value)
 		if err != nil {
 			return logix.Value{}, nil, invalid(errs.CodeInvalidValue, "invalid STRING value: %s", valueErrText(err))
@@ -285,8 +325,9 @@ func tagValue(typ, value string) (logix.Value, []any, error) {
 	// The other types go through the library's constructors: Ints for the
 	// signed types, Uints for the unsigned ones (ULINT and LWORD take their
 	// whole range), Floats for REAL and LREAL (a REAL beyond float32 is
-	// refused, not stored as infinity). The text is parsed in 64 bits; the
-	// library checks the type's range.
+	// refused, not stored as infinity). An integer is parsed in 64 bits, and the
+	// library checks its type's range; a REAL is rounded once, from the text
+	// to 32 bits.
 	var (
 		v    logix.Value
 		ints []int64
@@ -300,7 +341,7 @@ func tagValue(typ, value string) (logix.Value, []any, error) {
 		}
 		switch {
 		case t == cip.TypeREAL || t == cip.TypeLREAL:
-			f, err := strconv.ParseFloat(p, 64)
+			f, err := number.Float(p, 8*t.Size())
 			if err != nil {
 				return logix.Value{}, nil, bad(err)
 			}
@@ -384,6 +425,7 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch(host)
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
@@ -397,12 +439,12 @@ func (e Env) TagWrite(ctx context.Context, host, tag string, cfg config.TagWrite
 		x, _ := v.Int(0)
 		bit := tp.Bit
 		r.Bit = &bit
-		err = lc.WriteBit(ctx, name, v.Type.Size(), x == 1)
+		err = ch.sendTag(func() error { return lc.WriteBit(ctx, name, v.Type.Size(), x == 1) })
 	} else {
-		err = lc.Write(ctx, name, v)
+		err = ch.sendTag(func() error { return lc.Write(ctx, name, v) })
 	}
 	if err != nil {
-		return nil, WrapError(err)
+		return nil, err
 	}
 	r.RTTMs = ms(time.Since(start))
 	return r, nil
@@ -422,6 +464,12 @@ func symbolTypeName(t logix.SymbolType) string {
 	}
 	return t.Atomic().String()
 }
+
+// maxTypeName is the longest name of a type or a member, in octets, in a result that can have it
+// many times: the type in `tag list` and `project compare`, where it stands at every tag of it, the
+// member in `tag decode`. A name in Logix has 40 characters, one of a module type some more. `tag
+// types` has all of them whole, whatever their length.
+const maxTypeName = 256
 
 // TagList runs `tag list`.
 func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig) (*types.TagListResult, error) {
@@ -444,19 +492,30 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 	} else if fatal(err) {
 		return nil, WrapError(err)
 	}
-	// Structure types are named by their template, read once per template;
-	// a template that cannot be read keeps its number.
+	// Structure types are named by their template, read once per template; one
+	// that cannot be read, or whose name is too long to be in every line, keeps
+	// its number.
 	names := map[uint16]string{}
+	n := 0
+	for _, t := range tags {
+		if cfg.System || !t.Type.IsSystem() {
+			n++
+		}
+	}
+	r.Tags = make([]types.TagEntry, 0, n)
+	noDims := []uint32{}
 	for _, t := range tags {
 		if t.Type.IsSystem() && !cfg.System {
 			continue
 		}
-		te := types.TagEntry{Name: t.Name, Type: symbolTypeName(t.Type), Instance: t.Instance, System: t.Type.IsSystem(), Dims: []uint32{}}
+		te := types.TagEntry{Name: t.Name, Type: symbolTypeName(t.Type), Instance: t.Instance, System: t.Type.IsSystem(), Dims: noDims}
 		if id := t.Type.Template(); t.Type.IsStruct() && id != logix.StringTemplate().ID {
 			name, ok := names[id]
 			if !ok {
 				if tpl, err := lc.Template(ctx, id); err == nil {
-					name = tpl.Name
+					if len(tpl.Name) <= maxTypeName {
+						name = tpl.Name
+					}
 				} else if fatal(err) {
 					return nil, WrapError(err)
 				}
@@ -466,8 +525,8 @@ func (e Env) TagList(ctx context.Context, host string, cfg config.TagListConfig)
 				te.Type = name
 			}
 		}
-		for i := 0; i < t.Type.Dims() && i < len(t.Dims); i++ {
-			te.Dims = append(te.Dims, t.Dims[i])
+		if d := min(t.Type.Dims(), len(t.Dims)); d > 0 {
+			te.Dims = slices.Clone(t.Dims[:d])
 		}
 		if t.Type.IsStruct() {
 			id := t.Type.Template()

@@ -58,10 +58,13 @@ type Fault struct {
 	Delay  string `json:"delay,omitempty" yaml:"delay,omitempty"`
 }
 
-// Bounds of a scenario file, beside MaxModelSize. Every request looks at every fault.
+// Bounds of a scenario file, beside MaxModelSize. A value of an array is a list of elements,
+// all kept until their step; a tag has up to 1048576 in a dimension. Every request looks at
+// every fault.
 const (
-	MaxScenarioValues = 65536
-	MaxFaults         = 256
+	MaxScenarioValues   = 65536
+	MaxScenarioElements = 1 << 20
+	MaxFaults           = 256
 )
 
 // simulation is a project that is ready to be served.
@@ -84,6 +87,7 @@ func simulationConflict(cfg *config.AdapterConfig) string {
 		{"config", cfg.Config != ""}, {"logix", cfg.Logix}, {"assembly", len(cfg.Assemblies) > 0}, {"echo", cfg.Echo},
 		{"product-name", cfg.ProductName != ""}, {"vendor-id", cfg.VendorID != 0}, {"product-code", cfg.ProductCode != 0},
 		{"serial", cfg.Serial != 0}, {"revision", cfg.Revision != ""},
+		{"max-io-timeout", cfg.MaxIOTimeout != 0}, {"max-io-production", cfg.MaxIOProduction != 0}, // there is no I/O assembly
 	} {
 		if f.set {
 			return f.name
@@ -184,7 +188,7 @@ var errNotNamed = errors.New("the client is not named by --allow-client")
 
 // loadSimulation reads the project and the scenario and makes the controller. Nothing
 // listens yet.
-func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
+func loadSimulation(ctx context.Context, cfg *config.AdapterConfig) (*simulation, error) {
 	s := &simulation{}
 	var err error
 	if !cfg.AllowAnyClient {
@@ -192,7 +196,7 @@ func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
 			return nil, err
 		}
 	}
-	p, err := eip.ReadProject(cfg.Project)
+	p, err := eip.ReadProject(ctx, cfg.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -201,17 +205,17 @@ func loadSimulation(cfg *config.AdapterConfig) (*simulation, error) {
 		return nil, errs.InvalidInput(errs.CodeInvalidL5X, fmt.Sprintf("%s: %v", cfg.Project, err), err)
 	}
 	if cfg.Scenario != "" {
-		if err := s.load(cfg.Scenario); err != nil {
-			return nil, errs.InvalidInput(errs.CodeInvalidConfig, fmt.Sprintf("invalid scenario: %s: %v", cfg.Scenario, err), err)
+		if err := s.load(ctx, cfg.Scenario); err != nil {
+			return nil, fileErr(ctx, err, "invalid scenario: "+cfg.Scenario)
 		}
 	}
 	return s, nil
 }
 
 // load reads the scenario file and checks it against the tags.
-func (s *simulation) load(path string) error {
+func (s *simulation) load(ctx context.Context, path string) error {
 	f := &Scenario{}
-	if err := decodeFile(path, f); err != nil {
+	if err := decodeFile(ctx, path, f); err != nil {
 		return err
 	}
 	if len(f.Steps) == 0 && len(f.Faults) == 0 {
@@ -257,7 +261,7 @@ func (f *Scenario) steps() (logixsim.Scenario, error) {
 			return out, errors.New("repeat without steps")
 		}
 	}
-	n := 0
+	n, elements := 0, 0
 	for i, x := range f.Steps {
 		var st logixsim.Step
 		if st.At, err = duration("at", x.At); err != nil {
@@ -270,6 +274,9 @@ func (f *Scenario) steps() (logixsim.Scenario, error) {
 			return out, fmt.Errorf("more than %d values", MaxScenarioValues)
 		}
 		for _, w := range x.Set {
+			if elements += eip.TagElements(w.Type, w.Value); elements > MaxScenarioElements {
+				return out, fmt.Errorf("the values have more than %d elements", MaxScenarioElements)
+			}
 			v, err := eip.TagValue(w.Type, w.Value)
 			if err != nil {
 				return out, fmt.Errorf("step %d: %s: %w", i, w.Tag, err)
@@ -362,8 +369,8 @@ func clientText(p netip.Prefix) string {
 }
 
 // Check runs `adapter --check`: everything is read and made, and nothing listens.
-func Check(cfg *config.AdapterConfig) (*types.AdapterCheckResult, error) {
-	p, err := Prepare(cfg)
+func Check(ctx context.Context, cfg *config.AdapterConfig) (*types.AdapterCheckResult, error) {
+	p, err := Prepare(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

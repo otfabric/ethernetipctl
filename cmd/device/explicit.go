@@ -25,6 +25,9 @@ as 192.168.1.255) to find the devices of a network segment, or the address of on
 Exactly one datagram is sent: discover never scans address ranges, and it accepts no
 prefixes or ranges. Devices delay their answer to a broadcast by up to --max-delay (the
 request carries it; their default is 2 seconds), so --wait should be longer than that.
+A --timeout on the command line that is shorter than --wait ends the collection earlier
+(0 is 5s, as for every command). The datagram is not repeated: one that is lost hides a
+device.
 --local picks the interface to send from by its IPv4 address.
 
 ListIdentity is read-only: it changes nothing on a device.`,
@@ -44,6 +47,10 @@ ListIdentity is read-only: it changes nothing on a device.`,
 	runner.RegisterCommandCfg(cmd, &cfg)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		e := Env(cmd, g)
+		// That of the environment is for requests, and does not cut short what a network answers.
+		if f := cmd.Flags().Lookup("timeout"); f != nil && f.Changed {
+			cfg.Limit = e.Timeout()
+		}
 		return Formatted(cmd, g, func() error { _, err := e.CheckDiscover(cfg); return err },
 			func(ctx context.Context) (any, error) { return e.Discover(ctx, cfg) })
 	}
@@ -195,11 +202,12 @@ The value is --data, hex octets as the device encodes them, or --value encoded a
 	}
 	cfg := config.WriteConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, typeCompletion, cli.RouteFromFlagOnly)
+	runner.Changes(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		cfg.ValueGiven = cmd.Flags().Changed("value")
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, _, _, err := eip.CheckWrite(args[1], cfg); return err },
-			func(ctx context.Context) (any, error) { return e.Write(ctx, args[0], args[1], cfg) })
+			func(ctx context.Context) (any, error) { return e.Write(ctx, args[0], args[1], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -272,10 +280,11 @@ Type 0 (the default) emulates a power cycle.`,
 	}
 	cfg := config.ResetConfig{}
 	runner.RegisterCommandCfg(cmd, &cfg, enum("type", "0", "1"), cli.RouteFromFlagOnly)
+	runner.Changes(cmd)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { return eip.CheckReset(cfg) },
-			func(ctx context.Context) (any, error) { return e.Reset(ctx, args[0], cfg) })
+			func(ctx context.Context) (any, error) { return e.Reset(ctx, args[0], cfg) }, runner.WithChange(runner.Always))
 	}
 	return cmd
 }
@@ -346,10 +355,11 @@ connection owns the assembly.`,
 	}
 	wcfg := config.AssemblyConfig{}
 	runner.RegisterCommandCfg(write, &wcfg, cli.RouteFromFlagOnly)
+	runner.Changes(write)
 	write.RunE = func(cmd *cobra.Command, args []string) error {
 		e := Env(cmd, g)
 		return Formatted(cmd, g, func() error { _, err := eip.CheckAssemblyWrite(args[1], wcfg); return err },
-			func(ctx context.Context) (any, error) { return e.AssemblyWrite(ctx, args[0], args[1], wcfg) })
+			func(ctx context.Context) (any, error) { return e.AssemblyWrite(ctx, args[0], args[1], wcfg) }, runner.WithChange(runner.Always))
 	}
 	cmd.AddCommand(read, write)
 	return cmd

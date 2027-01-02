@@ -3,72 +3,43 @@
 package format
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 )
 
 // TextMarshaler produces human-oriented CLI text (default --format text).
 type TextMarshaler interface {
-	MarshalTextOutput() (string, error)
+	WriteText(w TextWriter)
 }
 
-// TableMarshaler produces a rectangular grid for --format table.
+// TableMarshaler produces a rectangular grid for --format table. TableRows calls row for each
+// row, and is called twice for one table: the widths come first.
 type TableMarshaler interface {
 	TableHeaders() []string
-	TableRows() [][]string
+	TableRows(row func(cells ...string))
 }
 
-// Write renders v to w according to f. JSON always uses encoding/json.
-// Text requires TextMarshaler; table requires TableMarshaler.
-// Text and table outputs get exactly one trailing newline after successful write.
-// JSON is encoded fully into memory first, then written in one Write (no partial JSON on encode failure).
+// Write renders v to w according to f: JSON as encoding/json has it, text of a TextMarshaler and
+// a table of a TableMarshaler. Each is written in parts as it is made ([WriteJSON]), so that a
+// large result is not in memory a second time. Text and table end in one newline, and what does
+// not print in them is escaped.
 func Write(w io.Writer, f OutputFormat, v any) error {
 	switch f {
 	case FormatJSON:
-		return writeJSON(w, v)
+		return WriteJSON(w, v, false)
 	case FormatText:
 		tm, ok := v.(TextMarshaler)
 		if !ok {
 			return fmt.Errorf("text output is not supported for this result type")
 		}
-		s, err := tm.MarshalTextOutput()
-		if err != nil {
-			return err
-		}
-		return writeTextWithTrailingNewline(w, s)
+		return writeText(w, tm)
 	case FormatTable:
 		tm, ok := v.(TableMarshaler)
 		if !ok {
 			return fmt.Errorf("table output is not supported for this command")
 		}
-		s, err := RenderTable(tm)
-		if err != nil {
-			return err
-		}
-		return writeTextWithTrailingNewline(w, s)
+		return writeTable(w, tm)
 	default:
 		return fmt.Errorf("unsupported format %q", f)
 	}
-}
-
-func writeJSON(w io.Writer, v any) error {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return err
-	}
-	_, err := w.Write(buf.Bytes())
-	return err
-}
-
-func writeTextWithTrailingNewline(w io.Writer, s string) error {
-	s = strings.TrimSuffix(s, "\n")
-	if _, err := io.WriteString(w, s+"\n"); err != nil {
-		return err
-	}
-	return nil
 }

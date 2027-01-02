@@ -1,0 +1,79 @@
+{
+  "assembly-write": {
+    "data": "01020304",
+    "event": "assembly-write",
+    "instance": 150,
+    "run": true,
+    "size": 4,
+    "timestamp": "<dynamic>"
+  },
+  "connected": {
+    "event": "connected",
+    "remote": "HOST:PORT",
+    "timestamp": "<dynamic>"
+  },
+  "connection-closed": {
+    "connection": {
+      "class": 1,
+      "connection_serial": "<dynamic>",
+      "originator_serial": "<dynamic>",
+      "originator_vendor": 65535,
+      "ot_connection_id": "<dynamic>",
+      "ot_rpi_ms": 100,
+      "path": "[class 0x04] [instance 0] [point 152] [point 100]",
+      "to_connection_id": "<dynamic>",
+      "to_rpi_ms": 100
+    },
+    "event": "connection-closed",
+    "remote": "127.0.0.1",
+    "timestamp": "<dynamic>"
+  },
+  "connection-opened": {
+    "connection": {
+      "class": 1,
+      "connection_serial": "<dynamic>",
+      "originator_serial": "<dynamic>",
+      "originator_vendor": 65535,
+      "ot_connection_id": "<dynamic>",
+      "ot_rpi_ms": 100,
+      "path": "[class 0x04] [instance 0] [point 152] [point 100]",
+      "to_connection_id": "<dynamic>",
+      "to_rpi_ms": 100
+    },
+    "event": "connection-opened",
+    "remote": "HOST:PORT",
+    "timestamp": "<dynamic>"
+  },
+  "disconnected": {
+    "event": "disconnected",
+    "remote": "HOST:PORT",
+    "timestamp": "<dynamic>"
+  },
+  "listening": {
+    "address": "HOST:PORT",
+    "detail": "io HOST:PORT udp HOST:PORT",
+    "event": "listening",
+    "timestamp": "<dynamic>"
+  },
+  "request": {
+    "event": "request",
+    "remote": "HOST:PORT",
+    "service": "Get_Attribute_Single",
+    "status": "0x00 success",
+    "timestamp": "<dynamic>"
+  },
+  "reset": {
+    "detail": "type 0",
+    "event": "reset",
+    "timestamp": "<dynamic>"
+  },
+  "stopping": {
+    "event": "stopping",
+    "timestamp": "<dynamic>"
+  },
+  "tag-write": {
+    "event": "tag-write",
+    "tag": "Count",
+    "timestamp": "<dynamic>"
+  }
+}

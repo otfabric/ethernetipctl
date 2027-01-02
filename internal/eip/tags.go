@@ -138,31 +138,30 @@ func (e Env) TagWriteMany(ctx context.Context, host string, args []string, cfg c
 	if err != nil {
 		return nil, err
 	}
+	ch := e.watch(host)
 	s, lc, err := e.openLogix(ctx, host, cfg.MessagingConfig)
 	if err != nil {
 		return nil, err
 	}
 	defer s.Close()
 	start := time.Now()
-	rs, err := lc.WriteTags(ctx, writes)
+	rs, err := ch.writeTags(ctx, lc, writes)
+	if err != nil && rs == nil {
+		return nil, WrapError(err)
+	}
 	r := &types.TagWriteManyResult{Messaging: messaging(s, cfg.MessagingConfig), Count: len(items), Tags: items, RTTMs: ms(time.Since(start))}
-	sent := false
 	for i, x := range rs {
 		items[i].Outcome = strings.ReplaceAll(x.Outcome.String(), " ", "_")
-		sent = sent || x.Outcome != logix.OutcomeNotSent
 		if x.Outcome == logix.OutcomeWritten {
 			continue
 		}
 		r.Failed++
-		if x.Outcome != logix.OutcomeNotSent {
-			items[i].Error = types.InfoOf(WrapError(x.Err))
+		if x.Outcome != logix.OutcomeNotSent || err == nil { // else ExchangeError is the reason
+			items[i].Error = types.InfoOf(sentError(x.Err))
 		}
 	}
 	if err != nil {
-		if !sent {
-			return nil, WrapError(err)
-		}
-		r.ExchangeError = types.InfoOf(WrapError(err))
+		r.ExchangeError = types.InfoOf(sentError(err))
 	}
 	return r, nil
 }

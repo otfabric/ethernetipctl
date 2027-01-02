@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,18 +19,22 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // ReadProject reads an L5X file. It is read in full, up to the limits of the l5x package,
 // before anything else happens.
-func ReadProject(path string) (*l5x.Project, error) {
+func ReadProject(ctx context.Context, path string) (*l5x.Project, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, errs.InvalidInput(errs.CodeInputFileOpenFailed, fmt.Sprintf("cannot open %s: %v", path, err), err)
 	}
 	defer func() { _ = f.Close() }()
-	p, err := l5x.Parse(f)
+	p, err := l5x.Parse(UntilDone(ctx, f))
+	if err := errs.Interrupted(ctx); err != nil {
+		return nil, err
+	}
 	if err != nil {
 		return nil, projectErr(path, err)
 	}
@@ -107,24 +112,24 @@ func CheckProjectValidate(cfg config.ProjectValidateConfig) error {
 }
 
 // ProjectValidate runs `project validate`. A file that is not valid is an error.
-func ProjectValidate(path string, cfg config.ProjectValidateConfig) (*types.ProjectValidateResult, error) {
+func ProjectValidate(ctx context.Context, path string, cfg config.ProjectValidateConfig) (*types.ProjectValidateResult, error) {
 	accept, err := parseAccept(cfg.Accept, ProjectProblemCodes())
 	if err != nil {
 		return nil, err
 	}
-	p, err := ReadProject(path)
+	p, err := ReadProject(ctx, path)
 	if err != nil {
 		return nil, err
 	}
 	r := &types.ProjectValidateResult{ProjectSource: projectSource(path, p), Outcome: types.ProjectResolved,
 		Problems: projectProblems(p), Excluded: projectExcluded(p), Skipped: projectSkipped(p)}
 	left := 0
-	for i := range r.Problems {
+	for _, x := range r.Problems.All() {
 		switch {
-		case !r.Problems[i].Unresolved:
+		case !x.Unresolved:
 			r.Notes++
 			continue
-		case !slices.ContainsFunc(accept, func(a types.Acceptance) bool { return acceptsProblem(a, &r.Problems[i]) }):
+		case !slices.ContainsFunc(accept, func(a types.Acceptance) bool { return acceptsProblem(a, &x) }):
 			left++
 		}
 		r.Unresolved++
@@ -167,21 +172,19 @@ func decided(outcome string, a *types.Accepted) string {
 	return outcome
 }
 
-func projectProblems(p *l5x.Project) []types.ProjectProblem {
-	out := make([]types.ProjectProblem, 0, len(p.Problems))
-	for _, x := range p.Problems {
-		out = append(out, types.ProjectProblem{Unresolved: x.Unresolved(), Severity: x.Severity.String(),
-			Code: x.Code, Name: x.Where, Type: x.Type, Message: x.Msg, Line: x.Line})
-	}
-	return out
+func projectProblems(p *l5x.Project) format.Items[types.ProjectProblem] {
+	return format.Items[types.ProjectProblem]{Len: len(p.Problems), At: func(i int) types.ProjectProblem {
+		x := &p.Problems[i]
+		return types.ProjectProblem{Unresolved: x.Unresolved(), Severity: x.Severity.String(),
+			Code: x.Code, Name: x.Where, Type: x.Type, Message: x.Msg, Line: x.Line}
+	}}
 }
 
-func projectExcluded(p *l5x.Project) []types.ProjectExclusion {
-	out := make([]types.ProjectExclusion, 0, len(p.Excluded))
-	for _, x := range p.Excluded {
-		out = append(out, types.ProjectExclusion{Name: x.Name, Code: x.Code, Message: x.Reason, Line: x.Line})
-	}
-	return out
+func projectExcluded(p *l5x.Project) format.Items[types.ProjectExclusion] {
+	return format.Items[types.ProjectExclusion]{Len: len(p.Excluded), At: func(i int) types.ProjectExclusion {
+		x := &p.Excluded[i]
+		return types.ProjectExclusion{Name: x.Name, Code: x.Code, Message: x.Reason, Line: x.Line}
+	}}
 }
 
 func projectSkipped(p *l5x.Project) []types.ProjectSkipped {
@@ -210,8 +213,8 @@ func accessName(a l5x.Access) string {
 func ints(dims []int) []int { return append([]int{}, dims...) }
 
 // ProjectInspect runs `project inspect`.
-func ProjectInspect(path string) (*types.ProjectInspectResult, error) {
-	p, err := ReadProject(path)
+func ProjectInspect(ctx context.Context, path string) (*types.ProjectInspectResult, error) {
+	p, err := ReadProject(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -221,25 +224,28 @@ func ProjectInspect(path string) (*types.ProjectInspectResult, error) {
 		ContainsContext: p.ContainsContext.String(),
 		Controller: types.ProjectController{Name: p.Controller.Name, Processor: p.Controller.Processor,
 			Revision: p.Controller.Revision, Description: p.Controller.Description},
-		Types: make([]types.ProjectType, 0, len(p.Types)), Programs: make([]types.ProjectProgram, 0, len(p.Programs)), Tags: make([]types.ProjectTag, 0, len(p.Tags)),
+		Types:        format.Items[types.ProjectType]{Len: len(p.Types), At: func(i int) types.ProjectType { return projectType(&p.Types[i]) }},
+		Programs:     make([]types.ProjectProgram, 0, len(p.Programs)),
 		Instructions: components(p.Instructions), Modules: components(p.Modules), Excluded: projectExcluded(p), Skipped: projectSkipped(p),
 	}
-	for i := range p.Types {
-		r.Types = append(r.Types, projectType(&p.Types[i]))
-	}
-	scope := func(program string, tags []l5x.Tag) {
-		for i := range tags {
-			r.Tags = append(r.Tags, projectTag(p, program, &tags[i]))
-		}
-	}
-	scope("", p.Tags)
+	first := make([]int, 0, len(p.Programs)) // of each program, the place of its first tag in the list
+	n := len(p.Tags)
 	for i := range p.Programs {
 		pr := &p.Programs[i]
 		r.Programs = append(r.Programs, types.ProjectProgram{Name: pr.Name, Description: pr.Description, Context: pr.Use == l5x.UseContext})
-		scope(pr.Name, pr.Tags)
+		first = append(first, n)
+		n += len(pr.Tags)
 	}
-	for _, x := range projectProblems(p) {
-		if x.Unresolved {
+	r.Tags = format.Items[types.ProjectTag]{Len: n, At: func(i int) types.ProjectTag {
+		if i < len(p.Tags) {
+			return projectTag(p, "", &p.Tags[i])
+		}
+		at := sort.SearchInts(first, i+1) - 1 // the last one that begins at i or before, which has it
+		pr := &p.Programs[at]
+		return projectTag(p, pr.Name, &pr.Tags[i-first[at]])
+	}}
+	for i := range p.Problems {
+		if p.Problems[i].Unresolved() {
 			r.Unresolved++
 		} else {
 			r.Notes++
@@ -311,7 +317,7 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	if err != nil {
 		return nil, err
 	}
-	required, err := ReadProject(args[0])
+	required, err := ReadProject(ctx, args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +325,7 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	start := time.Now()
 	var report *logixproject.Report
 	if len(args) > 1 {
-		actual, err := ReadProject(args[1])
+		actual, err := ReadProject(ctx, args[1])
 		if err != nil {
 			return nil, err
 		}
@@ -355,11 +361,10 @@ func (e Env) ProjectCompare(ctx context.Context, args []string, cfg config.Proje
 	return r, nil
 }
 
-func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaration, types.ProjectSummary) {
+func projectDeclarations(report *logixproject.Report) (format.Items[types.ProjectDeclaration], types.ProjectSummary) {
 	var sum types.ProjectSummary
-	out := make([]types.ProjectDeclaration, 0, len(report.Declarations))
-	for _, d := range report.Declarations {
-		switch d.Outcome {
+	for i := range report.Declarations {
+		switch report.Declarations[i].Outcome {
 		case logixproject.Compatible:
 			sum.Compatible++
 		case logixproject.Incompatible:
@@ -369,23 +374,26 @@ func projectDeclarations(report *logixproject.Report) ([]types.ProjectDeclaratio
 		default:
 			sum.Indeterminate++
 		}
+	}
+	return format.Items[types.ProjectDeclaration]{Len: len(report.Declarations), At: func(i int) types.ProjectDeclaration {
+		d := report.Declarations[i]
 		x := types.ProjectDeclaration{ProjectName: types.ProjectName{Kind: string(d.Kind), Name: d.Name}, Outcome: d.Outcome.String(),
 			Reasons: make([]types.ProjectReason, 0, len(d.Reasons)), Needs: make([]types.ProjectName, 0, len(d.Needs))}
-		for _, w := range d.Reasons {
-			x.Reasons = append(x.Reasons, projectReason(&w))
+		for i := range d.Reasons {
+			x.Reasons = append(x.Reasons, projectReason(&d.Reasons[i]))
 		}
 		for _, n := range d.Needs {
 			x.Needs = append(x.Needs, types.ProjectName{Kind: string(n.Kind), Name: n.Name})
 		}
-		out = append(out, x)
-	}
-	return out, sum
+		return x
+	}}, sum
 }
 
-// projectReason takes over a reason, with an access in the words of the other commands.
+// projectReason takes over a reason, with an access in the words of the other commands. A type
+// stands at every tag that has it, and the name of one of a controller can have any length.
 func projectReason(w *logixproject.Reason) types.ProjectReason {
 	out := types.ProjectReason{Outcome: w.Outcome.String(), Code: w.Code, Member: w.Member, Exclusion: w.Exclusion,
-		Required: w.Required, Actual: w.Actual, Message: w.Msg}
+		Required: format.Shorten(w.Required, maxTypeName), Actual: format.Shorten(w.Actual, maxTypeName), Message: w.Msg}
 	if w.Code == logixproject.CodeAccess || w.Code == logixproject.CodeEffectiveAccess || w.Code == logixproject.CodeMemberAccess {
 		out.Required, out.Actual = accessWord(w.Required), accessWord(w.Actual)
 	}
@@ -415,14 +423,14 @@ func CompareExit(v any) int {
 
 // ProjectGo runs `generate go --project`: Go source for the data types and tags of a
 // project, and the result that --output writes about it.
-func ProjectGo(cfg config.GenerateGoConfig) ([]byte, *types.ProjectGoResult, error) {
+func ProjectGo(ctx context.Context, cfg config.GenerateGoConfig) ([]byte, *types.ProjectGoResult, error) {
 	if err := checkPackage(cfg.Package); err != nil {
 		return nil, nil, err
 	}
 	if sameFile(cfg.Project, cfg.Output) {
 		return nil, nil, invalid(errs.CodeInvalidFlagCombination, "--output %s is the project itself: --force does not replace it", cfg.Output)
 	}
-	p, err := ReadProject(cfg.Project)
+	p, err := ReadProject(ctx, cfg.Project)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -452,6 +460,9 @@ func sameFile(a, b string) bool {
 func selectionErr(path string, err error) error {
 	if errors.Is(err, l5x.ErrNotFound) || errors.Is(err, l5x.ErrUnresolved) || errors.Is(err, logixproject.ErrNoSelection) {
 		return projectErr(path, err)
+	}
+	if errors.Is(err, logixproject.ErrTooLarge) {
+		return errs.InvalidInput(errs.CodeL5XLimit, fmt.Sprintf("%s: %s: name the tags that you need with --tag", path, strings.TrimPrefix(err.Error(), "logixproject: ")), err)
 	}
 	return errs.Internal(err)
 }

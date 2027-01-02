@@ -49,7 +49,7 @@ var usageCases = [][]string{
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "NaN"},
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "Inf"},
 	{"forward-open", "ADDR", "--output", "150", "--input", "100", "--rpi", "9223372036854775808ns"},
-	{"forward-close", "ADDR", "--connection-serial", "65536", "--originator-serial", "1", "--output", "1", "--input", "1"},
+	{"forward-close", "ADDR", "--yes", "--connection-serial", "65536", "--originator-serial", "1", "--output", "1", "--input", "1"},
 	// io
 	{"io", "ADDR", "--output", "152", "--input", "100", "--rpi", "10ms", "--count", "4294967296"},
 	{"io", "ADDR", "--output", "152", "--input", "100", "--rpi", "10ms", "--count", "-1"},
@@ -74,6 +74,12 @@ var usageCases = [][]string{
 	{"adapter", "--product-code", "-1"},
 	{"adapter", "--serial", "4294967296"},
 	{"adapter", "--duration", "NaN"},
+	{"adapter", "--max-io-timeout", "120"},
+	{"adapter", "--max-io-timeout", "long"},
+	{"adapter", "--max-io-timeout", "2562048h"}, // above the largest duration
+	{"adapter", "--max-io-production", "1e3"},
+	{"adapter", "--max-io-production", "many"},
+	{"adapter", "--max-io-production", "9223372036854775808"},
 }
 
 func TestHostileFlagValuesAreUsageErrors(t *testing.T) {
@@ -115,6 +121,14 @@ var invalidCases = [][]string{
 	{"discover", "--address", "127.0.0.1", "--max-delay", "-1ns"},
 	{"discover", "--address", "127.0.0.1", "--max-devices", "-1"},
 	{"discover", "--address", "127.0.0.1", "--max-devices", "-9223372036854775808"},
+	{"discover", "--address", "127.0.0.1", "--max-devices", "65537"},
+	{"discover", "--address", "127.0.0.1", "--max-devices", "9223372036854775807"},
+	{"adapter", "--max-io-timeout", "-1ns"},
+	{"adapter", "--max-io-timeout", "512h0m0.000000001s"},
+	{"adapter", "--max-io-timeout", "2562047h"},
+	{"adapter", "--max-io-production", "-1"},
+	{"adapter", "--max-io-production", "1000001"},
+	{"adapter", "--max-io-production", "9223372036854775807"},
 	{"discover", "--address", "127.0.0.1:0"},
 	{"discover", "--address", "127.0.0.1:65536"},
 	{"tag", "read", "ADDR", "Count", "--count", "0"},
@@ -318,8 +332,7 @@ func TestTagWriteValueBounds(t *testing.T) {
 	}
 }
 
-// A REAL tag written with a value above the largest float32 was sent as +Inf: the explicit
-// write refuses it (ParseFloat with 32 bits) but tag write parses 64 bits and narrows.
+// A value above the largest float32 is refused for a REAL tag, and not written as +Inf.
 func TestTagWriteREALOverflowIsRefused(t *testing.T) {
 	f := startFixture(t)
 	for _, v := range []string{"3.5e38", "-3.5e38", "1e39", "1.7976931348623157e308"} {

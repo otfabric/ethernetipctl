@@ -75,6 +75,14 @@ Without `assemblies` (and without `--config`) the adapter has OpENer's sample se
 
 Every write of an output or configuration assembly, by an I/O connection or by Set_Attribute_Single, is logged as an `assembly-write` event with its data and run/idle state. Assembly data is read with `ethernetipctl assembly read` or with an I/O connection.
 
+An I/O connection is refused when its timeout (RPI x 4 << multiplier) is above 2 minutes, or when it would bring the production above 40000 datagrams a second for all connections together or 10000 for one client host. `--max-io-timeout` and `--max-io-production` set other limits: a duration up to 512h (`90s`, `30m`; `0` is the default of 2 minutes), and a number of datagrams a second up to 1000000 (`0` is the default of 40000); the share of one host is a quarter of the whole. Anything else is refused before the adapter listens (exit `3`, or `2` for what is no duration or number). For example, for a connection with an RPI of 10 s that times out after 21 minutes:
+
+```console
+ethernetipctl adapter --echo --max-io-timeout 30m
+```
+
+They are flags only, not fields of the model, and do not go with `--project`, which has no assemblies.
+
 ### `echo`
 
 Each entry copies the data written to output assembly `output` into input assembly `input` (same size), so that an originator sees its outputs come back as inputs. `--echo` pairs each output assembly with the input assembly of the same size with the lowest instance.
@@ -91,13 +99,13 @@ An emulated Rockwell Logix tag database (vendor specific, not CIP) for the `tag`
 | `templates[].members` | `name`, `type` (an atomic type, `STRING`, or `struct` with `template`), `array` (the length of an array member), `bit` (the bit of a BOOL member in the octet at `offset`: 0 to 7), `offset` |
 | `tags` | `name` (controller scope, an I/O module's tag such as `Local:1:I`, or `Program:<name>.<tag>`), `type` (`BOOL`, `SINT`, `INT`, `DINT`, `LINT`, `USINT`, `UINT`, `UDINT`, `ULINT`, `REAL`, `LREAL`, `BYTE`, `WORD`, `DWORD`, `LWORD`, `STRING`, or `struct` with `template`), `dims` (up to three array dimensions), `value`, `access` |
 | `tags[].access` | What originators may do with the tag, as a Logix tag's External Access: `read-write` (the default), `read-only` (writes refused) or `none` (reads and writes refused). The tag list names the tag either way, and gives its external access as Read/Write |
-| `tags[].value` | The initial value: one value per element, comma-separated (decimal or 0x-prefixed hex for integers); for `STRING` the text, several separated by `\|` for an array. A structure tag starts zeroed. An integer with a leading zero (`0600`) is refused here, as on the command line. In the fields that are numbers, such as `size` and `instance`, YAML reads a bare number with a leading zero as octal (`size: 0600` is 384), so write none |
+| `tags[].value` | The initial value: one value per element, comma-separated (decimal or 0x-prefixed hex for integers; for `REAL` and `LREAL` a decimal number such as `5`, `-1.5` or `2.5e-3`, in no other notation, as on the command line); for `STRING` the text, several separated by `\|` for an array. A structure tag starts zeroed. An integer with a leading zero (`0600`) is refused here, as on the command line. In the fields that are numbers, such as `size` and `instance`, YAML reads a bare number with a leading zero as octal (`size: 0600` is 384), so write none |
 
 A Logix BOOL member is a bit of a hidden host member, as the controllers lay them out: declare the host (`SINT` at the same offset) as in the example. Every write of a tag by an originator is logged as a `tag-write` event; every read or write its `access` refuses as a `tag-refused` event (`service` read or write, `tag`, `status`), with no `tag-write`.
 
 ### Bounds
 
-Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
+A file, a model or a scenario, holds at most 16 MiB, also with each YAML alias written out, and at most 262144 values, with at most 64 keys in one mapping. The values are counted before the file is decoded, by the characters `,` `:` `?` `[` `{` `-` and `#` wherever they stand: a comment counts, and so does each element of `1,2,3`. Besides the bounds of each field (an assembly of at most 65000 octets; a tag of at most 16 MiB, in up to three dimensions of 1 to 1048576 each), a model holds at most 4096 assemblies, 4096 tags and 4096 templates, and at most 64 MiB of data in its assemblies and tags together (a `STRING` counts 88 octets, a BOOL array the DWORDs that hold it, a structure its template's `size`). A model above them is refused as `invalid_config` (exit 3) before the adapter starts.
 
 ## A Logix project
 
@@ -179,4 +187,4 @@ The adapter writes one record per event to stdout (`--format text`, `json` for J
 
 ## Listening
 
-`--listen host[:port]` (default `127.0.0.1`, loopback only: give an interface address, or `0.0.0.0` for every interface, to serve the network; port `--port` or 44818; port 0 picks a free one, which the `listening` event names) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.
+`--listen host[:port]` (default `127.0.0.1`, loopback only: give an interface address, or `0.0.0.0` for every interface, to serve the network; port `--port` or 44818; port 0 picks a free one, which the `listening` event names; when `ETHERNETIPCTL_LISTEN` gives an address beyond loopback, a line on stderr says so) and `--io-address` (default UDP 2222 on the listen host; `:0` picks a free port, which Forward_Open replies announce to the originator). ListIdentity over UDP is served at the TCP port of the same host when that UDP port is free; the `listening` event says when it is not.

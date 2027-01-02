@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"bytes"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -61,7 +63,7 @@ func TestVersionHelpAndUsage(t *testing.T) {
 
 	run(t, "nope").want(t, 2).errHas(t, `error: unknown command "nope"`)
 	run(t, "tag", "nope").want(t, 2).errHas(t, `unknown command "nope" for "ethernetipctl tag"`)
-	run(t, "eds", "inspec").want(t, 2).errHas(t, "Did you mean this?\n\tinspect")
+	run(t, "eds", "inspec").want(t, 2).errHas(t, "; Did you mean this? inspect\n")
 	run(t, "identify", "--nope", "x").want(t, 2).errHas(t, "unknown flag")
 	run(t, "identify").want(t, 2).errHas(t, "accepts 1 arg(s)")
 	run(t, "read", "10.0.0.1").want(t, 2)
@@ -189,7 +191,39 @@ func TestCommandsAreDocumented(t *testing.T) {
 	// A malformed value is an error before anything runs, whatever the command.
 	t.Setenv("ETHERNETIPCTL_PORT", "banana")
 	run(t, "version").want(t, 3).errHas(t, `error: invalid environment: ETHERNETIPCTL_PORT="banana"`)
+	func() {
+		defer func() {
+			if r, _ := recover().(string); !strings.Contains(r, "invalid environment: ETHERNETIPCTL_PORT") {
+				t.Errorf("NewRootCmd with a malformed variable: %q", r)
+			}
+		}()
+		NewRootCmd()
+	}()
 	t.Setenv("ETHERNETIPCTL_PORT", "")
 	t.Setenv("ETHERNETIPCTL_TIMEOUT", "soon")
 	run(t, "version", "--format", "json").want(t, 3)
+}
+
+// Run takes the arguments that it is given, and nil is none: never those of the process.
+func TestRunWithoutArguments(t *testing.T) {
+	args := os.Args
+	defer func() { os.Args = args }()
+	os.Args = []string{"ethernetipctl", "version"}
+	var none, empty, stderr bytes.Buffer
+	a, b := Run(t.Context(), nil, &none, &stderr), Run(t.Context(), []string{}, &empty, &stderr)
+	if a != 0 || b != 0 || none.String() != empty.String() || !strings.Contains(none.String(), "Available Commands") || stderr.Len() > 0 {
+		t.Errorf("exit %d and %d, %.200q and %.200q, stderr %q", a, b, none.String(), empty.String(), stderr.String())
+	}
+}
+
+// An invocation keeps nothing of itself: its command tree goes with it.
+func TestRunKeepsNothing(t *testing.T) {
+	run(t, "version").want(t, 0) // what is made once
+	before := liveHeap()
+	for range 50 {
+		run(t, "version").want(t, 0)
+	}
+	if after := liveHeap(); after > before+50*20<<10 {
+		t.Errorf("%d octets of 50 invocations", after-before)
+	}
 }
