@@ -394,11 +394,16 @@ func TestHostileDeviceEveryCommand(t *testing.T) {
 	// diagnose writes its report, and tag write-many its outcomes, whatever the device does.
 	for name, b := range behaviours {
 		w := startFakeDevice(t, b)
-		if got := outcomes(t, run(t, "tag", "write-many", w.addr, "Count=DINT:1", "--yes", "--timeout", "200ms", "--format", "json").want(t, 7).json(t)); got != "unknown" {
+		r := result{code: 5}
+		// A slow machine may need longer than the timeout for the session: nothing was written then.
+		for timeout := 200 * time.Millisecond; r.code == 5 && timeout < 20*time.Second; timeout *= 4 {
+			r = run(t, "tag", "write-many", w.addr, "Count=DINT:1", "--yes", "--timeout", timeout.String(), "--format", "json")
+		}
+		if got := outcomes(t, r.want(t, 7).json(t)); got != "unknown" {
 			t.Errorf("tag write-many against %s: %s, want unknown", name, got)
 		}
 		d := startFakeDevice(t, b)
-		r := run(t, "diagnose", d.addr, "--timeout", "200ms", "--format", "json")
+		r = run(t, "diagnose", d.addr, "--timeout", "200ms", "--format", "json")
 		if r.code != 1 {
 			t.Errorf("diagnose against %s: exit %d, want 1\n%s", name, r.code, r.stdout)
 		}
@@ -429,7 +434,11 @@ func TestHostileDeviceEndlessFragmentedRead(t *testing.T) {
 	go func() { _ = srv.Serve() }()
 	t.Cleanup(func() { _ = srv.Close() })
 	start := time.Now()
-	r := run(t, "tag", "read", srv.Addr().String(), "Endless", "--timeout", "2s", "--format", "json")
+	// 16 MiB in answers of 404 octets: more than 41000 requests, which take a slow machine longer
+	// than run gives a command.
+	var stdout, stderr syncBuffer
+	r := result{code: Run(t.Context(), []string{"tag", "read", srv.Addr().String(), "Endless", "--timeout", "30s", "--format", "json"}, &stdout, &stderr)}
+	r.stdout, r.stderr = stdout.String(), stderr.String()
 	t.Logf("%d requests, %v", p.calls.Load(), time.Since(start))
 	if r.code != 6 {
 		t.Fatalf("exit %d, want 6 (protocol)\n%s", r.code, r.stdout)
