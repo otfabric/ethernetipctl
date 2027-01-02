@@ -304,7 +304,10 @@ func discovered(t testing.TB, args ...string) result {
 				r.stdout = ""
 			}
 		}
-		if strings.Count(r.stdout, "\n") > 1 { // a table of no device has its header alone
+		if strings.HasPrefix(r.stdout, "ADDRESS ") && strings.Count(r.stdout, "\n") == 2 { // a header and its rule
+			r.stdout = ""
+		}
+		if r.stdout != "" {
 			return r
 		}
 	}

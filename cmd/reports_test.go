@@ -179,8 +179,12 @@ func inMemory(t testing.TB, f format.OutputFormat, v any) string {
 // A report of two snapshots is the same, octet by octet, written in parts and made in memory as
 // a whole, and the same each time.
 func TestRandomReports(t *testing.T) {
-	differences, omitted := 0, 0
-	for seed := range uint64(60) {
+	t.Parallel()
+	differences, omitted, seeds := 0, 0, uint64(60)
+	if raceDetector {
+		seeds = 12
+	}
+	for seed := range seeds {
 		before, after := randomSnapshots{}.snapshot(t, seed)
 		c, err := eip.Env{}.SnapshotCompare(t.Context(), []string{before, after}, config.SnapshotCompareConfig{})
 		must(t, err)
@@ -205,7 +209,7 @@ func TestRandomReports(t *testing.T) {
 			}
 		}
 	}
-	if differences < 1000 || omitted != 0 {
+	if differences < int(seeds)*1000/60 || omitted != 0 {
 		t.Errorf("%d differences, %d omitted", differences, omitted)
 	}
 }

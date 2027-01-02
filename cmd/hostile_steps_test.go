@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/otfabric/go-ethernetip/server"
 )
 
 // A device that goes away, or falls silent, after each of its answers in turn: wherever it
@@ -18,13 +20,14 @@ import (
 // (5) before run gives up on it, with one JSON error object or its report, and without a
 // file.
 func TestADeviceThatStopsAtEachStep(t *testing.T) {
-	f := startFixture(t)
+	// The adapter may not see the end of a session before the next ones begin.
+	f := startFixture(t, server.WithMaxSessions(512), server.WithMaxSessionsPerSource(256))
 	file := filepath.Join(t.TempDir(), "a.json")
 	f.run(t, "snapshot", "take", "ADDR", "Count", "Motors", "--output", file).want(t, 0)
 	// The writes write what is there: the others read at the same time.
 	// done is the exit code when nothing goes wrong, report the one of a command that
 	// reports a lost device in its result.
-	// The adapter takes 8 sessions of one host; snapshot and project open one at a time.
+	// Six commands at once; snapshot and project open one session at a time.
 	turn := make(chan struct{}, 6)
 	for _, c := range []struct {
 		done, report int

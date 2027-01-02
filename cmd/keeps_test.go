@@ -93,6 +93,7 @@ var (
 // What a command says of a connection that it may leave is enough to close it, when the target keeps
 // it: another run is refused before that, and not after.
 func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
+	t.Parallel()
 	open := append([]string{"forward-open", "ADDR", "--timeout", "1s"}, connArgs("152")...)
 	for name, c := range map[string]struct {
 		silent, deaf bool
@@ -107,6 +108,7 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 	} {
 		for _, format := range []string{"text", "table", "json"} {
 			t.Run(name+" "+format, func(t *testing.T) {
+				t.Parallel()
 				k := startKeeper(t, c.silent, c.deaf)
 				args := append(slices.Clone(c.args), "--format", format)
 				args[1] = k.addr

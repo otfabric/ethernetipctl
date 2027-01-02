@@ -329,6 +329,7 @@ func TestAdapterIOLimits(t *testing.T) {
 // The trace of an adapter that nobody reads is counted where it is left out: in an event, for 256
 // entries wait for stderr and no more.
 func TestAdapterTraceThatNobodyReads(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stdout, stderr, done := &syncBuffer{}, newUnread(t), make(chan int, 1)

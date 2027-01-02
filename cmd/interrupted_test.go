@@ -89,6 +89,11 @@ var times = regexp.MustCompile(`_ms": [0-9.]+|[0-9TZ:.-]{26,}`)
 // An output that ends before its end is an error of the process, in every format, and what was
 // written of it stays the beginning of the document: no error object follows it.
 func TestOutputEndsInTheMiddle(t *testing.T) {
+	t.Parallel()
+	last := 3
+	if raceDetector {
+		last = 2
+	}
 	for name, args := range largeResults(t) {
 		whole := partsOut{on: func(int) error { return nil }}
 		var stderr syncBuffer
@@ -126,7 +131,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 					t.Errorf("%s, write %d of %d, interrupt %t: exit %d, %d writes, stderr %q", name, at, whole.writes, interrupt, r.code, stdout.writes, r.stderr)
 				}
 			}
-			if at == 3 {
+			if at == last {
 				break
 			}
 		}
@@ -147,6 +152,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 
 // An input that cannot be read to its end gives an error and no part of a result.
 func TestInputEndsInTheMiddle(t *testing.T) {
+	t.Parallel()
 	good := manyValues(t, 20_000, 1)
 	b, err := os.ReadFile(good)
 	must(t, err)
@@ -203,7 +209,12 @@ func (a *asked) count() int {
 // An interrupt is obeyed by commands that need no network too: before the work, while a file is
 // read, and between the work and the output. There is no result then and no file, and exit 130.
 func TestCommandsWithoutANetworkAreInterrupted(t *testing.T) {
-	before, after := manyValues(t, 20_000, 1), manyValues(t, 20_000, -1)
+	t.Parallel()
+	n := 20_000
+	if raceDetector {
+		n = 5_000
+	}
+	before, after := manyValues(t, n, 1), manyValues(t, n, -1)
 	project := largeProject(t)
 	const edsFile = "../testdata/otfabric_adapter.eds"
 	out := filepath.Join(t.TempDir(), "out")
@@ -325,6 +336,7 @@ func TestHelpThatCannotBeWritten(t *testing.T) {
 // A snapshot above a limit is refused before the first octet of it is written, and before its file
 // is begun: that no file can be made in this directory is never found out.
 func TestSnapshotAboveALimitWritesNothing(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	v, err := logix.Strings(slices.Repeat([]string{strings.Repeat("\x01", 82)}, 20_000)...)
 	must(t, err)

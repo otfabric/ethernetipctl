@@ -149,6 +149,7 @@ func answerCases() []answerCase {
 // What becomes of each change with each answer, to the device itself and through a route. The
 // two are the same, but for one answer.
 func TestOutcomeMatrix(t *testing.T) {
+	t.Parallel()
 	cases := answerCases()
 	runs := 0
 	for _, c := range cases {

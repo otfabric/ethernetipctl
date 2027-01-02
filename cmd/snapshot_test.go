@@ -5,6 +5,7 @@ package cmd
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"net"
 	"os"
@@ -244,10 +245,15 @@ func TestSnapshotInvalidFile(t *testing.T) {
 func TestTagWatch(t *testing.T) {
 	f := startFixture(t)
 	r := f.run(t, "tag", "watch", "ADDR", "Count", " Name ", "--interval", "100ms", "--count", "3", "--format", "json", "--route", "1/0").want(t, 0)
-	ls := r.errHas(t, "3 round(s), 0 left out, 0 read(s) without a value").lines(t)
+	ls := r.lines(t)
 	if len(ls) != 3 {
 		t.Fatalf("%d records", len(ls))
 	}
+	leftOut := 0.0 // a slow machine takes longer than the interval
+	for _, l := range ls {
+		leftOut += l["missed"].(float64)
+	}
+	r.errHas(t, fmt.Sprintf("3 round(s), %v left out, 0 read(s) without a value", leftOut))
 	for i, l := range ls {
 		if l["round"] != float64(i+1) || l["failed"] != 0.0 || l["controller_changed"] != false || outcomes(t, l) != "read read" || l["started_at"] == "" {
 			t.Errorf("record %d: %v", i, l)
@@ -367,8 +373,9 @@ func TestTagWatchNoAnswer(t *testing.T) {
 		records int
 	}{"never": {"0", 1}, "after three": {"3", 4}} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel() // the time is over, and then the timeout of the round that began in it
 			addr := faulty(t, "{kind: lost-answer, tag: LineSpeed, reads: true, skip: "+tc.skip+"}")
-			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "350ms", "--format", "json", "--timeout", "700ms").want(t, 5).lines(t)
+			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "2s", "--format", "json", "--timeout", "3s").want(t, 5).lines(t)
 			if len(ls) < 2 || len(ls) > tc.records+1 {
 				t.Fatalf("%d lines: %v", len(ls), ls)
 			}

@@ -124,18 +124,25 @@ func (thrown) WriteByte(byte) error              { return nil }
 // parts: writing allocates a fraction of an octet for each octet of output beside the cells and
 // lines that the result makes, and nothing of the output stays in memory.
 func TestResultsAreWrittenInParts(t *testing.T) {
-	large := 0
+	large, n, want := 0, 0, 60
+	if raceDetector {
+		want = 15
+	}
 	for name, results := range resultTypes {
 		for _, result := range results {
+			n++
 			small := filled(result, 3)
-			var want, got bytes.Buffer
-			enc := json.NewEncoder(&want)
+			var whole, got bytes.Buffer
+			enc := json.NewEncoder(&whole)
 			enc.SetIndent("", "  ")
 			must(t, enc.Encode(small))
-			if err := format.Write(&got, format.FormatJSON, small); err != nil || got.String() != want.String() {
-				t.Errorf("%s: %v\n%s\nwant\n%s", name, err, got.String(), want.String())
+			if err := format.Write(&got, format.FormatJSON, small); err != nil || got.String() != whole.String() {
+				t.Errorf("%s: %v\n%s\nwant\n%s", name, err, got.String(), whole.String())
 			}
-			for _, f := range []format.OutputFormat{format.FormatJSON, format.FormatText, format.FormatTable} {
+			for i, f := range []format.OutputFormat{format.FormatJSON, format.FormatText, format.FormatTable} {
+				if raceDetector && i != n%3 {
+					continue // one format for each result
+				}
 				if _, ok := result.(types.IOLeft); ok && f != format.FormatJSON {
 					continue // a record of JSON alone
 				}
@@ -150,7 +157,7 @@ func TestResultsAreWrittenInParts(t *testing.T) {
 			}
 		}
 	}
-	if large < 60 {
+	if large < want {
 		t.Errorf("only %d large outputs", large)
 	}
 }

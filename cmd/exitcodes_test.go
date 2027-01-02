@@ -42,6 +42,7 @@ func refusedCodes(t *testing.T) map[uint8]string {
 // Each general status a device can answer gives exit code 6, the kind refused, the code that
 // the document has for it (cip_error for all others), the status itself, and one request.
 func TestEveryCIPStatusHasItsDocumentedCode(t *testing.T) {
+	t.Parallel()
 	codes := refusedCodes(t)
 	var status atomic.Uint32
 	d := startFakeDevice(t, func(c net.Conn, h encapHeader, req []byte) bool {

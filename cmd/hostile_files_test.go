@@ -54,6 +54,7 @@ func junk(seed uint64, n int) []byte {
 }
 
 func TestHostileEDSFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid, err := os.ReadFile(adapterEDS)
 	must(t, err)
@@ -131,6 +132,7 @@ func jsonObject(s string) bool {
 }
 
 func TestHostileAdapterModelFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	id := "identity: {vendor_id: 1, product_code: 1, revision: \"1.1\", serial_number: 1, product_name: x}\n"
 	laughs := "a: &a [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n"
@@ -300,6 +302,7 @@ func TestEDSGenerateTextWithNewlineGivesAValidFile(t *testing.T) {
 // Project files that are broken, huge, binary or no file at all give one JSON error object
 // and exit 3, whatever the command.
 func TestHostileProjectFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid, err := os.ReadFile(lineL5X)
 	must(t, err)

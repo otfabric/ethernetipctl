@@ -9,7 +9,7 @@ The tests need no hardware: they run the command tree and the built binary again
 | Command | What it runs |
 |---|---|
 | `make check` | The local gate, as CI runs it: format, lint, vet, the 32-bit typecheck, govulncheck, the race tests, the flood tests and both coverage gates |
-| `make test` | The tests with the race detector |
+| `make test` | The tests with the race detector. Some that repeat work on much data in one goroutine repeat it less often then (`raceDetector` in `cmd`); `go test ./...` has all of it |
 | `make coverage` | Whole-module coverage; fails below 90% (`COVERAGE_MIN`) |
 | `make coverage-pkg-check` | Fails when a package is below 85% (`COVER_PKG_MIN`) |
 | `make fuzz` | Every fuzz target for `FUZZTIME` (10 s by default; targets are discovered, never listed) |

@@ -28,6 +28,11 @@ func unprintableIn(t *testing.T, r result, args []string) {
 // Whatever a file holds, no character that does not print reaches the terminal: in a result,
 // in an error or in the causes of one, in each format.
 func TestFilesStayPrintable(t *testing.T) {
+	t.Parallel()
+	places := 6
+	if raceDetector {
+		places = 2
+	}
 	dir := t.TempDir()
 	for _, c := range []struct {
 		file string
@@ -53,7 +58,7 @@ func TestFilesStayPrintable(t *testing.T) {
 		b, err := os.ReadFile(c.file)
 		must(t, err)
 		p := filepath.Join(dir, "x"+filepath.Ext(c.file))
-		for i := 0; i < len(b); i += max(1, len(b)/6) {
+		for i := 0; i < len(b); i += max(1, len(b)/places) {
 			for _, ins := range []string{"\x1b[2J", "\u009b2J", `\e[2J`, `\u009b2J`, "&#x9b;", "\u202e\u2028", "\x7f\xff"} {
 				must(t, os.WriteFile(p, []byte(string(b[:i])+ins+string(b[i:])), 0o600))
 				for _, args := range c.args(p) {
