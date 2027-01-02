@@ -187,6 +187,35 @@ func TestWatchFailedQuestion(t *testing.T) {
 	}
 }
 
+// The first question settles whether later ones have a use. A signal in it ends the watch
+// as one, also when the connection was lost with it.
+func TestWatchBegin(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err, want error
+		signal    bool
+		told      bool
+	}{
+		"answered":                 {nil, nil, false, true},
+		"no mark":                  {fmt.Errorf("x: %w", logix.ErrNoChangeMark), nil, false, false},
+		"no answer":                {ethernetip.ErrTimeout, ethernetip.ErrTimeout, false, true},
+		"a signal":                 {context.Canceled, context.Canceled, true, true},
+		"a signal and a failure":   {ethernetip.ErrConnectionLost, context.Canceled, true, true},
+		"a signal after an answer": {nil, nil, true, true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		w := &watcher{check: func(context.Context) (bool, error) {
+			if tc.signal {
+				cancel()
+			}
+			return false, tc.err
+		}}
+		if err := w.begin(ctx); !errors.Is(err, tc.want) || w.told != tc.told {
+			t.Errorf("%s: %v, told %v", name, err, w.told)
+		}
+		cancel()
+	}
+}
+
 // A failure that ended the watch stays one when a signal comes after it, while the
 // session is closed: it has its exit code and its error object. A signal that ended it
 // is no failure, whatever it met.

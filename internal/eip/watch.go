@@ -72,19 +72,16 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	}
 	closeSession := sync.OnceFunc(s.Close)
 	defer closeSession()
-	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, told: true, last: make([]string, len(tags))}
+	w := &watcher{cfg: cfg, write: write, read: lc.ReadTags, check: lc.CheckChanges, now: time.Now, wait: wait, last: make([]string, len(tags))}
 	reads := make([]logix.TagRead, len(tags))
 	for i, t := range tags {
 		reads[i] = logix.TagRead{Tag: strings.TrimSpace(t), Count: 1}
 	}
-	if _, err = lc.CheckChanges(ctx); errors.Is(err, logix.ErrNoChangeMark) {
-		w.told, err = false, nil
+	if err = w.begin(ctx); !w.told {
 		_, _ = fmt.Fprintln(e.Stderr, "The controller does not tell whether its tags change: a download is not reported.")
 	}
 	if err == nil {
 		err = w.poll(ctx, reads)
-	} else if ctx.Err() != nil {
-		err = ctx.Err()
 	}
 	// From here err tells whether a signal ended the watch: one that comes while the session
 	// is closed changes nothing.
@@ -108,6 +105,19 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 func isOutput(err error) bool {
 	e, ok := errs.As(err)
 	return ok && e.Kind == errs.KindOutput
+}
+
+// begin asks for the mark that the later questions compare with, and learns whether the
+// controller has one.
+func (w *watcher) begin(ctx context.Context) error {
+	_, err := w.check(ctx)
+	if w.told = !errors.Is(err, logix.ErrNoChangeMark); !w.told {
+		return nil
+	}
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err() // whatever else it met
+	}
+	return err
 }
 
 // next writes the record of a round. The error it returns ends the watch.
