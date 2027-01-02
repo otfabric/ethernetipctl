@@ -261,7 +261,7 @@ func TestProjectCompare(t *testing.T) {
 		"bad address":              {[]string{adapterL5X, "--controller", "10.0.0.0/8"}, 3, "invalid_address"},
 		"bad route":                {[]string{adapterL5X, "--controller", "127.0.0.1", "--route", "x"}, 3, "invalid_path"},
 		"nobody there":             {[]string{adapterL5X, "--controller", refusedAddr(t)}, 4, "transport_connect_failed"},
-		"no answer":                {[]string{adapterL5X, "--controller", silentListener(t), "--timeout", "200ms"}, 5, "request_timeout"},
+		"no answer":                {[]string{adapterL5X, "--controller", silentListener(t), "--timeout", "1s"}, 5, "request_timeout"},
 	} {
 		r := run(t, append(append([]string{"project", "compare"}, tc.args...), "--format", "json")...).want(t, tc.exit)
 		if _, code := r.errorCode(t); code != tc.code {

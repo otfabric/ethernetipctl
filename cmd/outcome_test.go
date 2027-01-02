@@ -107,7 +107,12 @@ func TestOutcomeOfAChange(t *testing.T) {
 	})
 	t.Run("not connected", func(t *testing.T) { wantOutcome(t, unconfirmed(refusedAddr(t)), 4, "not_sent") })
 	t.Run("no session", func(t *testing.T) {
-		wantOutcome(t, unconfirmed(silentListener(t)), 5, "not_sent", "--timeout", "100ms")
+		for name, args := range unconfirmed(silentListener(t)) { // a second, in which it is connected
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				wantOutcome(t, map[string][]string{name: args}, 5, "not_sent", "--timeout", "1s")
+			})
+		}
 	})
 	t.Run("refused", func(t *testing.T) { wantOutcome(t, unconfirmed(answer(t, 0x0F)), 6, "refused") })
 	t.Run("refused connection", func(t *testing.T) {

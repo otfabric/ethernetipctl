@@ -325,7 +325,7 @@ func TestDiagnose(t *testing.T) {
 	f.run(t, "diagnose", "ADDR", "--format", "table").want(t, 0).has(t, "CHECK", "connection-manager")
 
 	// A silent listener: TCP works, RegisterSession times out, the rest is skipped.
-	r := run(t, "diagnose", silentListener(t), "--timeout", "200ms", "--format", "json").want(t, 1)
+	r := run(t, "diagnose", silentListener(t), "--timeout", "1s", "--format", "json").want(t, 1)
 	m := r.json(t)
 	checks := m["checks"].([]any)
 	if m["ok"] != false || checks[0].(map[string]any)["status"] != "ok" || checks[1].(map[string]any)["status"] != "error" ||
@@ -377,11 +377,11 @@ func TestErrorKinds(t *testing.T) {
 		t.Errorf("refused: %s %s", kind, code)
 	}
 	// A silent listener: RegisterSession times out, 5.
-	r = run(t, "read", silentListener(t), "@1/1/7", "--timeout", "200ms", "--format", "json").want(t, 5)
+	r = run(t, "read", silentListener(t), "@1/1/7", "--timeout", "1s", "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("silent: %s %s", kind, code)
 	}
-	run(t, "status", silentListener(t), "--timeout", "200ms", "--debug").want(t, 5).errHas(t, "error: timeout", "cause: ")
+	run(t, "status", silentListener(t), "--timeout", "1s", "--debug").want(t, 5).errHas(t, "error: timeout", "cause: ")
 	// --debug traces go-ethernetip's log to stderr.
 	f := startFixture(t)
 	f.run(t, "identify", "ADDR", "--debug").want(t, 0).errHas(t, "level=")
