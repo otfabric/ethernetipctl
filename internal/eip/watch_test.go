@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +14,10 @@ import (
 	ethernetip "github.com/otfabric/go-ethernetip"
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/logix"
+	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
+	"github.com/otfabric/ethernetipctl/internal/errs"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
@@ -159,6 +162,62 @@ func TestWatchInterruptedRound(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// When the question whether the controller's tags changed has no answer, its round counts
+// and has a record with the values and that failure, which ends the watch.
+func TestWatchFailedQuestion(t *testing.T) {
+	var recs []types.TagWatchRound
+	w := &watcher{cfg: config.TagWatchConfig{Interval: 100 * msec}, last: make([]string, 1), told: true, now: time.Now, wait: wait,
+		read: func(context.Context, []logix.TagRead) ([]logix.Result, error) {
+			return []logix.Result{{Value: logix.Value{Type: cip.TypeDINT, Count: 1, Data: []byte{1, 0, 0, 0}}}}, nil
+		},
+		check: func(context.Context) (bool, error) { return false, ethernetip.ErrTimeout },
+		write: func(r *types.TagWatchRound) error { recs = append(recs, *r); return nil },
+	}
+	if err := w.poll(t.Context(), []logix.TagRead{{Tag: "A", Count: 1}}); !errors.Is(err, ethernetip.ErrTimeout) {
+		t.Error(err)
+	}
+	if len(recs) != 1 || w.round != 1 || w.failed != 0 {
+		t.Fatalf("%d records, %d rounds, %d without a value", len(recs), w.round, w.failed)
+	}
+	if e := recs[0].ExchangeError; e == nil || e.Code != errs.CodeRequestTimeout || len(recs[0].Tags) != 1 || recs[0].Tags[0].Outcome != outcomeRead {
+		t.Errorf("%+v", recs[0])
+	}
+}
+
+// A failure that ended the watch stays one when a signal comes after it, while the
+// session is closed: it has its exit code and its error object. A signal that ended it
+// is no failure, whatever it met.
+func TestWatchSignalAfterAFailure(t *testing.T) {
+	for _, fails := range []bool{true, false} {
+		ts := logix.NewTagServer()
+		if err := ts.AddTag("A", cip.TypeDINT); err != nil {
+			t.Fatal(err)
+		}
+		srv, err := server.New(server.WithIOAddress("127.0.0.1:0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ts.Attach(srv)
+		addr := serve(t, srv)
+		ctx, cancel := context.WithCancel(t.Context())
+		e := Env{Global: config.NewGlobal(), Stderr: io.Discard}
+		code, err := e.TagWatch(ctx, addr, []string{"A"}, config.TagWatchConfig{Interval: 100 * msec}, func(r *types.TagWatchRound) error {
+			switch {
+			case r.ExchangeError != nil || !fails:
+				cancel()
+			case r.Round == 1:
+				return srv.Close()
+			}
+			return nil
+		})
+		x, isErr := errs.As(err)
+		if fails && (!isErr || x.Kind != errs.KindTransport) || !fails && (err != nil || code != errs.ExitOK) {
+			t.Errorf("fails %v: exit %d, %v", fails, code, err)
+		}
+		cancel()
 	}
 }
 

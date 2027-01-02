@@ -83,7 +83,11 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	}
 	if err == nil {
 		err = w.poll(ctx, reads)
+	} else if ctx.Err() != nil {
+		err = ctx.Err()
 	}
+	// From here err tells whether a signal ended the watch: one that comes while the session
+	// is closed changes nothing.
 	closeSession()
 	summary := fmt.Sprintf("%d round(s), %d left out, %d read(s) without a value\n", w.round, w.left, w.failed)
 	if errors.Is(err, errNotTaken) {
@@ -91,7 +95,7 @@ func (e Env) TagWatch(ctx context.Context, host string, tags []string, cfg confi
 	}
 	_, _ = fmt.Fprint(e.Stderr, summary)
 	switch {
-	case errors.Is(err, errWatched) || ctx.Err() != nil && !isOutput(err):
+	case errors.Is(err, errWatched) || errors.Is(err, context.Canceled) && !isOutput(err):
 		if w.failed > 0 {
 			return errs.ExitPartial, nil
 		}

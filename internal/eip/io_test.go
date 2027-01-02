@@ -71,6 +71,12 @@ func startIOServer(t *testing.T, opts ...server.Option) (string, *server.Assembl
 	if _, err := srv.AddAssembly(152, server.AssemblyInputOnly, 0); err != nil {
 		t.Fatal(err)
 	}
+	return serve(t, srv), in
+}
+
+// serve runs srv on loopback until the test ends, and returns its address.
+func serve(t *testing.T, srv *server.Server) string {
+	t.Helper()
 	if err := srv.Listen("127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +88,7 @@ func startIOServer(t *testing.T, opts ...server.Option) (string, *server.Assembl
 			t.Errorf("Serve returned %v", err)
 		}
 	})
-	return srv.Addr().String(), in
+	return srv.Addr().String()
 }
 
 // While the output takes no samples the queue stays within its bound, and an interrupt
