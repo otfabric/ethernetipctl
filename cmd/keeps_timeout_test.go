@@ -10,6 +10,7 @@ import (
 // An I/O connection that timed out is closed at the target, which may keep it: the next run is
 // another originator, and gets in.
 func TestIOClosesAConnectionThatTimedOut(t *testing.T) {
+	waits(t)
 	k := startKeeper(t, false, false)
 	for range 3 {
 		r := run(t, keptArgs(k.addr)...).want(t, 5).errHas(t, "error: timeout")
@@ -22,6 +23,7 @@ func TestIOClosesAConnectionThatTimedOut(t *testing.T) {
 // When the close of a connection that timed out has no answer, that is told of in every format, and
 // the exit code is that of the timeout.
 func TestIOTellsOfATimedOutConnectionThatIsNotClosed(t *testing.T) {
+	waits(t)
 	for _, format := range []string{"text", "table", "json"} {
 		k := startKeeper(t, false, true)
 		r := run(t, keptArgs(k.addr, "--format", format)...).want(t, 5)

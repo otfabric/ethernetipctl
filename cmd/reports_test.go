@@ -179,7 +179,7 @@ func inMemory(t testing.TB, f format.OutputFormat, v any) string {
 // A report of two snapshots is the same, octet by octet, written in parts and made in memory as
 // a whole, and the same each time.
 func TestRandomReports(t *testing.T) {
-	t.Parallel()
+	busy(t)
 	differences, omitted, seeds := 0, 0, uint64(60)
 	if raceDetector {
 		seeds = 12

@@ -28,11 +28,8 @@ func unprintableIn(t *testing.T, r result, args []string) {
 // Whatever a file holds, no character that does not print reaches the terminal: in a result,
 // in an error or in the causes of one, in each format.
 func TestFilesStayPrintable(t *testing.T) {
-	t.Parallel()
-	places := 6
-	if raceDetector {
-		places = 2
-	}
+	busy(t)
+	const places = 6
 	dir := t.TempDir()
 	for _, c := range []struct {
 		file string
@@ -128,6 +125,7 @@ func TestJSONIsPrintable(t *testing.T) {
 
 // The name of a file is escaped in a result as in an error, and is whole in JSON.
 func TestFileNamesStayPrintable(t *testing.T) {
+	waits(t)
 	dir := filepath.Join(t.TempDir(), "d\x1b[2J\n\u202e")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Skipf("this file system does not take the name: %v", err)

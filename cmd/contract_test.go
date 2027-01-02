@@ -29,6 +29,7 @@ import (
 // of --duration and at the end of the connection the outputs are let go, and that samples
 // are missing is told. With stderr on the same pipe the connection is closed all the same.
 func TestIOStuckOutput(t *testing.T) {
+	waits(t)
 	for _, name := range []string{"signal", "duration", "one pipe", "connection"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -130,6 +131,7 @@ func TestWriteStringNeedsTheValue(t *testing.T) {
 // identify that got no answer to its second request has no result: a device that does not
 // answer is exit 5, an interrupt 130. A device that refuses the Identity object has one.
 func TestIdentifyWithoutAnswer(t *testing.T) {
+	waits(t)
 	var asked atomic.Int32
 	device := startFakeDevice(t, func(c net.Conn, h encapHeader, _ []byte) bool {
 		if h.command == cmdListIdentity {
@@ -235,6 +237,7 @@ func TestMalformedEnvironmentHonoursFormat(t *testing.T) {
 // diagnose classifies a connection that cannot be made as every other command does, carries
 // the CIP status of a refusal, and has no report when the user ends it.
 func TestDiagnoseErrors(t *testing.T) {
+	waits(t)
 	refused := refusedAddr(t)
 	_, code := run(t, "identify", refused, "--format", "json").want(t, 4).errorCode(t)
 	m := run(t, "diagnose", refused, "--format", "json").want(t, 1).json(t)

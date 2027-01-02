@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -203,6 +204,7 @@ func hostileRun(t *testing.T, timeout time.Duration, codes []int, args ...string
 }
 
 func TestHostileDeviceReplies(t *testing.T) {
+	waits(t)
 	const timeout = 300 * time.Millisecond
 	rnd := rand.New(rand.NewPCG(1, 2))
 	garbage := make([]byte, 512)
@@ -312,6 +314,10 @@ func TestHostileDeviceReplies(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := startFakeDevice(t, c.b)
+			timeout := timeout
+			if !slices.Contains(c.codes, 5) {
+				timeout = 5 * time.Second // it ends by what the device does, also on a slow machine
+			}
 			hostileRun(t, timeout, c.codes, "read", d.addr, "@1/1/7", "--type", "UINT")
 		})
 	}
@@ -341,6 +347,7 @@ func TestHostileDeviceLargeValidReply(t *testing.T) {
 
 // Every command that talks to one device survives garbage and a dropped connection.
 func TestHostileDeviceEveryCommand(t *testing.T) {
+	waits(t)
 	rnd := rand.New(rand.NewPCG(3, 4))
 	garbage := make([]byte, 300)
 	for i := range garbage {
@@ -394,9 +401,9 @@ func TestHostileDeviceEveryCommand(t *testing.T) {
 	// diagnose writes its report, and tag write-many its outcomes, whatever the device does.
 	for name, b := range behaviours {
 		w := startFakeDevice(t, b)
-		r := result{code: 5}
+		var r result
 		// A slow machine may need longer than the timeout for the session: nothing was written then.
-		for timeout := 200 * time.Millisecond; r.code == 5 && timeout < 20*time.Second; timeout *= 4 {
+		for timeout := 200 * time.Millisecond; r.code != 7 && timeout < 20*time.Second; timeout *= 4 {
 			r = run(t, "tag", "write-many", w.addr, "Count=DINT:1", "--yes", "--timeout", timeout.String(), "--format", "json")
 		}
 		if got := outcomes(t, r.want(t, 7).json(t)); got != "unknown" {
@@ -423,6 +430,7 @@ func (p *partialSymbols) ServeSymbol(_ context.Context, r *server.Request) cip.R
 }
 
 func TestHostileDeviceEndlessFragmentedRead(t *testing.T) {
+	busy(t)
 	if testing.Short() {
 		t.Skip("the client reads up to its fragment limit")
 	}

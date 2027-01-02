@@ -42,7 +42,7 @@ func refusedCodes(t *testing.T) map[uint8]string {
 // Each general status a device can answer gives exit code 6, the kind refused, the code that
 // the document has for it (cip_error for all others), the status itself, and one request.
 func TestEveryCIPStatusHasItsDocumentedCode(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	codes := refusedCodes(t)
 	var status atomic.Uint32
 	d := startFakeDevice(t, func(c net.Conn, h encapHeader, req []byte) bool {
@@ -98,6 +98,7 @@ func TestListenFailedInJSON(t *testing.T) {
 // At the bound of a flag or of the number of arguments a command goes on to the target,
 // which is not there (exit code 4); one above it is refused before that, with its code.
 func TestBoundsOfFlagsAndArguments(t *testing.T) {
+	waits(t)
 	addr := refusedAddr(t)
 	tags := func(n int) []string {
 		out := make([]string, n)

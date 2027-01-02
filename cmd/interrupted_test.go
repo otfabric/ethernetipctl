@@ -52,28 +52,30 @@ func (w *partsOut) Write(p []byte) (int, error) {
 	return w.syncBuffer.Write(p)
 }
 
-// largeResults are command lines with a result of several parts.
+// largeResults are command lines with a result of three parts or more.
 func largeResults(t *testing.T) map[string][]string {
 	before, after := manyValues(t, 6_000, 1), manyValues(t, 6_000, -1)
+	less, than := manyValues(t, 3_000, 1), manyValues(t, 3_000, -1)
+	project := largeProject(t, 700)
 	f := startFixture(t)
 	must(t, f.tags.AddTag("Large", cip.TypeDINT, 60_000))
 	return map[string][]string{
 		"compare text":    {"snapshot", "compare", before, after},
-		"compare table":   {"snapshot", "compare", before, after, "--format", "table"},
-		"compare json":    {"snapshot", "compare", before, after, "--format", "json"},
+		"compare table":   {"snapshot", "compare", less, than, "--format", "table"},
+		"compare json":    {"snapshot", "compare", less, than, "--format", "json"},
 		"read json":       {"tag", "read", f.addr, "Large", "--count", "10000", "--format", "json"},
 		"snapshot":        {"snapshot", "take", f.addr, "Large", "--output", "-", "--format", "json"},
-		"project json":    {"project", "inspect", largeProject(t), "--format", "json"},
-		"generate go":     {"generate", "go", "--project", largeProject(t), "--format", "json"},
-		"project compare": {"project", "compare", largeProject(t), largeProject(t), "--format", "json"},
+		"project json":    {"project", "inspect", project, "--format", "json"},
+		"generate go":     {"generate", "go", "--project", project, "--format", "json"},
+		"project compare": {"project", "compare", largeProject(t, 1600), largeProject(t, 1600), "--format", "json"},
 	}
 }
 
-// largeProject writes an L5X file with many tags.
-func largeProject(t testing.TB) string {
+// largeProject writes an L5X file with n tags.
+func largeProject(t testing.TB, n int) string {
 	t.Helper()
 	var tags strings.Builder
-	for i := range 2000 {
+	for i := range n {
 		_, _ = fmt.Fprintf(&tags, `<Tag Name="Tag%04d" TagType="Base" DataType="DINT" Radix="Decimal" Constant="false" ExternalAccess="Read/Write"/>`, i)
 	}
 	p := filepath.Join(t.TempDir(), "large.L5X")
@@ -89,7 +91,7 @@ var times = regexp.MustCompile(`_ms": [0-9.]+|[0-9TZ:.-]{26,}`)
 // An output that ends before its end is an error of the process, in every format, and what was
 // written of it stays the beginning of the document: no error object follows it.
 func TestOutputEndsInTheMiddle(t *testing.T) {
-	t.Parallel()
+	busy(t)
 	last := 3
 	if raceDetector {
 		last = 2
@@ -98,7 +100,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 		whole := partsOut{on: func(int) error { return nil }}
 		var stderr syncBuffer
 		code := Run(t.Context(), args, &whole, &stderr)
-		if whole.writes < 2 || code > 1 {
+		if whole.writes < 3 || code > 1 {
 			t.Errorf("%s: %d writes, exit %d, %s", name, whole.writes, code, stderr.String())
 			continue
 		}
@@ -143,7 +145,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 			}
 			return nil
 		}}
-		if got := Run(ctx, args, &stdout, &stderr); got != code || times.ReplaceAllString(stdout.String(), "") != times.ReplaceAllString(whole.String(), "") {
+		if got := Run(ctx, args, &stdout, &stderr); got != code || stdout.String() != whole.String() && times.ReplaceAllString(stdout.String(), "") != times.ReplaceAllString(whole.String(), "") {
 			t.Errorf("%s: interrupted at the end: exit %d, want %d", name, got, code)
 		}
 		cancel()
@@ -152,7 +154,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 
 // An input that cannot be read to its end gives an error and no part of a result.
 func TestInputEndsInTheMiddle(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	good := manyValues(t, 20_000, 1)
 	b, err := os.ReadFile(good)
 	must(t, err)
@@ -209,13 +211,13 @@ func (a *asked) count() int {
 // An interrupt is obeyed by commands that need no network too: before the work, while a file is
 // read, and between the work and the output. There is no result then and no file, and exit 130.
 func TestCommandsWithoutANetworkAreInterrupted(t *testing.T) {
-	t.Parallel()
+	busy(t)
 	n := 20_000
 	if raceDetector {
 		n = 5_000
 	}
 	before, after := manyValues(t, n, 1), manyValues(t, n, -1)
-	project := largeProject(t)
+	project := largeProject(t, 700)
 	const edsFile = "../testdata/otfabric_adapter.eds"
 	out := filepath.Join(t.TempDir(), "out")
 	for _, args := range [][]string{
@@ -336,15 +338,15 @@ func TestHelpThatCannotBeWritten(t *testing.T) {
 // A snapshot above a limit is refused before the first octet of it is written, and before its file
 // is begun: that no file can be made in this directory is never found out.
 func TestSnapshotAboveALimitWritesNothing(t *testing.T) {
-	t.Parallel()
+	busy(t)
 	f := startFixture(t)
-	v, err := logix.Strings(slices.Repeat([]string{strings.Repeat("\x01", 82)}, 20_000)...)
+	v, err := logix.Strings(slices.Repeat([]string{strings.Repeat("\x01", 82)}, 17_000)...)
 	must(t, err)
 	var tags []string
-	for i := range 8 { // each character has three octets in the file: 5 MB for each tag
+	for i := range 8 { // each character has three octets in the file: more than 4 MB for each tag
 		name := fmt.Sprintf("Texts%d", i)
 		tags = append(tags, name)
-		must(t, f.tags.AddStructTag(name, logix.StringTemplate().ID, 20_000))
+		must(t, f.tags.AddStructTag(name, logix.StringTemplate().ID, 17_000))
 		must(t, f.tags.Set(name, v))
 	}
 	dir := t.TempDir()
@@ -415,6 +417,7 @@ func (r *returned) look() {
 // An interrupt that comes when the work is done does not hide what stays of it, or what was read
 // of a device: the result is written, all of it, with the exit code that it has.
 func TestInterruptedWhenItIsDone(t *testing.T) {
+	waits(t)
 	m := newClosings()
 	f := startFixture(t, server.WithMetrics(m))
 	must(t, f.tags.AddTag("Large", cip.TypeDINT, 20_000))

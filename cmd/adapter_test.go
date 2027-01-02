@@ -207,6 +207,7 @@ func (w *stalledWriter) Write(p []byte) (int, error) {
 // While stdout takes no events the adapter goes on serving, and it stops when it is
 // interrupted; the events wait for stdout, which gets them once it reads again.
 func TestAdapterServesWhileStdoutStalls(t *testing.T) {
+	waits(t)
 	w := &stalledWriter{first: make(chan string, 1), release: make(chan struct{})}
 	released := false
 	defer func() {
@@ -329,7 +330,7 @@ func TestAdapterIOLimits(t *testing.T) {
 // The trace of an adapter that nobody reads is counted where it is left out: in an event, for 256
 // entries wait for stderr and no more.
 func TestAdapterTraceThatNobodyReads(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stdout, stderr, done := &syncBuffer{}, newUnread(t), make(chan int, 1)

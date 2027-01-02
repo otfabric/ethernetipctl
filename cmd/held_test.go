@@ -81,7 +81,7 @@ func connArgs(output string) []string {
 // What a command says on stderr holds nothing at the target: an I/O connection with outputs is
 // closed at its end, also when nobody has read a line since it was opened, and with --debug.
 func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	for name, more := range map[string][]string{
 		"duration": {"--duration", "200ms"},
 		"count":    {"--count", "1"},
@@ -114,7 +114,7 @@ func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
 
 // The same for the other commands that say something while they have a session or a connection.
 func TestConnectionsEndBeforeAnyoneReadsStderr(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	for name, args := range map[string][]string{
 		"tag watch":               {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected"},
 		"tag watch --debug":       {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected", "--debug"},
@@ -208,7 +208,7 @@ func forwardOpenReply(data []byte) []byte {
 // Forward_Open has no answer, and when the Forward_Close has none, within the timeout, and after an
 // interrupt too.
 func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	var opens atomic.Int64
 	answers := func(t *testing.T, opened func()) *fakeDevice {
 		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
@@ -260,7 +260,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 
 // io says so when the close of its connection had no answer. The stream is complete all the same.
 func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	f := startFixture(t)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
@@ -292,7 +292,7 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 // Why the close had no success is said of the target: that it is gone, and not what the command had
 // running at that moment.
 func TestIOTellsThatTheTargetIsGone(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	f := startFixture(t)
 	listener := make(chan net.Listener, 1)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
@@ -313,7 +313,7 @@ func TestIOTellsThatTheTargetIsGone(t *testing.T) {
 // The numbers that close the connection are on stderr before it is asked for, in every format: the
 // process may end at any moment from there on.
 func TestIOTellsItsTriadBeforeItOpens(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	for _, format := range []string{"text", "table", "json"} {
 		var stderr syncBuffer
 		said := make(chan string, 1)
@@ -335,7 +335,7 @@ func TestIOTellsItsTriadBeforeItOpens(t *testing.T) {
 
 // The close of io has --timeout for its answer, as every request.
 func TestIOWaitsForTheAnswerToItsClose(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	f := startFixture(t)
 	var asked time.Time
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
@@ -354,7 +354,7 @@ func TestIOWaitsForTheAnswerToItsClose(t *testing.T) {
 // A target that answers to the close that it has no such connection, because it timed out there,
 // keeps none: nothing is said of one.
 func TestAConnectionThatTheTargetEndedIsNotOpen(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	f := startFixture(t)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
@@ -440,7 +440,7 @@ func moveMember(service byte, b []byte) {
 // The name of a type stands at every tag of it: one that is too long for that is its number there,
 // and whole in `tag types`.
 func TestTagListWithALongTypeName(t *testing.T) {
-	t.Parallel()
+	waits(t)
 	f := startFixture(t)
 	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
 	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}

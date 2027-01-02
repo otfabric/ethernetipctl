@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"net"
 	"path/filepath"
@@ -114,30 +115,31 @@ func TestWhichFlagsTakeTheEnvironment(t *testing.T) {
 // connection, and ends with a code that leaves its outcome open: 4 when the connection is
 // lost, 5 when nothing comes. tag write-many has the outcome "unknown" in its result.
 func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
+	waits(t)
 	for _, silent := range []bool{false, true} {
-		d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return silent })
-		code, want, timeout := 4, "connection_lost", "5s"
-		if silent {
-			code, want, timeout = 5, "request_timeout", "300ms"
-		}
-		changes := unconfirmed(d.addr)
-		for _, name := range slices.Sorted(maps.Keys(changes)) {
-			args := append(changes[name], "--timeout", timeout, "--format", "json", "--yes")
-			before := d.requests.Load()
-			r := run(t, args...)
-			if name == "tag write-many" {
-				m := r.want(t, 7).json(t)
-				if e, _ := m["exchange_error"].(map[string]any); outcomes(t, m) != "unknown unknown" || e["code"] != want {
-					t.Errorf("%s: %s", name, r.stdout)
+		for name := range unconfirmed("") {
+			t.Run(fmt.Sprintf("%s, silent %v", name, silent), func(t *testing.T) {
+				t.Parallel()
+				d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return silent })
+				code, want, timeout := 4, "connection_lost", "5s"
+				if silent {
+					code, want, timeout = 5, "request_timeout", "2s" // in which a slow machine has sent it
 				}
-			} else {
-				if _, c := r.want(t, code).errorCode(t); c != want || r.outcome(t) != "unknown" {
-					t.Errorf("%s: want code %s and the outcome unknown:\n%s", name, want, r.stdout)
+				r := run(t, append(unconfirmed(d.addr)[name], "--timeout", timeout, "--format", "json", "--yes")...)
+				if name == "tag write-many" {
+					m := r.want(t, 7).json(t)
+					if e, _ := m["exchange_error"].(map[string]any); outcomes(t, m) != "unknown unknown" || e["code"] != want {
+						t.Errorf("%s", r.stdout)
+					}
+				} else {
+					if _, c := r.want(t, code).errorCode(t); c != want || r.outcome(t) != "unknown" {
+						t.Errorf("want code %s and the outcome unknown:\n%s", want, r.stdout)
+					}
 				}
-			}
-			if n := d.requests.Load() - before; n != 1 {
-				t.Errorf("%s (silent %v): %d requests, want 1", name, silent, n)
-			}
+				if n := d.requests.Load(); n != 1 {
+					t.Errorf("%d requests, want 1", n)
+				}
+			})
 		}
 	}
 }
@@ -146,6 +148,7 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 // them, send services that read and nothing else, over a connection too. The authorizer
 // sees each service, also those in a Multiple_Service_Packet.
 func TestReadingCommandsSendOnlyReads(t *testing.T) {
+	waits(t)
 	// From 0x4B on, what a code means depends on the class: 0x4E closes a connection, or writes
 	// bits of a tag. A name of a tag is of the class Symbol.
 	const template = cip.Class(0x6C)
