@@ -296,17 +296,17 @@ func refuseForwardClose(dir string, b []byte) []byte {
 	return b
 }
 
-// sendRRDataReply is a well-formed SendRRData reply that carries the CIP reply cip.
-func sendRRDataReply(handle uint32, cip []byte) []byte {
+// sendRRDataReply is a well-formed SendRRData reply that carries the CIP reply in reply.
+func sendRRDataReply(handle uint32, reply []byte) []byte {
 	le := binary.LittleEndian
-	pkt := make([]byte, 40, 40+len(cip))
-	le.PutUint16(pkt[0:], 0x6F)                // SendRRData
-	le.PutUint16(pkt[2:], uint16(16+len(cip))) // length after the header
-	le.PutUint32(pkt[4:], handle)              // session handle
-	le.PutUint16(pkt[30:], 2)                  // item count; null address item at 32 is zero
-	le.PutUint16(pkt[36:], 0x00B2)             // unconnected data item
-	le.PutUint16(pkt[38:], uint16(len(cip)))   // its length
-	return append(pkt, cip...)
+	pkt := make([]byte, 40, 40+len(reply))
+	le.PutUint16(pkt[0:], 0x6F)                  // SendRRData
+	le.PutUint16(pkt[2:], uint16(16+len(reply))) // length after the header
+	le.PutUint32(pkt[4:], handle)                // session handle
+	le.PutUint16(pkt[30:], 2)                    // item count; null address item at 32 is zero
+	le.PutUint16(pkt[36:], 0x00B2)               // unconnected data item
+	le.PutUint16(pkt[38:], uint16(len(reply)))   // its length
+	return append(pkt, reply...)
 }
 
 // The refusal does not depend on the session handle, which the fixture picks at random: a
@@ -331,6 +331,12 @@ func TestRefuseForwardClose(t *testing.T) {
 	binary.LittleEndian.PutUint16(unitData[0:], 0x70) // SendUnitData
 	connected := sendRRDataReply(1, ok)
 	binary.LittleEndian.PutUint16(connected[36:], 0x00B1) // connected data item
+	threeItems := sendRRDataReply(1, ok)
+	binary.LittleEndian.PutUint16(threeItems[30:], 3) // item count
+	addressed := sendRRDataReply(1, ok)
+	binary.LittleEndian.PutUint16(addressed[32:], 0x00A1) // connected address item in place of the null item
+	nullWithData := sendRRDataReply(1, ok)
+	binary.LittleEndian.PutUint16(nullWithData[34:], 4) // null address item with a length
 	for name, tc := range map[string]struct {
 		dir string
 		pkt []byte
@@ -340,6 +346,9 @@ func TestRefuseForwardClose(t *testing.T) {
 		"refused":       {"down", sendRRDataReply(1, []byte{0xCE, 0, 0x01, 0})},
 		"SendUnitData":  {"down", unitData},
 		"connected":     {"down", connected},
+		"three items":   {"down", threeItems},
+		"address item":  {"down", addressed},
+		"null length":   {"down", nullWithData},
 		"short":         {"down", sendRRDataReply(1, ok)[:43]},
 	} {
 		if got := refuseForwardClose(tc.dir, tc.pkt); !bytes.Equal(got, tc.pkt) {
