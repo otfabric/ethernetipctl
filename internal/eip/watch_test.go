@@ -108,6 +108,60 @@ func TestWatchDuration(t *testing.T) {
 	}
 }
 
+// A round that a signal ends has no record and is not counted, also when its values are
+// there and the question whether the controller's tags changed has no answer yet: an
+// exchange_error is for a failure, which the exit code has too. A round that is complete
+// has its record.
+func TestWatchInterruptedRound(t *testing.T) {
+	for name, tc := range map[string]struct {
+		inRead, answered bool
+		rounds           int
+	}{
+		"while it reads":            {inRead: true},
+		"while it asks":             {},
+		"after the last answer":     {answered: true, rounds: 1},
+		"as the connection is lost": {inRead: true, answered: true},
+	} {
+		for _, changes := range []bool{false, true} {
+			t.Run(fmt.Sprint(name, " ", changes), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				records := 0
+				w := &watcher{cfg: config.TagWatchConfig{Interval: 100 * msec, Changes: changes}, last: make([]string, 1), told: true, now: time.Now, wait: wait}
+				w.read = func(context.Context, []logix.TagRead) ([]logix.Result, error) {
+					if tc.inRead {
+						cancel()
+						err := ethernetip.ErrConnectionLost
+						if !tc.answered {
+							err = ctx.Err()
+						}
+						return []logix.Result{{Err: err}}, err
+					}
+					return []logix.Result{{Value: logix.Value{Type: cip.TypeDINT, Count: 1, Data: []byte{1, 0, 0, 0}}}}, nil
+				}
+				w.check = func(context.Context) (bool, error) {
+					cancel()
+					if tc.answered {
+						return false, nil
+					}
+					return false, ctx.Err()
+				}
+				w.write = func(r *types.TagWatchRound) error {
+					records++
+					if r.ExchangeError != nil {
+						t.Errorf("a record with %+v", *r.ExchangeError)
+					}
+					return nil
+				}
+				err := w.poll(ctx, []logix.TagRead{{Tag: "A", Count: 1}})
+				if !errors.Is(err, context.Canceled) || records != tc.rounds || w.round != uint64(tc.rounds) || w.failed != 0 {
+					t.Errorf("%v, %d records, %d rounds, %d without a value; want %d rounds", err, records, w.round, w.failed, tc.rounds)
+				}
+			})
+		}
+	}
+}
+
 // The wait between two rounds ends with the context.
 func TestWatchWait(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())

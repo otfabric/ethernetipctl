@@ -111,10 +111,16 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 	if ctx.Err() != nil {
 		return ctx.Err() // ended in the middle of a round: it has no record
 	}
+	end, changed := r.Err, false
+	if end == nil {
+		if changed, end = w.changed(ctx); end != nil && ctx.Err() != nil {
+			return ctx.Err() // so has one without the last of its answers
+		}
+	}
 	w.round++
 	w.missed += r.Missed
 	w.left += r.Missed
-	rec := &types.TagWatchRound{StartedAt: r.Time.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Round: w.round, Tags: []types.TagReadItem{}}
+	rec := &types.TagWatchRound{StartedAt: r.Time.UTC().Format("2006-01-02T15:04:05.000Z07:00"), Round: w.round, ControllerChanged: changed, Tags: []types.TagReadItem{}}
 	for i, x := range r.Results {
 		it, _ := readItem(x, r.Err)
 		if it.Outcome != outcomeRead {
@@ -126,13 +132,6 @@ func (w *watcher) next(ctx context.Context, r logix.Round) error {
 			rec.Tags = append(rec.Tags, it)
 		}
 		w.last[i] = now
-	}
-	end := r.Err
-	if end == nil {
-		rec.ControllerChanged, end = w.changed(ctx)
-		if end != nil && ctx.Err() != nil {
-			end = ctx.Err()
-		}
 	}
 	if end != nil {
 		rec.ExchangeError = types.InfoOf(WrapError(end))
