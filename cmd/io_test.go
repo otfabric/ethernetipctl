@@ -234,18 +234,23 @@ func TestIOStartsWithOutputAndRunState(t *testing.T) {
 		var mu sync.Mutex
 		var first []byte
 		var firstRun, seen bool
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		f.out.OnWrite(func(d []byte, run bool) {
 			mu.Lock()
 			defer mu.Unlock()
 			if !seen {
 				first, firstRun, seen = append([]byte(nil), d...), run, true
+				cancel()
 			}
 		})
-		extra := []string{"--yes", "--output-data", data, "--duration", "50ms"}
+		extra := []string{"--yes", "--output-data", data, "--duration", "30s"}
 		if idle {
 			extra = append(extra, "--idle")
 		}
-		f.run(t, ioArgs("150", "32", extra...)...).want(t, 0)
+		args := ioArgs("150", "32", extra...)
+		args[1] = f.addr
+		runCtx(t, ctx, args...).want(t, 0)
 		mu.Lock()
 		if !seen || !bytes.Equal(first, want) || firstRun == idle {
 			t.Errorf("idle %v: first datagram %x run %v (seen %v)", idle, first, firstRun, seen)
@@ -279,7 +284,7 @@ func TestIOMulticastInterface(t *testing.T) {
 	f := startFixture(t)
 	must(t, f.in.SetData(bytes.Repeat([]byte{0x5C}, 32)))
 	for _, ifname := range []string{lo.Name, "127.0.0.1"} {
-		args := ioArgs("152", "0", "--multicast", "--multicast-interface", ifname, "--duration", "300ms", "--format", "json")
+		args := ioArgs("152", "0", "--multicast", "--multicast-interface", ifname, "--count", "1", "--duration", "30s", "--format", "json")
 		args = append(args, "--io-address", "0.0.0.0:0") // the last one wins
 		r := f.run(t, args...).want(t, 0)
 		lines := jsonLines(t, r.stdout)

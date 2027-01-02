@@ -210,15 +210,22 @@ func forwardOpenReply(data []byte) []byte {
 func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 	t.Parallel()
 	var opens atomic.Int64
-	answers := func(t *testing.T, opened func()) *fakeDevice {
+	// A target that answers nothing, or Forward_Open only: closing is then called when the
+	// Forward_Close is there.
+	answers := func(t *testing.T, closing func()) *fakeDevice {
 		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
-			if opened != nil && routedService(data) == 0x54 {
+			if closing == nil {
+				return true
+			}
+			switch routedService(data) {
+			case 0x54:
 				_, err := c.Write(reply(h, rrData(forwardOpenReply(data))))
 				opens.Add(1)
-				opened()
 				return err == nil
+			case 0x4E:
+				closing()
 			}
-			return true // no answer
+			return true
 		})
 	}
 	args := func(addr string, more ...string) []string {
@@ -239,7 +246,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	start := time.Now()
-	runCtx(t, ctx, args(answers(t, func() { time.AfterFunc(200*time.Millisecond, cancel) }).addr)...).want(t, 5).
+	runCtx(t, ctx, args(answers(t, cancel).addr)...).want(t, 5).
 		has(t, "the connection was opened and may still be open at the target, which can keep it until it is closed", closes)
 	if d := time.Since(start); d < time.Second {
 		t.Errorf("after an interrupt the close waited %v for its answer", d)

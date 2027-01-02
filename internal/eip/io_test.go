@@ -283,7 +283,7 @@ func TestIOClosesBeforeItsLastRecords(t *testing.T) {
 	g := config.NewGlobal()
 	g.Timeout = 5 * time.Second
 	var stderr bytes.Buffer
-	cfg := config.IOConfig{IOAddress: "127.0.0.1:0", Duration: 100 * time.Millisecond, IOConnConfig: config.IOConnConfig{
+	cfg := config.IOConfig{IOAddress: "127.0.0.1:0", Duration: time.Second, IOConnConfig: config.IOConnConfig{
 		ConnectionPathConfig: config.ConnectionPathConfig{Output: 152, Input: 100}, InputSize: 32, RPI: 5 * time.Millisecond, TimeoutMultiplier: 7}}
 	wrote := 0
 	code, err := Env{Global: g, Stderr: &stderr}.IO(t.Context(), addr, cfg, func(any) error {
