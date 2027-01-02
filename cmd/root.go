@@ -126,6 +126,9 @@ version and platform. --json, or --format json, prints it as one JSON object.`,
 func Execute() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, hungUp := context.WithCancel(ctx)
+	defer hungUp()
+	onHangup(ctx, hungUp)
 	// The first signal ends a command in order. A second one ends the process, also when the
 	// command waits for something that no signal interrupts, such as a pipe.
 	context.AfterFunc(ctx, stop)
@@ -133,6 +136,25 @@ func Execute() int {
 	// the command ends in order: it closes its connections, and exits 10.
 	signal.Ignore(syscall.SIGPIPE)
 	return Run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+}
+
+// onHangup calls end when the terminal of the process closes, or its ssh session ends (SIGHUP; of
+// Windows the runtime makes a SIGTERM), unless the signal is ignored already, as by nohup. A second
+// SIGHUP does not end the process, as a second signal otherwise does: one terminal that closes can
+// give two, of the system and of the shell.
+func onHangup(ctx context.Context, end func()) {
+	if signal.Ignored(syscall.SIGHUP) {
+		return
+	}
+	hangups := make(chan os.Signal, 1)
+	signal.Notify(hangups, syscall.SIGHUP)
+	go func() {
+		select {
+		case <-hangups:
+			end()
+		case <-ctx.Done():
+		}
+	}()
 }
 
 // Run executes ethernetipctl with args, writing to stdout and stderr, and returns the exit

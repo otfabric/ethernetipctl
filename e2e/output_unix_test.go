@@ -65,7 +65,7 @@ func halting(t *testing.T, addr string, n int) (string, <-chan struct{}) {
 // by then, and a file that --force was to replace stays as it was.
 func TestSignalSnapshotTake(t *testing.T) {
 	_, addr := startAdapter(t, "--logix")
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		for _, answered := range []int{0, 1, 3, 4} {
 			t.Run(fmt.Sprintf("%v after %d", sig, answered), func(t *testing.T) {
 				relay, halted := halting(t, addr, answered)
