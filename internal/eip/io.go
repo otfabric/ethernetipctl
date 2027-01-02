@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/netip"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
+	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/client"
 	"github.com/otfabric/go-ethernetip/implicit"
 	"github.com/otfabric/go-ethernetip/scanner"
 
@@ -153,8 +156,9 @@ func (s *sampler) droppedSamples() uint64 {
 
 // IO runs `io`: opens an I/O connection with the scanner and writes every input sample
 // until --duration, --count, a signal or the end of the connection. It returns the exit
-// code of a completed stream.
-func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write func(*types.IOSample) error, stderr io.Writer) (int, error) {
+// code of a completed stream. The records are *types.IOSample, and at the end a *types.IOLeft when
+// the connection may still be open at the target.
+func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write func(any) error, stderr io.Writer) (int, error) {
 	t, err := e.ParseTarget(host)
 	if err != nil {
 		return 0, err
@@ -175,7 +179,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	if ioAddr == "" {
 		ioAddr = DefaultIOAddress
 	}
-	sc, err := scanner.New(c, scanner.WithLocalAddr(ioAddr), scanner.WithLogger(e.Logger()))
+	sc, err := scanner.New(c, scanner.WithLocalAddr(ioAddr), scanner.WithCloseTimeout(e.Timeout()), scanner.WithLogger(e.Logger()))
 	if err != nil {
 		return 0, errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("cannot open the I/O endpoint %s: %v", ioAddr, err), err)
 	}
@@ -188,9 +192,10 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
+	tr := nextTriad(c)
 	var ioc *scanner.IO
 	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return err }); err != nil {
-		return 0, mayExist(err, nil)
+		return 0, mayExist(err, tr)
 	}
 	// The target took --config-data with the connection; it confirms no outputs.
 	outcome := errs.OutcomeWritten
@@ -219,14 +224,19 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	}()
 	defer func() { stop(nil); <-closed }()
 	info := ioc.Info()
-	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, path %s\n",
-		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, info.Path)
+	conn := ConnectionOf(info)
+	// The triad is said before anything else: whoever ends this process leaves the connection.
+	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, triad %s, path %s\n",
+		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, conn.Triad(), info.Path)
 	var (
 		written uint64
 		o       output
 	)
 	flush := func() (bool, error) {
 		for _, s := range smp.take() {
+			if written == 0 {
+				s.Connection = &conn
+			}
 			if err := o.write(end, func() error { return write(&s) }); err != nil {
 				return true, err
 			}
@@ -250,11 +260,17 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	why := context.Cause(end) // before stop has one
 	stop(nil)
 	<-closed
-	summary := last.summary(smp, written)
+	summary := last.summary(smp, written, conn)
 	if errors.Is(err, errNotTaken) {
 		return notTaken(stderr, summary), nil
 	}
 	_, _ = fmt.Fprint(stderr, summary)
+	if err == nil && last.close != nil {
+		left := types.IOLeft{Connection: conn, CloseError: last.closeError(), ClosesIt: conn.ClosesIt()}
+		if err = o.write(end, func() error { return write(&left) }); errors.Is(err, errNotTaken) {
+			return notTaken(stderr, ""), nil
+		}
+	}
 	if err == nil && !counted && errors.Is(why, errIOEnded) {
 		err = WrapError(last.err)
 	}
@@ -279,16 +295,30 @@ type ioEnd struct {
 }
 
 // summary is the text about the connection at the end of the stream.
-func (x *ioEnd) summary(smp *sampler, written uint64) string {
+func (x *ioEnd) summary(smp *sampler, written uint64, conn types.Connection) string {
 	s := fmt.Sprintf("%d sample(s) written; sent %d, received %d, dropped %d, duplicates %d; state %s",
 		written, x.stats.Sent, x.stats.Received, x.stats.Dropped, x.stats.Duplicates, x.state)
 	if n := smp.droppedSamples(); n > 0 {
 		s += fmt.Sprintf("; %d sample(s) not written: the output did not keep up", n)
 	}
 	if x.close != nil {
-		s += "\nthe connection may still be open until the target times it out: " + format.OneLine(trimPrefix(x.close.Error()))
+		s += "\nthe connection may still be open " + mayKeep + ": " + x.closeError() + " (" + conn.ClosesIt() + ")"
 	}
 	return s + "\n"
+}
+
+func (x *ioEnd) closeError() string { return format.OneLine(trimPrefix(x.close.Error())) }
+
+// nextTriad is the triad of the next connection that c opens: the scanner does not tell it when
+// that fails, and then the target may have the connection. The serial numbers of a client follow
+// each other.
+func nextTriad(c *client.Client) cip.Triad {
+	t := c.NewTriad()
+	if t.Serial == math.MaxUint16 {
+		t = c.NewTriad() // 0, which forward-close takes for none
+	}
+	t.Serial++
+	return t
 }
 
 // scannerConfig is the scanner's configuration of an I/O connection. The

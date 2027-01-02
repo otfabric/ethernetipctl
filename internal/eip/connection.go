@@ -273,7 +273,7 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 	start := time.Now()
 	var reply cip.ForwardOpenReply
 	if err := ch.send(func() (err error) { reply, _, err = c.ForwardOpen(ctx, fo); return err }); err != nil {
-		return nil, mayExist(err, &tr)
+		return nil, mayExist(err, tr)
 	}
 	r := &types.ForwardOpenResult{
 		Target: t.String(), Route: strings.TrimSpace(cfg.Route), Service: fo.Service().String(), Transport: fo.Transport.String(),
@@ -306,27 +306,28 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 func leftOpen(err error, t cip.Triad) error {
 	e := sentError(err)
 	left := e.WithOutcome(errs.OutcomeWritten)
-	left.Message = fmt.Sprintf("the connection was opened and may still be open until the target times it out: Forward_Close failed: %s (%s)", e.Message, closesIt(t))
+	left.Message = fmt.Sprintf("the connection was opened and may still be open %s: Forward_Close failed: %s (%s)", mayKeep, e.Message, closesIt(t))
 	return left
 }
 
 // closesIt is how to close the connection of a triad.
 func closesIt(t cip.Triad) string {
-	return fmt.Sprintf("forward-close --yes --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it", t.Serial, t.VendorID, t.OriginatorSerial)
+	return types.Connection{ConnectionSerial: t.Serial, OriginatorVendor: t.VendorID, OriginatorSerial: t.OriginatorSerial}.ClosesIt()
 }
 
+// mayKeep is what is said of a connection that was not closed: a target may time it out, and one
+// that keeps it for its originator holds it until then.
+const mayKeep = "at the target, which can keep it until it is closed"
+
 // mayExist is the error of a Forward_Open. When it is not known what the target did with it, err
-// says that there may be a connection, and how to close it where its triad is known.
-func mayExist(err error, t *cip.Triad) error {
+// says that there may be a connection, and how to close it.
+func mayExist(err error, t cip.Triad) error {
 	e, ok := errs.As(err)
 	if !ok || e.Outcome != errs.OutcomeUnknown {
 		return err
 	}
 	m := e.WithOutcome(e.Outcome)
-	m.Message += "; the connection may be open at the target until it times out"
-	if t != nil {
-		m.Message += " (" + closesIt(*t) + ")"
-	}
+	m.Message += "; the connection may be open " + mayKeep + " (" + closesIt(t) + ")"
 	return m
 }
 

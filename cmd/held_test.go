@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -220,19 +221,19 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 
 	for name, more := range map[string][]string{"": nil, "with configuration data": {"--config-data", "0102", "--yes"}} {
 		r := run(t, args(answers(t, nil).addr, more...)...).want(t, 5)
-		r.has(t, "; the connection may be open at the target until it times out "+closes)
+		r.has(t, "; the connection may be open at the target, which can keep it until it is closed "+closes)
 		if got := r.json(t)["error"].(map[string]any)["outcome"]; name != "" && got != "unknown" || name == "" && got != nil {
 			t.Errorf("%s: outcome %v", name, got)
 		}
 	}
 	run(t, args(answers(t, func() {}).addr)...).want(t, 5).
-		has(t, "the connection was opened and may still be open until the target times it out: Forward_Close failed: timeout", closes)
+		has(t, "the connection was opened and may still be open at the target, which can keep it until it is closed: Forward_Close failed: timeout", closes)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	start := time.Now()
 	runCtx(t, ctx, args(answers(t, func() { time.AfterFunc(200*time.Millisecond, cancel) }).addr)...).want(t, 5).
-		has(t, "the connection was opened and may still be open until the target times it out", closes)
+		has(t, "the connection was opened and may still be open at the target, which can keep it until it is closed", closes)
 	if d := time.Since(start); d < time.Second {
 		t.Errorf("after an interrupt the close waited %v for its answer", d)
 	}
@@ -245,9 +246,9 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 	if r := run(t, append([]string{"forward-open", f.addr}, connArgs("777")...)...).want(t, 6); strings.Contains(r.stderr, "may be open") {
 		t.Errorf("%s", r.stderr)
 	}
-	// io has no triad to give.
+	// io tells of the triad that its Forward_Open had.
 	run(t, append([]string{"io", answers(t, nil).addr, "--timeout", "1s"}, ioArgs("152", "0")[2:]...)...).want(t, 5).
-		errHas(t, "; the connection may be open at the target until it times out\n")
+		errHas(t, "; the connection may be open at the target, which can keep it until it is closed (forward-close --yes --connection-serial ")
 }
 
 // io says so when the close of its connection had no answer. The stream is complete all the same.
@@ -260,9 +261,21 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 		return b, true
 	})
 	r := run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
-	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open until the target times it out: ")
+	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open at the target, which can keep it until it is closed: ")
 	if n := strings.Count(r.stderr, "\n"); n != 3 {
 		t.Errorf("%d lines:\n%s", n, r.stderr)
+	}
+	// JSON has a last record of it, with the connection that the first one names.
+	r = run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	lines := r.lines(t)
+	if len(lines) != 2 {
+		t.Fatalf("%d records\n%s", len(lines), r.stdout)
+	}
+	first, last := lines[0], lines[1]
+	serial := first["connection"].(map[string]any)["connection_serial"]
+	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] == "" || last["seq"] != nil ||
+		!strings.HasPrefix(fmt.Sprint(last["closes_it"]), fmt.Sprintf("forward-close --yes --connection-serial %v ", serial)) {
+		t.Errorf("records\n%s", r.stdout)
 	}
 }
 

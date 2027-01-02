@@ -47,7 +47,7 @@ var resultTypes = map[string][]any{
 	"`snapshot inspect`":            {types.SnapshotInspectResult{}},
 	"`snapshot compare`":            {types.SnapshotCompareResult{}},
 	"`eds generate`, `eds codegen` with `--output`": {types.FileResult{}},
-	"`io`":              {types.IOSample{}},
+	"`io`":              {types.IOSample{}, types.IOLeft{}},
 	"`tag watch`":       {types.TagWatchRound{}},
 	"`adapter --check`": {types.AdapterCheckResult{}},
 	"`adapter`":         {types.AdapterEvent{}},

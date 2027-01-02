@@ -27,11 +27,21 @@ type Connection struct {
 	Path    string  `json:"path"`
 }
 
+// Triad is the connection triad as text.
+func (c Connection) Triad() string {
+	return fmt.Sprintf("serial %d vendor %d originator %d", c.ConnectionSerial, c.OriginatorVendor, c.OriginatorSerial)
+}
+
+// ClosesIt says how to close the connection from another run.
+func (c Connection) ClosesIt() string {
+	return fmt.Sprintf("forward-close --yes --connection-serial %d --originator-vendor %d --originator-serial %d, with the same --route and path flags, closes it", c.ConnectionSerial, c.OriginatorVendor, c.OriginatorSerial)
+}
+
 func (c Connection) lines(b format.TextWriter, indent string) {
 	kv(b, indent, "class", strconv.Itoa(int(c.Class)))
 	kv(b, indent, "O->T conn ID", fmt.Sprintf("0x%08X", c.OTConnID))
 	kv(b, indent, "T->O conn ID", fmt.Sprintf("0x%08X", c.TOConnID))
-	kv(b, indent, "triad", fmt.Sprintf("serial %d vendor %d originator %d", c.ConnectionSerial, c.OriginatorVendor, c.OriginatorSerial))
+	kv(b, indent, "triad", c.Triad())
 	kv(b, indent, "API", fmt.Sprintf("O->T %g ms, T->O %g ms", c.OTRPIMs, c.TORPIMs))
 	kv(b, indent, "path", c.Path)
 }
@@ -100,7 +110,8 @@ type ForwardOpenResult struct {
 	TOSize     uint16     `json:"to_size"`
 	Connection Connection `json:"connection"`
 	// Closed is true when the connection was closed again with Forward_Close; with --keep
-	// it is false and the target keeps it until it times out or forward-close closes it.
+	// it is false and the target keeps it until it times out, or, with some targets, until
+	// forward-close closes it.
 	Closed bool    `json:"closed"`
 	RTTMs  float64 `json:"rtt_ms"`
 }
@@ -127,6 +138,14 @@ func (r *ForwardOpenResult) TableRows(row func(cells ...string)) {
 	row("transport", r.Transport)
 	r.Connection.rows(row, "")
 	row("closed", strconv.FormatBool(r.Closed))
+}
+
+// Stays says what is left at the target, for a result that was not written; "" for nothing.
+func (r *ForwardOpenResult) Stays() string {
+	if r.Closed {
+		return ""
+	}
+	return "the connection is open at the target (" + r.Connection.ClosesIt() + ")"
 }
 
 // via names the device that answered: the target, and the route through it.
@@ -170,6 +189,19 @@ type IOSample struct {
 	Run  bool   `json:"run"`
 	Size int    `json:"size"`
 	Data string `json:"data"`
+	// Connection is the I/O connection, in the first record: what forward-close needs when the
+	// target keeps it.
+	Connection *Connection `json:"connection,omitempty"`
+}
+
+// IOLeft is the last record of the `io` stream, in JSON only, when the connection may still be
+// open at the target. Text has it on stderr, as every format does.
+type IOLeft struct {
+	Connection Connection `json:"connection"`
+	// CloseError is why the connection was not closed.
+	CloseError string `json:"close_error"`
+	// ClosesIt is how to close it.
+	ClosesIt string `json:"closes_it"`
 }
 
 // WriteText implements format.TextMarshaler.

@@ -28,6 +28,9 @@ func NewStreamWriter(w io.Writer, f OutputFormat) *StreamWriter {
 	return &StreamWriter{w: w, f: f}
 }
 
+// JSON reports whether the records are written as JSON.
+func (s *StreamWriter) JSON() bool { return s.f == FormatJSON }
+
 // minStreamColumnWidth leaves room for typical values under a short header such as an address.
 const minStreamColumnWidth = 8
 

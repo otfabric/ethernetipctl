@@ -83,7 +83,8 @@ Forward_Close at once.
 
 With --keep the connection stays open on the target until it times out for lack of data
 (RPI x 4 << --timeout-multiplier) or "forward-close" closes it with the triad shown and
-the same path flags. Give the triad with --connection-serial and --originator-serial to
+the same path flags. Some targets keep it after the timeout too, and refuse every other
+originator with 0x0106 until it is closed. Give the triad with --connection-serial and --originator-serial to
 choose it.
 
 ` + ioPathHelp + `
@@ -147,7 +148,8 @@ table row. It runs until interrupted (Ctrl-C), --duration, --count samples, or t
 the connection (a timeout of the target exits 5). A sample is input data with a new
 sequence count: a device that sends the same data again with the old one adds none, so that
 --count may never be reached while an input does not change. Connection state and a summary go to
-stderr. Up to 1024 samples, with at most 4 MiB of data as hex, wait for stdout: when stdout
+stderr. The first line there has the triad of the connection, which "forward-close" needs
+when this process is killed and the target keeps the connection (0x0106 ownership conflict). Up to 1024 samples, with at most 4 MiB of data as hex, wait for stdout: when stdout
 is slower than the target, the oldest are dropped, the summary counts them and "seq" shows
 the gap. After Ctrl-C only the samples already waiting are written.
 
@@ -191,7 +193,12 @@ a device.`,
 				return err
 			},
 			func(ctx context.Context, out *format.StreamWriter) (int, error) {
-				return e.IO(ctx, args[0], cfg, func(s *types.IOSample) error { return out.Write(s) }, cmd.ErrOrStderr())
+				return e.IO(ctx, args[0], cfg, func(r any) error {
+					if _, ok := r.(*types.IOLeft); ok && !out.JSON() {
+						return nil // stderr has it
+					}
+					return out.Write(r)
+				}, cmd.ErrOrStderr())
 			}, runner.WithChange(func() bool { return cfg.OutputSize > 0 || cfg.OutputData != "" || cfg.ConfigData != "" }))
 	}
 	return cmd

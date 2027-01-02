@@ -20,7 +20,6 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/leakcheck"
-	"github.com/otfabric/ethernetipctl/internal/types"
 )
 
 // The samples waiting for the output are bounded in number and in data: the oldest are
@@ -126,7 +125,7 @@ func TestIOWithAStalledOutput(t *testing.T) {
 
 	release := make(chan struct{})
 	var writes atomic.Int64
-	write := func(*types.IOSample) error {
+	write := func(any) error {
 		if writes.Add(1) > 1 {
 			<-release // the output stalls after the first sample
 		}
@@ -279,7 +278,7 @@ func TestIOClosesBeforeItsLastRecords(t *testing.T) {
 	cfg := config.IOConfig{IOAddress: "127.0.0.1:0", Duration: 100 * time.Millisecond, IOConnConfig: config.IOConnConfig{
 		ConnectionPathConfig: config.ConnectionPathConfig{Output: 152, Input: 100}, InputSize: 32, RPI: 5 * time.Millisecond, TimeoutMultiplier: 7}}
 	wrote := 0
-	code, err := Env{Global: g, Stderr: &stderr}.IO(t.Context(), addr, cfg, func(*types.IOSample) error {
+	code, err := Env{Global: g, Stderr: &stderr}.IO(t.Context(), addr, cfg, func(any) error {
 		select {
 		case <-closed.c:
 			wrote++

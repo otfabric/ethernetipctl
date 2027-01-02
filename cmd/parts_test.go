@@ -136,6 +136,9 @@ func TestResultsAreWrittenInParts(t *testing.T) {
 				t.Errorf("%s: %v\n%s\nwant\n%s", name, err, got.String(), want.String())
 			}
 			for _, f := range []format.OutputFormat{format.FormatJSON, format.FormatText, format.FormatTable} {
+				if _, ok := result.(types.IOLeft); ok && f != format.FormatJSON {
+					continue // a record of JSON alone
+				}
 				// The smallest of these with an output of several parts; none when no list of the result
 				// is in this format.
 				for n := 1000; n <= 4000; n *= 2 {

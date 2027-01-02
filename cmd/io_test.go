@@ -106,9 +106,9 @@ func TestIOOutputEchoed(t *testing.T) {
 	if code := <-done; code != 0 {
 		t.Fatalf("io: exit %d\n%s", code, stderr.String())
 	}
-	for _, l := range jsonLines(t, stdout.String()) {
-		if l["size"] != 32.0 || l["run"] != true {
-			t.Errorf("sample %v", l)
+	for i, l := range jsonLines(t, stdout.String()) {
+		if _, named := l["connection"]; l["size"] != 32.0 || l["run"] != true || named != (i == 0) {
+			t.Errorf("sample %d: %v", i, l)
 		}
 	}
 	if !bytes.Equal(f.out.Data()[:2], []byte{1, 2}) {

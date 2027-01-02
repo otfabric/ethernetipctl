@@ -311,12 +311,28 @@ Watching the inputs of the simulated adapter for 350 ms:
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
-I/O connection to 127.0.0.1:44818 open: O->T 0xBA55F576, T->O 0x8A355A3F, API 100ms/100ms, path [class 0x04] [instance 151] [point 152] [point 100]
-2027-01-01T20:58:03.998Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
+I/O connection to 127.0.0.1:44818 open: O->T 0x1C711872, T->O 0xB46BD021, API 100ms/100ms, triad serial 40384 vendor 65535 originator 3572635941, path [class 0x04] [instance 151] [point 152] [point 100]
+2027-01-02T01:44:08.746Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
 ```
 
 The I/O endpoint listens on UDP 2222 (`--io-address`); a different port is announced to the device in the Forward_Open, which not every device honours. Multicast groups are joined on the system's choice of interface (the default route's) unless `--multicast-interface` names one; an `--io-address` bound to one unicast address receives no multicast on most systems. `--key` (with `--key-compatible` for the compatibility bit) puts an electronic key first in the connection path of `io` and `forward-open`: a field at 0 is not checked. `io` takes `--route` only from the command line, as the other commands that change a device do. Routed I/O has not been tried against a chassis. Up to 1024 samples (at most 4 MiB of data as hex) wait for stdout: when stdout is slower than the device, the oldest are dropped, the summary counts them and `seq` shows the gap. CIP cannot list another device's connections: `connections` shows its counters, and the simulated adapter logs every connection it opens and closes.
+
+#### A device that keeps a connection: 0x0106 after a timeout
+
+Some devices keep a connection that timed out for the originator that opened it, until that closes it or the device restarts. Every run of `io` and `forward-open` is another originator, so that the next one is refused: exit `6`, connection failure (0x01), extended 0x0106 (ownership conflict). `io` and `forward-open` close what they opened at every end that they live to see, and say so when that failed. A process that was killed, or a network that was down, leaves the connection. To close it:
+
+1. Look up its triad: the connection serial number, the originator vendor and the originator serial number. `io` prints them on stderr as soon as the connection is open, before the first sample (`triad serial 40384 vendor 65535 originator 3572635941`), with `--format json` also in `connection` of the first record; `forward-open --keep` has them in its result, and an error that may leave a connection has the whole command line. Keep the stderr of an `io` that runs unattended: nobody can ask the device for the numbers.
+2. Close it, from the same computer, with the same `--route`, `--config`, `--output` and `--input`:
+
+   ```console
+   ethernetipctl forward-close 192.168.1.10 --connection-serial 40384 --originator-vendor 65535 --originator-serial 3572635941 --config 151 --output 152 --input 100 --yes
+   ```
+
+   Extended 0x0107 (connection not found) says that the device has no such connection.
+3. Run `io` again.
+
+**Be sure of the numbers.** 0x0106 also is what a device answers while another program, such as the controller of the machine, owns its outputs. `forward-close` closes the connection that the numbers name, whoever opened it: with those of somebody else, that one loses its I/O data and the outputs go to the state that the device has for it. Without the numbers, only a restart of the device frees it.
 
 ### Diagnose
 

@@ -109,7 +109,7 @@ type ForwardOpenConfig struct {
 	RouteConfig
 	IOConnConfig
 	TriadConfig
-	Keep bool `desc:"Leave the connection open instead of closing it with Forward_Close: the target times it out, or forward-close closes it" flag:"keep"`
+	Keep bool `desc:"Leave the connection open instead of closing it with Forward_Close: the target times it out, or keeps it until forward-close closes it" flag:"keep"`
 	Yes  bool `desc:"Confirm that the target writes --config-data to its configuration assembly: without it nothing is sent" flag:"yes"`
 }
 

@@ -105,6 +105,9 @@ func (c *formatRunConfig) outcome(err error) error {
 // notShown is the error of a result that was not written: what it tells of was done.
 func (c *formatRunConfig) notShown(err error, v any) error {
 	e := outputErr(err)
+	if s, ok := v.(interface{ Stays() string }); ok && s.Stays() != "" {
+		e.Message += "; " + s.Stays()
+	}
 	if c.changes == nil || !c.changes() {
 		return e
 	}

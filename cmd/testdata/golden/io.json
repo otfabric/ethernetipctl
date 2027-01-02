@@ -1,4 +1,15 @@
 {
+  "connection": {
+    "class": 1,
+    "connection_serial": "<dynamic>",
+    "originator_serial": "<dynamic>",
+    "originator_vendor": 65535,
+    "ot_connection_id": "<dynamic>",
+    "ot_rpi_ms": 20,
+    "path": "[class 0x04] [instance 151] [point 152] [point 100]",
+    "to_connection_id": "<dynamic>",
+    "to_rpi_ms": 20
+  },
   "data": "0000000000000000000000000000000000000000000000000000000000000000",
   "received_at": "<dynamic>",
   "run": true,
