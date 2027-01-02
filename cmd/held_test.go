@@ -197,6 +197,33 @@ func forwardOpenReply(data []byte) []byte {
 	return append(append(b, fo[28:32]...), 0, 0) // T->O API, no application data
 }
 
+// A target that accepts the connection of io and is gone after it may have taken --config-data, and
+// may have the connection.
+func TestIOWithATargetThatIsGoneAfterItsAnswer(t *testing.T) {
+	d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+		if routedService(data) == 0x54 {
+			_, _ = c.Write(reply(h, rrData(forwardOpenReply(data))))
+		}
+		return false
+	})
+	args := slices.Concat([]string{"io", d.addr}, ioArgs("152", "0", "--yes", "--config-data", "0102", "--timeout", "1s", "--duration", "100ms", "--format", "json")[2:])
+	// The command can also see the end of the session only once the connection is in use.
+	eventually(t, "an end before the connection is in use", func() bool {
+		r := run(t, args...)
+		if strings.Contains(r.stdout, "not_sent") || strings.Contains(r.stdout+r.stderr, outcomeTexts["not_sent"]) {
+			t.Fatalf("the change was sent: %s %s", r.stdout, r.stderr)
+		}
+		if !strings.Contains(r.stdout, "after the Forward_Open reply") {
+			return false
+		}
+		if r.outcome(t) != "unknown" {
+			t.Errorf("%s", r.stdout)
+		}
+		r.want(t, 4).has(t, outcomeTexts["unknown"], "the connection may be open at the target")
+		return true
+	})
+}
+
 // A connection that may be left at the target is told of, with what closes it: when the
 // Forward_Open has no answer, and when the Forward_Close has none, within the timeout, and after an
 // interrupt too.

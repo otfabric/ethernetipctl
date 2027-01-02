@@ -47,7 +47,9 @@ func (e *Env) watch(host string) *change {
 	return e.change
 }
 
-// send runs f, which sends the change, and returns its error with the outcome.
+// send runs f, which sends the change, and returns its error with the outcome. What goes out
+// while f runs is the change, so that it was sent when a packet was, whatever the error says: one
+// of a connection can be about what came after the answer.
 func (c *change) send(f func() error) error {
 	before := c.packets.Load()
 	err := f()
@@ -59,6 +61,16 @@ func (c *change) send(f func() error) error {
 		return e.WithOutcome(errs.OutcomeNotSent)
 	}
 	return sentError(err)
+}
+
+// sendTag is send for a write of package logix, which can ask for something before it: its error
+// tells when the write itself was not sent.
+func (c *change) sendTag(f func() error) error {
+	err := c.send(f)
+	if e, ok := errs.As(err); ok && logix.OutcomeOf(err) == logix.OutcomeNotSent {
+		return e.WithOutcome(errs.OutcomeNotSent)
+	}
+	return err
 }
 
 // writeTags is WriteTags of lc. Its results are nil when err came before the first packet:
@@ -103,14 +115,10 @@ func outcomeOf(err error) string {
 		default:
 		}
 	}
-	switch logix.OutcomeOf(err) {
-	case logix.OutcomeRefused:
+	if logix.OutcomeOf(err) == logix.OutcomeRefused {
 		return errs.OutcomeRefused
-	case logix.OutcomeNotSent: // what was sent was not the change
-		return errs.OutcomeNotSent
-	default:
-		return errs.OutcomeUnknown
 	}
+	return errs.OutcomeUnknown
 }
 
 // toConnectionManager reports whether p is the path of a request to the Connection Manager.

@@ -5,6 +5,7 @@ package eip
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
@@ -67,6 +68,27 @@ func TestChangeIsSentWithItsPacket(t *testing.T) {
 		if !errors.Is(err, lost) || (rs == nil) != (c.want == errs.OutcomeNotSent) {
 			t.Errorf("%s: %+v, %v", name, rs, err)
 		}
+	}
+}
+
+// What goes out while a change runs is the change: it may have been carried out, also when the error
+// is of a class that says for a tag that the write was not sent. One of logix.Write is believed.
+func TestWhatWentOutWasSent(t *testing.T) {
+	for _, class := range []error{ethernetip.ErrNotConnected, ethernetip.ErrConnectFailed, ethernetip.ErrInvalidOption} {
+		ch := &change{}
+		f := func() error {
+			ch.OnPacketSent(nil, encap.CommandSendRRData, 24)
+			return fmt.Errorf("%w: the session ended after the reply", class)
+		}
+		for want, err := range map[string]error{errs.OutcomeUnknown: ch.send(f), errs.OutcomeNotSent: ch.sendTag(f)} {
+			if e, ok := errs.As(err); !ok || e.Outcome != want || !errors.Is(err, class) {
+				t.Errorf("%+v, want %s", err, want)
+			}
+		}
+	}
+	ch := &change{}
+	if err := ch.sendTag(func() error { return nil }); err != nil {
+		t.Error(err)
 	}
 }
 
