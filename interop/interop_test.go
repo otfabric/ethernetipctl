@@ -32,7 +32,7 @@ import (
 	"github.com/otfabric/ethernetipctl/interop/testdata/plant"
 )
 
-// peer is an independent client, of ethernetip-interop v0.11.0, by the digest of its
+// peer is an independent client, of ethernetip-interop v0.12.0, by the digest of its
 // multi-arch index.
 type peer struct {
 	name, digest string
@@ -44,17 +44,17 @@ type peer struct {
 }
 
 var peers = []peer{
-	{name: "pycomm3", digest: "sha256:6ce41f9aa299dd348698d877affef158bda721b1148b3a58e09fff5db5422f77"},
-	{name: "libplctag", digest: "sha256:491cf5d9c86a4187c26eca2914f0191d4e3bd5a12b3e987108d2d4d45126802c",
-		resends: "libplctag 2.7.3 puts a request without an answer back in its queue after 2 s and sends it again over a new connection (session.c, exchange_step and requeue_batch)"},
-	{name: "gologix", digest: "sha256:e25f54e901db8efb916a89dfc5ad7b49d70af978820c87b8b037884053a4b8b1"},
-	{name: "pylogix", digest: "sha256:c2a7a5338a8d9e7187e1837212668a5b9531ca43c15e094a9fccd49e2e139bce"},
-	{name: "eiprs", digest: "sha256:1b2c90beb1f74b2f62acc3c6d1f39f1502183e4d1d02d5e63c77345670dcd74a"},
-	{name: "nodeeip", digest: "sha256:6e0db95a8db62857db8f3b9f0743aabe788da4bcfdc6fc9af09ce5af9cd5bb61"},
-	{name: "cbsigma", digest: "sha256:543480171397feaa92d729cea2628fc52c91be5a7455256856b93878146b2838"},
-	{name: "cpppo", digest: "sha256:bb84d719041ff1982cc608d6e9a3b964f9baef2a3033c109f020ef5f0a9f11fd", noList: "cpppo reads no tag list"},
-	{name: "etherip", digest: "sha256:adabf3c3439aaecfc33cd335ffc20c59fe0f82a1378331f5e0ba42b3fb50d013", noList: "etherip reads no tag list"},
-	{name: "lokieip", digest: "sha256:fe3f5123693e3f12cbc866f50b3f5411cca25aa6390e48eeed755efdd1565730", noWrite: "the client image has no write operation"},
+	{name: "pycomm3", digest: "sha256:963a494d2bffe4615c623f07d312880c6a9d56029e9ee9442414b09a882101aa"},
+	{name: "libplctag", digest: "sha256:31ea8df30b4f908a1e5c15070a6d2f85876bd0ea944b33839452f085052ce42e",
+		resends: "libplctag 2.7.4 puts a request without an answer back in its queue after 2 s and sends it again over a new connection (session.c, exchange_step and requeue_batch)"},
+	{name: "gologix", digest: "sha256:186db2d82fcefe49980a1f1555ad01bf17f3995386f4b71803ee2543ba1a2d97"},
+	{name: "pylogix", digest: "sha256:6746f93df268e675d18aebaecc6b8c3865af39037b3098fcddd6aebff5ef3191"},
+	{name: "eiprs", digest: "sha256:55d183c0f91c9406f0edaaf1b0ea3e70bdab503737e703ff9d17c311cf79a2f8"},
+	{name: "nodeeip", digest: "sha256:9b7330d84e77c9e66a05b8685caf8de20735b5a6917a1e27b55cc9d395fa262f"},
+	{name: "cbsigma", digest: "sha256:e2e7f7b5e0951b1677908c598d9dd8a47dcc08f9c71b9d92d40f068543a5bd93"},
+	{name: "cpppo", digest: "sha256:08107f3f1c6c229bf521f055de1c7289e162bb66ba46b97bc8061013d9b6a1c4", noList: "cpppo reads no tag list"},
+	{name: "etherip", digest: "sha256:dc6178ddecb1735accaba7bc09c250762ceba6c530b3d9e83f67e446be9e290e", noList: "etherip reads no tag list"},
+	{name: "lokieip", digest: "sha256:3a9d4727a8a91627063750c5b4719cb4a94e877cdd17860fe2670d3f2a0b0bff", noWrite: "the client image has no write operation"},
 }
 
 func (p peer) image() string { return "ghcr.io/otfabric/ethernetip-interop-" + p.name + "@" + p.digest }
