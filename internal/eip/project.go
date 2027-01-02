@@ -389,10 +389,11 @@ func projectDeclarations(report *logixproject.Report) (format.Items[types.Projec
 	}}, sum
 }
 
-// projectReason takes over a reason, with an access in the words of the other commands.
+// projectReason takes over a reason, with an access in the words of the other commands. A type
+// stands at every tag that has it, and the name of one of a controller can have any length.
 func projectReason(w *logixproject.Reason) types.ProjectReason {
 	out := types.ProjectReason{Outcome: w.Outcome.String(), Code: w.Code, Member: w.Member, Exclusion: w.Exclusion,
-		Required: w.Required, Actual: w.Actual, Message: w.Msg}
+		Required: format.Shorten(w.Required, maxTypeName), Actual: format.Shorten(w.Actual, maxTypeName), Message: w.Msg}
 	if w.Code == logixproject.CodeAccess || w.Code == logixproject.CodeEffectiveAccess || w.Code == logixproject.CodeMemberAccess {
 		out.Required, out.Actual = accessWord(w.Required), accessWord(w.Actual)
 	}

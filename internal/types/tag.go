@@ -19,6 +19,11 @@ type TagField struct {
 	Fields []TagField `json:"fields,omitempty"`
 }
 
+// maxFieldPath is how many octets a row of a table has of the names of the members around a
+// field: structures in structures, each with a long name, would repeat all of them in every row.
+// Names of 40 characters have room for structures 12 deep.
+const maxFieldPath = 512
+
 func fieldLines(b format.TextWriter, fs []TagField, indent string) {
 	for _, f := range fs {
 		if len(f.Fields) > 0 {
@@ -98,11 +103,20 @@ func (r *TagReadResult) TableRows(row func(cells ...string)) {
 	for i, v := range r.Values {
 		row(r.Tag, strconv.Itoa(i), r.Type, valueText(v))
 	}
-	var walk func(prefix string, fs []TagField)
-	walk = func(prefix string, fs []TagField) {
+	// path is the names of the members around fs, and prefix what of it stands in each row.
+	var walk func(path string, fs []TagField)
+	walk = func(path string, fs []TagField) {
+		prefix := ""
+		if path != "" {
+			prefix = printable(format.Shorten(path, maxFieldPath)) + "."
+		}
 		for _, f := range fs {
 			if len(f.Fields) > 0 {
-				walk(prefix+printable(f.Name)+".", f.Fields)
+				inner := f.Name
+				if path != "" {
+					inner = path + "." + f.Name
+				}
+				walk(inner, f.Fields)
 				continue
 			}
 			v := printable(fmt.Sprint(f.Value))

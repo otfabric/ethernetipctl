@@ -18,6 +18,7 @@ import (
 
 	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
+	"github.com/otfabric/ethernetipctl/internal/format"
 	"github.com/otfabric/ethernetipctl/internal/number"
 	"github.com/otfabric/ethernetipctl/internal/types"
 )
@@ -181,7 +182,10 @@ func (e Env) TagRead(ctx context.Context, host, tag string, cfg config.TagReadCo
 		if err != nil {
 			return nil, WrapError(err)
 		}
-		r.Fields = fieldsOf(fs)
+		b := fieldBudget(len(v.Data) + maxFieldBits)
+		if r.Fields, err = b.fieldsOf(fs); err != nil {
+			return nil, err
+		}
 		if tpl, err := lc.Template(ctx, id); err == nil {
 			r.Struct = tpl.Name
 		}
@@ -223,15 +227,35 @@ func templateOfHandle(ctx context.Context, lc *logix.Client, tag string) (uint16
 	return 0, invalid(errs.CodeInvalidPath, "--decode: %q is not a structure tag of the tag list", base)
 }
 
-// fieldsOf converts decoded structure members.
-func fieldsOf(fs []logix.Field) []types.TagField {
+// fieldBudget is how many octets the fields of one decode may still have. Members of a template
+// can stand over the same octets, so the value does not bound what its fields have in all: BOOLs
+// share those of their host, and other members of a controller's template can too.
+type fieldBudget int
+
+// maxFieldBits is the octets beyond those of the value. It has room for every BOOL, which has one
+// in a field: a structure is decoded into at most 65536 fields.
+const maxFieldBits = 1 << 16
+
+// fieldsOf converts decoded structure members. The name of a member stands at each structure of
+// its type, so a long one is shortened. Fields beyond the budget are an error, before they take
+// room, and none is returned.
+func (b *fieldBudget) fieldsOf(fs []logix.Field) ([]types.TagField, error) {
 	out := make([]types.TagField, 0, len(fs))
 	for _, f := range fs {
-		tf := types.TagField{Name: f.Name}
+		tf := types.TagField{Name: format.Shorten(f.Name, maxTypeName)}
 		tf.Type, _ = typeName(f.Value)
 		if len(f.Struct) > 0 && tf.Type != "STRING" {
-			tf.Fields = fieldsOf(f.Struct)
-		} else if vs := valuesOf(f.Value); len(vs) == 1 {
+			var err error
+			if tf.Fields, err = b.fieldsOf(f.Struct); err != nil {
+				return nil, err
+			}
+			out = append(out, tf)
+			continue
+		}
+		if *b -= fieldBudget(len(f.Value.Data)); *b < 0 {
+			return nil, errs.New(errs.KindProtocol, errs.CodeProtocolViolation, "the members of the controller's template stand over the same octets so often that the structure is not decoded: tag types shows the members, and tag read the value", nil)
+		}
+		if vs := valuesOf(f.Value); len(vs) == 1 {
 			tf.Value = vs[0]
 		} else if len(vs) > 1 {
 			tf.Value = vs
@@ -240,7 +264,7 @@ func fieldsOf(fs []logix.Field) []types.TagField {
 		}
 		out = append(out, tf)
 	}
-	return out
+	return out, nil
 }
 
 // TagValue encodes a value as `tag write` takes it.
@@ -441,9 +465,10 @@ func symbolTypeName(t logix.SymbolType) string {
 	return t.Atomic().String()
 }
 
-// maxTypeName is the longest name of a type that `tag list` has, in octets: it stands at every tag
-// of the type. A name in Logix has 40 characters, one of a module type some more. `tag types` has
-// it whole, whatever its length.
+// maxTypeName is the longest name of a type or a member, in octets, in a result that can have it
+// many times: the type in `tag list` and `project compare`, where it stands at every tag of it, the
+// member in `tag decode`. A name in Logix has 40 characters, one of a module type some more. `tag
+// types` has all of them whole, whatever their length.
 const maxTypeName = 256
 
 // TagList runs `tag list`.

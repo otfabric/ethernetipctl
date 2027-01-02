@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -349,6 +351,105 @@ func TestTagListWithALongTypeName(t *testing.T) {
 		}
 	}
 	f.run(t, "tag", "types", "ADDR", "0x200").want(t, 0).has(t, long)
+}
+
+// The name of a member stands at each structure of its type, and in a table at each field in it: a
+// long one is shortened in `tag decode`, in every format, and whole in `tag types`.
+func TestTagDecodeWithLongMemberNames(t *testing.T) {
+	f := startFixture(t)
+	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
+	short := strings.Repeat("N", 256) + "... (60000 octets)"
+	sint := logix.NewAtomicType(cip.TypeSINT, 0, 0)
+	add := func(id uint16, size uint32, members ...logix.Member) logix.SymbolType {
+		must(t, f.tags.AddTemplate(logix.Template{ID: id, Name: fmt.Sprintf("T%d", id), Handle: 0xB000 + id, Size: size, Members: members}))
+		must(t, f.tags.AddStructTag(fmt.Sprintf("T%d", id), id))
+		return logix.NewStructType(id, 0)
+	}
+	// In many structures, a type with one member; in one structure, a type with many.
+	one := add(0x200, 1, logix.Member{Name: long, Type: sint})
+	outer, inner := make([]logix.Member, 2000), make([]logix.Member, 2000)
+	for i := range outer {
+		outer[i] = logix.Member{Name: fmt.Sprintf("m%d", i), Type: one, Offset: uint32(i)}
+		inner[i] = logix.Member{Name: fmt.Sprintf("m%d", i), Type: sint, Offset: uint32(i)}
+	}
+	add(0x201, 2000, outer...)
+	many := add(0x202, 2000, inner...)
+	add(0x203, 2000, logix.Member{Name: long, Type: many})
+	// As deep as types go, each with a name that is just not too long.
+	deep := many
+	for id := uint16(0x204); id < 0x204+20; id++ {
+		deep = add(id, 2000, logix.Member{Name: edge, Type: deep})
+	}
+	for _, fm := range []string{"text", "table", "json"} {
+		for tag, want := range map[string]string{"T513": short, "T515": short, "T535": edge} {
+			r := f.run(t, "tag", "decode", "ADDR", tag, "--connected", "--format", fm).want(t, 0)
+			if n := len(r.stdout); n > 2_500_000 || !strings.Contains(r.stdout, want) || !strings.Contains(r.stdout, "m1999") {
+				t.Errorf("%s of %s: %d octets: %.1000s", fm, tag, n, r.stdout)
+			}
+			if strings.Contains(r.stdout, short[:257]+"N") {
+				t.Errorf("%s of %s has a name whole", fm, tag)
+			}
+		}
+	}
+	// The path of a row tells how long it is, and the name after it is whole.
+	r := f.run(t, "tag", "decode", "ADDR", "T535", "--connected", "--format", "table").want(t, 0)
+	if row := fmt.Sprintf("T535.%s.%s... (%d octets).m7 ", edge, edge[1:], 20*257-1); !strings.Contains(r.stdout, row) {
+		t.Errorf("no row %s", row)
+	}
+	f.run(t, "tag", "types", "ADDR", "0x200").want(t, 0).has(t, long)
+}
+
+// Members of a template that stand over the same octets have these each, as far as they are not
+// many times the value: then the structure is not decoded, and there is no part of a result.
+func TestTagDecodeOfMembersOverTheSameOctets(t *testing.T) {
+	f := startFixture(t)
+	arrays := func(id uint16, n int) {
+		ms := make([]logix.Member, n)
+		for i := range ms {
+			ms[i] = logix.Member{Name: fmt.Sprintf("m%d", i), Type: logix.NewAtomicType(cip.TypeSINT, 1, 0), Info: 3900}
+		}
+		must(t, f.tags.AddTemplate(logix.Template{ID: id, Name: fmt.Sprintf("T%d", id), Handle: 0xB000 + id, Size: 3900, Members: ms}))
+		must(t, f.tags.AddStructTag(fmt.Sprintf("N%d", n), id))
+	}
+	const most = (3900 + 1<<16) / 3900
+	arrays(0x200, most)
+	arrays(0x201, most+1)
+	arrays(0x202, 3000)
+	for _, fm := range []string{"text", "table", "json"} {
+		f.run(t, "tag", "decode", "ADDR", fmt.Sprint("N", most), "--connected", "--format", fm).want(t, 0).has(t, fmt.Sprint("m", most-1))
+		for _, n := range []int{most + 1, 3000} {
+			r := f.run(t, "tag", "decode", "ADDR", fmt.Sprint("N", n), "--connected", "--format", fm).want(t, 6)
+			if fm != "json" {
+				if r.stdout != "" {
+					t.Errorf("%s: stdout %.100q", fm, r.stdout)
+				}
+				r.errHas(t, "over the same octets")
+			} else if kind, code := r.errorCode(t); kind != "protocol" || code != "protocol_violation" {
+				t.Errorf("%s %s", kind, code)
+			}
+		}
+	}
+	f.run(t, "tag", "types", "ADDR", "0x202").want(t, 0).has(t, "m2999")
+}
+
+// The same for the type that a controller has, at each tag of it, in `project compare`.
+func TestProjectCompareWithALongTypeName(t *testing.T) {
+	f := startFixture(t)
+	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}
+	must(t, f.tags.AddTemplate(logix.Template{ID: 0x200, Name: strings.Repeat("N", 60_000), Handle: 0xB000, Size: 4, Members: dint}))
+	var tags strings.Builder
+	for i := range 1000 {
+		must(t, f.tags.AddStructTag(fmt.Sprintf("L%d", i), 0x200))
+		fmt.Fprintf(&tags, `<Tag Name="L%d" TagType="Base" DataType="U" ExternalAccess="Read/Write"/>`, i)
+	}
+	file := filepath.Join(t.TempDir(), "p.L5X")
+	must(t, os.WriteFile(file, []byte(`<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="L" TargetType="Controller" ContainsContext="false"><Controller Use="Target" Name="L"><DataTypes><DataType Name="U" Family="NoFamily" Class="User"><Members><Member Name="a" DataType="DINT" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/></Members></DataType></DataTypes><Tags>`+tags.String()+`</Tags></Controller></RSLogix5000Content>`), 0o600))
+	for _, fm := range []string{"text", "table", "json"} {
+		r := f.run(t, "project", "compare", file, "--controller", "ADDR", "--connected", "--format", fm).want(t, 1).has(t, strings.Repeat("N", 256)+"... (60000 octets)")
+		if len(r.stdout) > 2_000_000 {
+			t.Errorf("%s: %d octets", fm, len(r.stdout))
+		}
+	}
 }
 
 // A port or an address that an environment variable gives is told of where it matters: for a command

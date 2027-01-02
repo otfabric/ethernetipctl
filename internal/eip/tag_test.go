@@ -3,6 +3,7 @@
 package eip
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/logix"
+
+	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
 // The room valuesOf takes follows the data the device sent, not the count it declares: a
@@ -81,6 +84,30 @@ func TestTagNameErrText(t *testing.T) {
 	}
 }
 
+// The octets of all fields of a decode come out of one budget, those of a structure in the structure
+// too, whether they have values or only data. What is beyond it is an error, without a field.
+func TestFieldsHaveOneBudget(t *testing.T) {
+	sints := logix.Value{Type: cip.TypeSINT, Count: 10, Data: make([]byte, 10)}
+	raw := logix.Value{Handle: 0x1234, Count: 2, Data: make([]byte, 10)}
+	fs := []logix.Field{
+		{Name: "values", Value: sints},
+		{Name: "inner", Value: raw, Struct: []logix.Field{{Name: "raw", Value: raw}, {Name: "values", Value: sints}}},
+		{Name: "raw", Value: raw},
+	}
+	b := fieldBudget(40) // a structure has no octets of its own in the result
+	got, err := b.fieldsOf(fs)
+	if err != nil || b != 0 || len(got) != 3 || len(got[1].Fields) != 2 {
+		t.Errorf("%+v, %v, %d left", got, err, b)
+	}
+	for n := range 40 {
+		b := fieldBudget(n)
+		got, err := b.fieldsOf(fs)
+		if e, ok := errors.AsType[*errs.Error](err); !ok || e.Code != errs.CodeProtocolViolation || got != nil {
+			t.Fatalf("budget %d: %+v, %v", n, got, err)
+		}
+	}
+}
+
 // A member without a value that can be shown has its octets: a STRING whose length is beyond its
 // text, and an array of them. Of several values there is a list.
 func TestFieldsWithoutAValueHaveTheirData(t *testing.T) {
@@ -93,7 +120,11 @@ func TestFieldsWithoutAValueHaveTheirData(t *testing.T) {
 	bad.Data[3] = 0x7F // the length of the first
 	one := bad
 	one.Count, one.Data = 1, bad.Data[:len(bad.Data)/2]
-	got := fieldsOf([]logix.Field{{Name: "one", Value: one}, {Name: "bad", Value: bad}, {Name: "good", Value: good}})
+	b := fieldBudget(1000)
+	got, err := b.fieldsOf([]logix.Field{{Name: "one", Value: one}, {Name: "bad", Value: bad}, {Name: "good", Value: good}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i, v := range []logix.Value{one, bad} {
 		if got[i].Value != nil || got[i].Data != Hex(v.Data) || got[i].Type != "STRING" {
 			t.Errorf("%+v", got[i])
