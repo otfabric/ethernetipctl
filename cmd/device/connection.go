@@ -156,6 +156,10 @@ at most 4 MiB of data as hex, wait for stdout: when stdout is slower than the ta
 oldest are dropped, the summary counts them and "seq" shows the gap. After Ctrl-C only the
 samples already waiting are written.
 
+--timeout bounds connecting and the Forward_Open, each by itself. Closing the connection adds
+at most --timeout once more, and a second besides when the Forward_Open had no answer: the
+target may have opened the connection all the same, and it is closed again.
+
 ` + ioPathHelp + `
 
 A connection with output data (--output-size above 0) WRITES THE OUTPUTS OF THE DEVICE at

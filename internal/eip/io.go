@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
@@ -195,7 +196,13 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	_, _ = fmt.Fprintf(stderr, "opening an I/O connection to %s: triad %s\n", t, named(tr).Triad())
 	format.Written(ctx, stderr)
 	var ioc *scanner.IO
-	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return err }); err != nil {
+	before := ch.packets.Load()
+	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return openError(err) }); err != nil {
+		// The scanner closes what a Forward_Open without an answer may have opened, and once more now.
+		// Without an error, and with a request after the Forward_Open, that was answered.
+		if closeIO() == nil && ch.packets.Load() > before+1 {
+			return 0, notOpen(err)
+		}
 		return 0, mayExist(err, tr)
 	}
 	// The target took --config-data with the connection; it confirms no outputs.
@@ -311,17 +318,55 @@ func (x *ioEnd) summary(smp *sampler, written uint64, conn types.Connection) str
 	return s + "\n"
 }
 
-// closeError says for the user why the close had no success, in one line.
+// closeError says for the user why the close had no success, in one line: that the target refused it,
+// that it was not sent, or that it was and what came of it is not known.
 func (x *ioEnd) closeError() string {
-	s := trimPrefix(x.close.Error())
-	if refused, ok := errors.AsType[*ethernetip.CIPError](x.close); ok {
+	err, late := x.close, errors.Is(x.close, ethernetip.ErrTimeout) || errors.Is(x.close, context.DeadlineExceeded)
+	s := trimPrefix(err.Error())
+	if refused, ok := errors.AsType[*ethernetip.CIPError](err); ok {
 		s = trimPrefix(refused.Error())
-	} else if op, ok := errors.AsType[*net.OpError](x.close); ok && dialFailed(x.close) {
-		s = "the target cannot be reached: " + op.Error()
-	} else if errors.Is(x.close, ethernetip.ErrTimeout) || errors.Is(x.close, context.DeadlineExceeded) {
+	} else if errors.Is(err, ethernetip.ErrConnectionLost) {
+		s = "the connection to the target was lost before it answered Forward_Close"
+		if _, dialed := dialError(err); dialed || late {
+			s += ", and " + x.noSession(late)
+		}
+	} else if errors.Is(err, ethernetip.ErrConnectFailed) || errors.Is(err, ethernetip.ErrNotConnected) {
+		s = "Forward_Close was not sent: " + x.noSession(late)
+	} else if late {
 		s = fmt.Sprintf("the target did not answer Forward_Close within %v", x.timeout)
 	}
 	return format.OneLine(s)
+}
+
+// noSession says why there is no session for the close.
+func (x *ioEnd) noSession(late bool) string {
+	s, why := "there is no session with the target", ""
+	op, dialed := dialError(x.close)
+	if dialed {
+		s = "the target cannot be reached"
+	}
+	if errno, ok := errors.AsType[syscall.Errno](x.close); ok {
+		why = errno.Error()
+	} else if refused, ok := errors.AsType[*ethernetip.EncapError](x.close); ok {
+		why = trimPrefix(refused.Error())
+	} else if late {
+		why = fmt.Sprintf("no answer within %v", x.timeout)
+	} else if dialed && op.Err != nil {
+		why = op.Err.Error()
+	}
+	if why != "" {
+		s += " (" + why + ")"
+	}
+	return s
+}
+
+// openError is the error of Scanner.Open without what its text says of a Forward_Close that had no
+// success: another one follows, and the command says itself what came of it.
+func openError(err error) error {
+	if of := errors.Unwrap(err); of != nil && strings.HasPrefix(err.Error(), of.Error()+" (the target may hold the connection") {
+		return of
+	}
+	return err
 }
 
 // nextTriad is the triad of the next connection that c opens: the scanner does not tell it when

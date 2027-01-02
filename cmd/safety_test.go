@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"maps"
@@ -113,14 +114,21 @@ func TestWhichFlagsTakeTheEnvironment(t *testing.T) {
 
 // A change that the device does not answer is sent once, is not repeated over another
 // connection, and ends with a code that leaves its outcome open: 4 when the connection is
-// lost, 5 when nothing comes. tag write-many has the outcome "unknown" in its result.
+// lost, 5 when nothing comes. io closes what it may have opened, and sends nothing else. tag write-many has the outcome "unknown" in its result.
 func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 	waits(t)
 	for _, silent := range []bool{false, true} {
 		for name := range unconfirmed("") {
 			t.Run(fmt.Sprintf("%s, silent %v", name, silent), func(t *testing.T) {
 				t.Parallel()
-				d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { return silent })
+				var mu sync.Mutex
+				var requests [][]byte
+				d := startFakeDevice(t, func(_ net.Conn, _ encapHeader, data []byte) bool {
+					mu.Lock()
+					defer mu.Unlock()
+					requests = append(requests, data[16:]) // the CIP request
+					return silent
+				})
 				code, want, timeout := 4, "connection_lost", "5s"
 				if silent {
 					code, want, timeout = 5, "request_timeout", "2s" // in which a slow machine has sent it
@@ -136,8 +144,19 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 						t.Errorf("want code %s and the outcome unknown:\n%s", want, r.stdout)
 					}
 				}
-				if n := d.requests.Load(); n != 1 {
-					t.Errorf("%d requests, want 1", n)
+				mu.Lock()
+				defer mu.Unlock()
+				if len(requests) == 0 {
+					t.Fatal("no request")
+				}
+				// What follows is nothing, and for io the Forward_Close of the connection that it asked for.
+				body := func(b []byte) []byte { return b[2+2*int(b[1]):] }
+				for i, b := range requests[1:] {
+					first := requests[0]
+					if !strings.HasPrefix(name, "io ") || first[0] != 0x54 || !toConnectionManager(slices.Concat(make([]byte, 16), b)) ||
+						b[0] != 0x4E || !bytes.Equal(body(b)[2:10], body(first)[10:18]) {
+						t.Errorf("request %d after % X: % X", i+2, first, b)
+					}
 				}
 			})
 		}

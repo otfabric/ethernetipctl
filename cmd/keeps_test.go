@@ -4,10 +4,12 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -21,6 +23,8 @@ type keeper struct {
 	// silent carries a Forward_Open out and does not answer it; deaf does neither with a
 	// Forward_Close.
 	silent, deaf bool
+	// hears is the number of the Forward_Close from which on it is not deaf any more, 0 for never.
+	hears, closes int
 }
 
 func startKeeper(t *testing.T, silent, deaf bool) *keeper {
@@ -52,7 +56,7 @@ func (k *keeper) answer(data []byte) []byte {
 		}
 		return forwardOpenReply(data)
 	case 0x4E:
-		if k.deaf {
+		if k.closes++; k.deaf && (k.hears == 0 || k.closes < k.hears) {
 			return nil
 		}
 		if !bytes.Equal(k.held, body[2:10]) {
@@ -100,7 +104,7 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 		args         []string
 		code         int
 	}{
-		"io, no answer to its open":                 {true, false, keptArgs("ADDR"), 5},
+		"io, no answer to its open and close":       {true, true, keptArgs("ADDR"), 5},
 		"io, no close":                              {false, true, keptArgs("ADDR"), 5},
 		"forward-open, no answer to its open":       {true, false, open, 5},
 		"forward-open, no answer to its close":      {false, true, open, 5},
@@ -138,5 +142,44 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 				run(t, keptArgs(k.addr)...).want(t, 5) // it gets in, and there is no input
 			})
 		}
+	}
+}
+
+// The scanner closes what a Forward_Open without an answer may have opened. When that is answered, at
+// once or later, the target holds nothing: nothing is said of numbers, and the next run gets in.
+func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
+	waits(t)
+	for _, hears := range []int{1, 2} {
+		for _, format := range []string{"text", "json"} {
+			t.Run(fmt.Sprintf("close %d %s", hears, format), func(t *testing.T) {
+				t.Parallel()
+				k := startKeeper(t, true, true)
+				k.hears = hears
+				r := run(t, keptArgs(k.addr, "--format", format)...).want(t, 5)
+				if k.isHeld() || k.closes != hears {
+					t.Errorf("held %t after %d closes", k.isHeld(), k.closes)
+				}
+				if said := r.stdout + r.stderr; !strings.Contains(said, "; the Forward_Close after it was answered: the connection is not open at the target") ||
+					strings.Contains(said, "may be open") || strings.Contains(said, "may hold") || closesItText.MatchString(said) {
+					t.Errorf("%s", said)
+				}
+				k.hear()
+				run(t, keptArgs(k.addr)...).want(t, 5) // and not 6
+			})
+		}
+	}
+}
+
+// With an answer after which the scanner sends no Forward_Close, and that settles nothing, the
+// numbers are told of.
+func TestIOTellsWhatAnOpenThatTimedOutMayLeave(t *testing.T) {
+	waits(t)
+	d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+		_, err := c.Write(reply(h, rrData(extendedReply(routedService(data), 1, 0x0203)))) // connection timed out
+		return err == nil
+	})
+	r := run(t, keptArgs(d.addr)...).want(t, 6).errHas(t, "; the connection may be open at the target")
+	if n := d.requests.Load(); n != 1 || !closesItText.MatchString(r.stderr) {
+		t.Errorf("%d requests\n%s", n, r.stderr)
 	}
 }

@@ -46,7 +46,7 @@ These need `--yes`. Without it they validate the invocation, open no connection,
 
 These commands, and `forward-open` without `--config-data`, take a route only from `--route`, never from `ETHERNETIPCTL_ROUTE`, so that a route left in a shell cannot send a change to another device. With the variable set and no `--route` they are refused before a connection: a change does not reach the host itself either, where the device behind it may have been meant. `--route=` is the choice of the host itself. The reading commands go on taking the variable.
 
-Requests are never repeated. An error of these commands says whether the change was not sent, was refused, or was sent without a usable answer (a timeout, a lost connection, an interrupt), in its text and as [`outcome`](docs/json-output.md#outcome-of-a-change). In the last case it may have been carried out: read back before writing again.
+Requests are never repeated, but for the Forward_Close with which `io` closes its own connection. An error of these commands says whether the change was not sent, was refused, or was sent without a usable answer (a timeout, a lost connection, an interrupt), in its text and as [`outcome`](docs/json-output.md#outcome-of-a-change). In the last case it may have been carried out: read back before writing again.
 
 ### Commands That Are Read-Only but Not Invisible
 

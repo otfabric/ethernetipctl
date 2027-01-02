@@ -7,7 +7,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 - **CIP Security**, in the tool and in go-ethernetip. The library can carry EtherNet/IP over TLS (TCP 2221), which is not CIP Security: it has no security objects, no profile and no DTLS for I/O data ([its limitations](https://github.com/otfabric/go-ethernetip/blob/main/docs/LIMITATIONS.md)). The tool does not use TLS either: every command speaks plain EtherNet/IP on TCP 44818 and UDP 2222.
 - **Discovery asks once.** `discover` sends one ListIdentity datagram and does not repeat it. UDP promises no delivery: when the request or an answer is lost, on a busy network or a busy host, a device that is there is not listed, and nothing says so. "0 device(s)" does not prove that there is none; run the command again.
 - **Scanning.** `discover` asks one address; prefixes, ranges, lists and wildcards are refused by every command ([SECURITY.md](SECURITY.md)).
-- **Retries.** No request is ever repeated. After a timeout (exit 5), a lost connection (exit 4) or an interrupt (exit 130) a change may or may not have been carried out; the error says so (`outcome` is `unknown`): read back before writing again.
+- **Retries.** No request is ever repeated, but for the Forward_Close of `io`: it names one connection of this run and can close nothing else. After a timeout (exit 5), a lost connection (exit 4) or an interrupt (exit 130) a change may or may not have been carried out; the error says so (`outcome` is `unknown`): read back before writing again.
 - **Exit code 9.** Reserved with its organisation meaning (permission); no command returns it ([docs/exitcodes.md](docs/exitcodes.md)).
 
 ## Originator

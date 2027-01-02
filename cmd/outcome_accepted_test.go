@@ -47,7 +47,7 @@ type aftermath struct {
 
 // A change that the target carried out is never "not sent" and never "refused", whatever happens
 // after it: the session is lost, the answer is one that the command does not take, or something
-// fails on this side. Of a connection it is told that it may be open.
+// fails on this side. Of a connection it is told that it may be open, or that it is closed again.
 func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
 	waits(t)
 	// The answer to Forward_Open: 4 octets, the connection IDs, the triad, the intervals.
@@ -140,8 +140,10 @@ func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
 							if code != 0 && !unknown && !each && !strings.Contains(said, outcomeTexts["written"]) {
 								t.Errorf("%s: no outcome\n%s", what, said)
 							}
-							if isOpen && unknown && code != 10 && !strings.Contains(said, "may be open") && !strings.Contains(said, "may still be open") {
-								t.Errorf("%s: nothing of the connection\n%s", what, said)
+							// io closes what an open without a usable answer opened, and each close is answered here.
+							mayBe, notOpen := strings.Contains(said, "may be open") || strings.Contains(said, "may still be open"), strings.Contains(said, "the connection is not open at the target")
+							if isOpen && unknown && code != 10 && (mayBe == isIO || notOpen != isIO) {
+								t.Errorf("%s: may be open %t, not open %t\n%s", what, mayBe, notOpen, said)
 							}
 						})
 					}

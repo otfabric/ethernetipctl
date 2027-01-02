@@ -305,7 +305,7 @@ func TestIOTellsThatTheTargetIsGone(t *testing.T) {
 	listener <- p.l
 	r := run(t, append([]string{"io", p.addr, "--timeout", "2s", "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
 	lines := r.lines(t)
-	if got := fmt.Sprint(lines[len(lines)-1]["close_error"]); !strings.HasPrefix(got, "the target cannot be reached: dial tcp "+p.addr) {
+	if got := fmt.Sprint(lines[len(lines)-1]["close_error"]); got != "the connection to the target was lost before it answered Forward_Close, and the target cannot be reached (connection refused)" {
 		t.Errorf("close_error %q", got)
 	}
 }

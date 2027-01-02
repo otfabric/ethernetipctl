@@ -149,17 +149,20 @@ func TestOutcomeOfAChange(t *testing.T) {
 	})
 	t.Run("interrupted", func(t *testing.T) {
 		for name := range unconfirmed("") {
-			ctx, cancel := context.WithCancel(context.Background())
-			d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { cancel(); return true })
-			r := runCtx(t, ctx, append(unconfirmed(d.addr)[name], "--yes", "--format", "json")...)
-			if name == "tag write-many" {
-				if got := outcomes(t, r.want(t, 7).json(t)); got != "unknown unknown" {
-					t.Errorf("%s: %s", name, got)
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { cancel(); return true })
+				r := runCtx(t, ctx, append(unconfirmed(d.addr)[name], "--yes", "--format", "json")...)
+				if name == "tag write-many" {
+					if got := outcomes(t, r.want(t, 7).json(t)); got != "unknown unknown" {
+						t.Errorf("%s", got)
+					}
+				} else if r.want(t, 130).outcome(t) != "unknown" {
+					t.Errorf("%s", r.stdout)
 				}
-			} else if r.want(t, 130).outcome(t) != "unknown" {
-				t.Errorf("%s: %s", name, r.stdout)
-			}
-			cancel()
+			})
 		}
 	})
 	t.Run("interrupted before", func(t *testing.T) {

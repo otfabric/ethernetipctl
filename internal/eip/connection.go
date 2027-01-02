@@ -346,6 +346,14 @@ func mayExist(err error, t cip.Triad) error {
 	return m
 }
 
+// notOpen is the error of a Forward_Open after which a Forward_Close had success, or found nothing.
+func notOpen(err error) error {
+	e, _ := errs.As(WrapError(err))
+	m := e.WithOutcome(e.Outcome)
+	m.Message += "; the Forward_Close after it was answered: the connection is not open at the target"
+	return m
+}
+
 // CheckForwardClose validates `forward-close` before anything is sent. It needs --yes: the
 // connection may be the one that another program drives outputs over.
 func CheckForwardClose(cfg config.ForwardCloseConfig) (cip.Path, error) {

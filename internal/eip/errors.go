@@ -100,8 +100,14 @@ func WrapError(err error) error {
 // dialFailed reports whether err is a connection attempt that failed in its
 // dial: the TCP connection to the target was not made.
 func dialFailed(err error) bool {
+	_, ok := dialError(err)
+	return ok && errors.Is(err, ethernetip.ErrConnectFailed)
+}
+
+// dialError returns what a dial of the target failed with.
+func dialError(err error) (*net.OpError, bool) {
 	op, ok := errors.AsType[*net.OpError](err)
-	return ok && op.Op == "dial" && errors.Is(err, ethernetip.ErrConnectFailed)
+	return op, ok && op.Op == "dial"
 }
 
 // trimPrefix drops the "ethernetip: " prefix the library's errors start with.
