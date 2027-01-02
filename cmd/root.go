@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -35,9 +36,11 @@ func SetBuildMeta(version, tag, commit, buildDate string) {
 }
 
 // NewRootCmd builds the command tree. Every call returns a fresh tree, with the flags of
-// every command at the defaults the environment gives them. A malformed variable panics.
+// every command at the defaults the environment gives them. A malformed variable panics. Cobra
+// keeps the flags of a tree with completions until the process ends.
 func NewRootCmd() *cobra.Command {
 	root := newRoot()
+	registerCompletions(root)
 	if err := runner.EnvironmentError(root); err != nil {
 		panic("ethernetipctl: " + err.Error())
 	}
@@ -45,7 +48,7 @@ func NewRootCmd() *cobra.Command {
 }
 
 // newRoot builds the command tree also when a variable is malformed, without the value of that
-// one: [runner.EnvironmentError] tells of it.
+// one: [runner.EnvironmentError] tells of it. It has no completions.
 func newRoot() *cobra.Command {
 	g := config.NewGlobal()
 	root := &cobra.Command{
@@ -88,7 +91,6 @@ stderr. Exit codes are stable: see docs/exitcodes.md.`,
 		newCompletionCmd(),
 		newVersionCmd(g),
 	)
-	registerCompletions(root)
 	return root
 }
 
@@ -163,6 +165,9 @@ func execute(ctx context.Context, inv *runner.Invocation, args []string, stdout,
 			inv.SetOutputFormat(f)
 		}
 		return runner.RenderFatal(inv, runner.NotRun(cmd, args, err), stdout, stderr, false)
+	}
+	if slices.Contains(args, cobra.ShellCompRequestCmd) || slices.Contains(args, cobra.ShellCompNoDescRequestCmd) {
+		registerCompletions(root)
 	}
 	root.SetArgs(append([]string{}, args...)) // never nil, for which cobra takes those of the process
 	root.SetOut(stdout)

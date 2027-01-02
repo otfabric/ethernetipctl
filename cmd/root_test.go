@@ -215,3 +215,15 @@ func TestRunWithoutArguments(t *testing.T) {
 		t.Errorf("exit %d and %d, %.200q and %.200q, stderr %q", a, b, none.String(), empty.String(), stderr.String())
 	}
 }
+
+// An invocation keeps nothing of itself: its command tree goes with it.
+func TestRunKeepsNothing(t *testing.T) {
+	run(t, "version").want(t, 0) // what is made once
+	before := liveHeap()
+	for range 50 {
+		run(t, "version").want(t, 0)
+	}
+	if after := liveHeap(); after > before+50*20<<10 {
+		t.Errorf("%d octets of 50 invocations", after-before)
+	}
+}

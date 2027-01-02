@@ -24,7 +24,7 @@ type Completion struct {
 }
 
 // CompleteTree registers completion for every command of the tree under root that has
-// none yet: a flag of c.Files completes files of its extensions, a flag of c.Dirs
+// none yet: a flag of [RegisterEnumFlagCompletion] completes to its values, a flag of c.Files completes files of its extensions, a flag of c.Dirs
 // directories, and every other flag that takes a value (an address, a number, a name)
 // nothing, not file names. The arguments of a command of c.Args complete files; those of
 // any other command without ValidArgs or ValidArgsFunction complete nothing.
@@ -45,7 +45,9 @@ func CompleteTree(root *cobra.Command, c Completion) {
 				return
 			}
 			fn := cobra.NoFileCompletions
-			if exts, ok := c.Files[strings.TrimSpace(path+" --"+f.Name)]; ok {
+			if values, ok := f.Annotations[candidatesAnnotation]; ok {
+				fn = enumCompletion(values)
+			} else if exts, ok := c.Files[strings.TrimSpace(path+" --"+f.Name)]; ok {
 				fn = fileCompletion(exts)
 			} else if exts, ok := c.Files[f.Name]; ok {
 				fn = fileCompletion(exts)
