@@ -30,8 +30,11 @@ jobs:
       - id: list
         run: |
           set -euo pipefail
-          targets=$(for pkg in $(go list ./...); do
-            for name in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true); do
+          packages=$(go list ./...)
+          # A package that does not build fails the step: its targets would be missing, unnoticed.
+          targets=$(for pkg in $packages; do
+            names=$(go test -list '^Fuzz' "$pkg") || { echo "$names" >&2; exit 1; }
+            for name in $(grep '^Fuzz' <<< "$names" || true); do
               jq -cn --arg pkg "$pkg" --arg target "$name" '{pkg: $pkg, target: $target}'
             done
           done | jq -cs .)

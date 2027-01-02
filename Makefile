@@ -81,7 +81,8 @@ coverage-pkg-check: coverage ## Fail when a package is below COVER_PKG_MIN
 
 fuzz: ## Run every fuzz target for FUZZTIME (targets discovered, never listed)
 	@for pkg in $$(go list ./...); do \
-		for t in $$(go test -list '^Fuzz' $$pkg | grep '^Fuzz'); do \
+		out=$$(go test -list '^Fuzz' $$pkg) || { echo "$$out"; exit 1; }; \
+		for t in $$(echo "$$out" | grep '^Fuzz'); do \
 			echo "fuzz $$pkg $$t"; \
 			go test -run '^$$' -fuzz "^$$t$$" -fuzztime $(FUZZTIME) -fuzzminimizetime 10x $$pkg || exit 1; \
 		done; \
