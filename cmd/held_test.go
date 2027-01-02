@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -85,6 +86,7 @@ func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
 		"debug":    {"--duration", "200ms", "--debug"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			m := newClosings()
 			f := startFixture(t, server.WithMetrics(m))
 			stderr := newUnread(t)
@@ -119,6 +121,7 @@ func TestConnectionsEndBeforeAnyoneReadsStderr(t *testing.T) {
 		"a result that is no use": {"tag", "read", "ADDR", "NoSuchTag", "--connected", "--debug"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			m := newClosings()
 			f := startFixture(t, server.WithMetrics(m))
 			args := slices.Clone(args)
@@ -202,6 +205,7 @@ func forwardOpenReply(data []byte) []byte {
 // Forward_Open has no answer, and when the Forward_Close has none, within the timeout, and after an
 // interrupt too.
 func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
+	t.Parallel()
 	var opens atomic.Int64
 	answers := func(t *testing.T, opened func()) *fakeDevice {
 		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
@@ -253,6 +257,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 
 // io says so when the close of its connection had no answer. The stream is complete all the same.
 func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
@@ -273,10 +278,48 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 	}
 	first, last := lines[0], lines[1]
 	serial := first["connection"].(map[string]any)["connection_serial"]
+	r.errHas(t, fmt.Sprintf(", triad serial %v vendor 65535 originator ", serial))
 	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] == "" || last["seq"] != nil ||
 		!strings.HasPrefix(fmt.Sprint(last["closes_it"]), fmt.Sprintf("forward-close --yes --connection-serial %v ", serial)) {
 		t.Errorf("records\n%s", r.stdout)
 	}
+}
+
+// The close of io has --timeout for its answer, as every request.
+func TestIOWaitsForTheAnswerToItsClose(t *testing.T) {
+	t.Parallel()
+	f := startFixture(t)
+	var asked time.Time
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
+			asked = time.Now()
+			time.Sleep(5500 * time.Millisecond) // more than the 5 s that the library has by itself
+		}
+		return b, true
+	})
+	r := run(t, append([]string{"io", p.addr, "--timeout", "25s", "--count", "1"}, ioArgs("152", "0", "--rpi", "100ms")[2:]...)...).want(t, 0)
+	if strings.Contains(r.stderr, "may still be open") || asked.IsZero() {
+		t.Errorf("%s", r.stderr)
+	}
+}
+
+// A target that answers to the close that it has no such connection, because it timed out there,
+// keeps none: nothing is said of one.
+func TestAConnectionThatTheTargetEndedIsNotOpen(t *testing.T) {
+	f := startFixture(t)
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
+			b = bytes.Clone(b)
+			b[24+16+2+2*int(b[41])+2] ^= 1 // the serial number, of no connection
+		}
+		return b, true
+	})
+	r := run(t, append([]string{"io", p.addr, "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	if strings.Contains(r.stderr, "open at the target") || len(r.lines(t)) != 1 {
+		t.Errorf("io:\n%s%s", r.stdout, r.stderr)
+	}
+	run(t, append([]string{"forward-open", p.addr}, connArgs("152")...)...).want(t, 6).
+		errHas(t, "the connection was opened, and the target does not have it any more: Forward_Close failed: ", "0x0107")
 }
 
 // structs is a tag server whose structures contradict what it says of them.
@@ -369,6 +412,7 @@ func TestTagListWithALongTypeName(t *testing.T) {
 // The name of a member stands at each structure of its type, and in a table at each field in it: a
 // long one is shortened in `tag decode`, in every format, and whole in `tag types`.
 func TestTagDecodeWithLongMemberNames(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
 	short := strings.Repeat("N", 256) + "... (60000 octets)"

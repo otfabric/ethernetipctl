@@ -220,7 +220,9 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		case <-end.Done():
 		}
 		last = ioEnd{stats: ioc.Stats(), state: ioc.State(), err: ioc.Err()}
-		last.close = closeIO()
+		if last.close = closeIO(); isGone(last.close) {
+			last.close = nil
+		}
 	}()
 	defer func() { stop(nil); <-closed }()
 	info := ioc.Info()

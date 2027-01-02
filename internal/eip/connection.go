@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -306,8 +307,19 @@ func (e Env) ForwardOpen(ctx context.Context, host string, cfg config.ForwardOpe
 func leftOpen(err error, t cip.Triad) error {
 	e := sentError(err)
 	left := e.WithOutcome(errs.OutcomeWritten)
+	if isGone(err) {
+		left.Message = "the connection was opened, and the target does not have it any more: Forward_Close failed: " + e.Message
+		return left
+	}
 	left.Message = fmt.Sprintf("the connection was opened and may still be open %s: Forward_Close failed: %s (%s)", mayKeep, e.Message, closesIt(t))
 	return left
+}
+
+// isGone reports whether err is the answer to a Forward_Close that the target has no such connection:
+// it timed out there, and is not kept.
+func isGone(err error) bool {
+	e, ok := errors.AsType[*ethernetip.CIPError](err)
+	return ok && e.Status == cip.StatusConnectionFailure && len(e.Extended) > 0 && cip.ConnectionStatus(e.Extended[0]) == cip.ConnStatusNotFound
 }
 
 // closesIt is how to close the connection of a triad.
