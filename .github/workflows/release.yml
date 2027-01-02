@@ -10,7 +10,6 @@ on:
         required: true
         type: choice
         options:
-          - none
           - patch
           - minor
           - major
@@ -24,7 +23,9 @@ concurrency:
   group: release
 
 jobs:
-  # A release is made from main, and so is a rebuild of its binaries.
+  # A release is made from main, and always has a version of its own: what is published under a
+  # version stays as it is, so there is no rebuild of an existing one (bump=none of the called
+  # workflow). CONTRIBUTING.md tells what to do when a release failed half way.
   ref:
     name: From main
     runs-on: ubuntu-24.04
@@ -48,16 +49,16 @@ jobs:
       main-path: ./
       ldflags: "-s -w -X main.version=${VERSION} -X main.tag=${TAG} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}"
       run-tests: true
+      replace-release-assets: false
     secrets: inherit
 
   # The container image of the release, from its tag: ghcr.io/otfabric/ethernetipctl:<version>
   # for linux/amd64 and linux/arm64. One runner builds both: the Dockerfile cross-compiles
   # and its last stage only copies. interop.yml ran the image of the pull request on both.
-  # A published tag is never replaced: bump=none builds no image.
+  # A published tag is never replaced.
   image:
     name: Container image
     needs: release-ethernetipctl-binary
-    if: inputs.bump != 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
