@@ -229,7 +229,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 		})
 	}
 	args := func(addr string, more ...string) []string {
-		return slices.Concat([]string{"forward-open", addr, "--format", "json", "--connection-serial", "4711", "--originator-serial", "99", "--timeout", "1s"}, connArgs("152"), more)
+		return slices.Concat([]string{"forward-open", addr, "--format", "json", "--connection-serial", "4711", "--originator-serial", "99", "--timeout", patience.String()}, connArgs("152"), more)
 	}
 	const closes = "(forward-close --yes --connection-serial 4711 --originator-vendor 65535 --originator-serial 99, with the same --route and path flags, closes it)"
 
@@ -248,7 +248,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 	start := time.Now()
 	runCtx(t, ctx, args(answers(t, cancel).addr)...).want(t, 5).
 		has(t, "the connection was opened and may still be open at the target, which can keep it until it is closed", closes)
-	if d := time.Since(start); d < time.Second {
+	if d := time.Since(start); d < patience {
 		t.Errorf("after an interrupt the close waited %v for its answer", d)
 	}
 	if opens.Load() != 2 {
@@ -261,7 +261,7 @@ func TestForwardOpenTellsWhatItMayLeave(t *testing.T) {
 		t.Errorf("%s", r.stderr)
 	}
 	// io tells of the triad that its Forward_Open had.
-	run(t, append([]string{"io", answers(t, nil).addr, "--timeout", "1s"}, ioArgs("152", "0")[2:]...)...).want(t, 5).
+	run(t, append([]string{"io", answers(t, nil).addr, "--timeout", patience.String()}, ioArgs("152", "0")[2:]...)...).want(t, 5).
 		errHas(t, "; the connection may be open at the target, which can keep it until it is closed (forward-close --yes --connection-serial ")
 }
 
@@ -275,14 +275,14 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 		}
 		return b, true
 	})
-	r := run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
-	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open at the target, which can keep it until it is closed: the target did not answer Forward_Close within 1s (forward-close ")
+	r := run(t, append([]string{"io", p.addr, "--timeout", patience.String(), "--count", "1"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open at the target, which can keep it until it is closed: the target did not answer Forward_Close within "+patience.String()+" (forward-close ")
 	// The numbers that close it, then those of the open connection, the summary, and this.
 	if n := strings.Count(r.stderr, "\n"); n != 4 {
 		t.Errorf("%d lines:\n%s", n, r.stderr)
 	}
 	// JSON has a last record of it, with the connection that the first one names.
-	r = run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	r = run(t, append([]string{"io", p.addr, "--timeout", patience.String(), "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
 	lines := r.lines(t)
 	if len(lines) != 2 {
 		t.Fatalf("%d records\n%s", len(lines), r.stdout)
@@ -290,7 +290,7 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 	first, last := lines[0], lines[1]
 	serial := first["connection"].(map[string]any)["connection_serial"]
 	r.errHas(t, fmt.Sprintf(", triad serial %v vendor 65535 originator ", serial))
-	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] != "the target did not answer Forward_Close within 1s" || last["seq"] != nil ||
+	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] != "the target did not answer Forward_Close within "+patience.String() || last["seq"] != nil ||
 		!strings.HasPrefix(fmt.Sprint(last["closes_it"]), fmt.Sprintf("forward-close --yes --connection-serial %v ", serial)) {
 		t.Errorf("records\n%s", r.stdout)
 	}
@@ -310,7 +310,7 @@ func TestIOTellsThatTheTargetIsGone(t *testing.T) {
 		return b, true
 	})
 	listener <- p.l
-	r := run(t, append([]string{"io", p.addr, "--timeout", "2s", "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	r := run(t, append([]string{"io", p.addr, "--timeout", patience.String(), "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
 	lines := r.lines(t)
 	if got := fmt.Sprint(lines[len(lines)-1]["close_error"]); got != "the connection to the target was lost before it answered Forward_Close, and the target cannot be reached (connection refused)" {
 		t.Errorf("close_error %q", got)

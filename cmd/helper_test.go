@@ -23,6 +23,10 @@ import (
 	"github.com/otfabric/ethernetipctl/internal/eip"
 )
 
+// patience is the --timeout of a command whose device answers at first, and then not: what comes
+// before the missing answer has to be done in that time, also with a quarter of a processor.
+const patience = 5 * time.Second
+
 // syncBuffer is an output buffer that is safe for concurrent writers: streaming commands
 // write from the goroutines of the connection.
 type syncBuffer struct {

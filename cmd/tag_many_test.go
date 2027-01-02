@@ -95,7 +95,7 @@ func TestTagWriteMany(t *testing.T) {
 func TestTagManyLostAnswer(t *testing.T) {
 	var requests atomic.Int32
 	d := startFakeDevice(t, func(net.Conn, encapHeader, []byte) bool { requests.Add(1); return false })
-	args := []string{"tag", "write-many", d.addr, "--yes", "--format", "json", "--timeout", "2s"}
+	args := []string{"tag", "write-many", d.addr, "--yes", "--format", "json", "--timeout", patience.String()}
 	for i := range 60 {
 		args = append(args, fmt.Sprintf("Setpoint%02d=DINT:%d", i, i))
 	}

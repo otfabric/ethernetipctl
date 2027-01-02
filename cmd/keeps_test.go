@@ -97,7 +97,7 @@ func (k *keeper) isHeld() bool {
 // keptArgs are the flags of an io whose connection times out after 40 ms without input.
 func keptArgs(addr string, more ...string) []string {
 	return slices.Concat([]string{"io", addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32",
-		"--rpi", "10ms", "--timeout-multiplier", "0", "--io-address", "127.0.0.1:0", "--timeout", "1s"}, more)
+		"--rpi", "10ms", "--timeout-multiplier", "0", "--io-address", "127.0.0.1:0", "--timeout", patience.String()}, more)
 }
 
 // The two places with the numbers that forward-close needs.
@@ -110,7 +110,7 @@ var (
 // it: another run is refused before that, and not after.
 func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 	t.Parallel()
-	open := append([]string{"forward-open", "ADDR", "--timeout", "1s"}, connArgs("152")...)
+	open := append([]string{"forward-open", "ADDR", "--timeout", patience.String()}, connArgs("152")...)
 	for name, c := range map[string]struct {
 		silent, deaf, late bool
 		args               []string

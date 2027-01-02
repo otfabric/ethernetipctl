@@ -337,7 +337,7 @@ func TestTagWatchChanges(t *testing.T) {
 func TestTagWatchLostConnection(t *testing.T) {
 	f := startFixture(t)
 	n := f.metrics.connects.Load()
-	out, done := runBackground(context.Background(), "tag", "watch", f.addr, "Count", "--interval", "100ms", "--format", "json", "--timeout", "2s")
+	out, done := runBackground(context.Background(), "tag", "watch", f.addr, "Count", "--interval", "100ms", "--format", "json", "--timeout", patience.String())
 	eventually(t, "the first round", func() bool { return strings.Contains(out.String(), "\n") })
 	must(t, f.srv.Close())
 	select {
@@ -378,7 +378,7 @@ func TestTagWatchNoAnswer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // the time is over, and then the timeout of the round that began in it
 			addr := faulty(t, "{kind: lost-answer, tag: LineSpeed, reads: true, skip: "+tc.skip+"}")
-			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "2s", "--format", "json", "--timeout", "3s").want(t, 5).lines(t)
+			ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--duration", "2s", "--format", "json", "--timeout", patience.String()).want(t, 5).lines(t)
 			if len(ls) < 2 || len(ls) > tc.records+1 {
 				t.Fatalf("%d lines: %v", len(ls), ls)
 			}

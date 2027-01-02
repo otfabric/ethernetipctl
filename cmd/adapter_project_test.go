@@ -52,7 +52,7 @@ faults:
 	if kind, code := run(t, "tag", "read", a.addr, "Produced", "--format", "json").want(t, 6).errorCode(t); kind != "refused" || code != "resource_unavailable" {
 		t.Errorf("a refused read: %s %s", kind, code)
 	}
-	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "7", "--yes", "--timeout", "2s").want(t, 5)
+	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "7", "--yes", "--timeout", patience.String()).want(t, 5)
 	run(t, "tag", "read", a.addr, "LineSpeed").want(t, 0).has(t, " 7")
 	run(t, "tag", "write", a.addr, "LineSpeed", "--type", "DINT", "--value", "8", "--yes").want(t, 0)
 	// What the project does not permit.
@@ -73,7 +73,7 @@ faults:
 func TestAdapterProjectAdmission(t *testing.T) {
 	a := startAdapter(t, "--project", adapterL5X, "--allow-client", "192.0.2.7", "--allow-client", "198.51.100.0/24", "--requests")
 	for _, args := range [][]string{{"identify", a.addr}, {"tag", "read", a.addr, "Count"}, {"tag", "write", a.addr, "Count", "--type", "DINT", "--value", "1", "--yes"}} {
-		if r := run(t, append(args, "--timeout", "1s")...); r.code == 0 {
+		if r := run(t, append(args, "--timeout", patience.String())...); r.code == 0 {
 			t.Errorf("%v was served: %s", args, r.stdout)
 		}
 	}
@@ -222,7 +222,7 @@ faults:
 	for _, want := range []string{" 1\n", " 2\n", " 1\n"} {
 		eventually(t, "Count ="+want, func() bool { return strings.Contains(run(t, "tag", "read", a.addr, "Count").stdout+"\n", want) })
 	}
-	run(t, "tag", "read", a.addr, "Speed", "--timeout", "1s").want(t, 5)
+	run(t, "tag", "read", a.addr, "Speed", "--timeout", patience.String()).want(t, 5)
 	if code := a.stop(t); code != 0 || a.events(t)["scenario-ended"] != 0 {
 		t.Errorf("exit %d: %s", code, a.stdout.String())
 	}

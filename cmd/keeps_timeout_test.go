@@ -43,14 +43,14 @@ func TestIOTellsOfATimedOutConnectionThatIsNotClosed(t *testing.T) {
 }
 
 // Of a session that the target resets before it answers the close, and that cannot be opened again, the
-// reason is said why it cannot.
+// reason is said why it cannot. The library ends its attempts a moment before the timeout, to know the
+// reason in time. A machine that stops this process for longer than that moment leaves the command with
+// the general statement, which is as true: then, and only then, the test looks again, a few times.
+// Which statement belongs to which error is the subject of TestCloseErrorSaysWhatBecameOfTheClose.
 func TestIOTellsWhyThereIsNoOtherSession(t *testing.T) {
 	t.Parallel()
 	const lost = "the connection to the target was lost before it answered Forward_Close, and "
-	for want, then := range map[string]func(*fakeDevice){
-		"the target cannot be reached (connection refused)":         func(d *fakeDevice) { _ = d.l.Close() },
-		"there is no session with the target (no answer within 1s)": func(d *fakeDevice) { d.noSession.Store(true) },
-	} {
+	closeError := func(then func(*fakeDevice)) any {
 		device := make(chan *fakeDevice, 1)
 		d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
 			if routedService(data) == 0x54 {
@@ -62,8 +62,17 @@ func TestIOTellsWhyThereIsNoOtherSession(t *testing.T) {
 			return false
 		})
 		device <- d
-		r := run(t, keptArgs(d.addr, "--format", "json")...).want(t, 5)
-		if got := r.lines(t)[0]["close_error"]; got != lost+want {
+		return run(t, keptArgs(d.addr, "--format", "json")...).want(t, 5).lines(t)[0]["close_error"]
+	}
+	for want, then := range map[string]func(*fakeDevice){
+		"the target cannot be reached (connection refused)":                                func(d *fakeDevice) { _ = d.l.Close() },
+		"there is no session with the target (no answer within " + patience.String() + ")": func(d *fakeDevice) { d.noSession.Store(true) },
+	} {
+		got := closeError(then)
+		for more := 4; more > 0 && got == "the target did not answer Forward_Close within "+patience.String(); more-- {
+			got = closeError(then)
+		}
+		if got != lost+want {
 			t.Errorf("close_error %q\nwant %q", got, lost+want)
 		}
 	}

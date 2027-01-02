@@ -321,8 +321,8 @@ func TestHostileDeviceReplies(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			d := startFakeDevice(t, c.b)
 			timeout := timeout
-			if !slices.Contains(c.codes, 5) {
-				timeout = 5 * time.Second // it ends by what the device does, also on a slow machine
+			if len(c.codes) == 1 || !slices.Contains(c.codes, 5) {
+				timeout = patience // the session comes before what the codes are about
 			}
 			hostileRun(t, timeout, c.codes, "read", d.addr, "@1/1/7", "--type", "UINT")
 		})

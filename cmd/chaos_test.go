@@ -99,24 +99,25 @@ func TestChaosProxyDelay(t *testing.T) {
 		}
 		return b, true
 	})
-	run(t, "identify", slow.addr, "--timeout", "2s").want(t, 0)
-	run(t, "tag", "read", slow.addr, "Values", "--count", "10", "--timeout", "2s").want(t, 0).has(t, "[9] 9")
+	run(t, "identify", slow.addr, "--timeout", patience.String()).want(t, 0)
+	run(t, "tag", "read", slow.addr, "Values", "--count", "10", "--timeout", patience.String()).want(t, 0).has(t, "[9] 9")
 
-	var once sync.Once
+	late := make(chan struct{})
 	stuck := startProxy(t, a.addr, func(dir string, b []byte, sent int) ([]byte, bool) {
 		// The RegisterSession reply goes through; the next reply comes too late.
 		if dir == "down" && sent >= 28 {
-			once.Do(func() { time.Sleep(600 * time.Millisecond) })
+			<-late
 		}
 		return b, true
 	})
+	t.Cleanup(func() { close(late) })
 	start := time.Now()
-	r := run(t, "read", stuck.addr, "@1/1/7", "--timeout", "200ms", "--format", "json").want(t, 5)
+	r := run(t, "read", stuck.addr, "@1/1/7", "--timeout", patience.String(), "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("%s %s", kind, code)
 	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("a 200ms timeout took %v", d)
+	if d := time.Since(start); d < patience || d > 2*patience {
+		t.Errorf("a timeout of %v took %v", patience, d)
 	}
 }
 

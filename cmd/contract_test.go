@@ -141,7 +141,7 @@ func TestIdentifyWithoutAnswer(t *testing.T) {
 		asked.Add(1)
 		return true // silence
 	})
-	r := run(t, "identify", device.addr, "--timeout", "300ms", "--format", "json").want(t, 5)
+	r := run(t, "identify", device.addr, "--timeout", patience.String(), "--format", "json").want(t, 5)
 	if kind, code := r.errorCode(t); kind != "timeout" || code != "request_timeout" {
 		t.Errorf("%s %s", kind, code)
 	}

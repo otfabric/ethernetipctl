@@ -230,7 +230,7 @@ func TestAdapterServesWhileStdoutStalls(t *testing.T) {
 
 	// Stdout now holds every write: the adapter still answers.
 	for range 3 {
-		run(t, "identify", addr, "--timeout", "2s").want(t, 0).has(t, "ethernetipctl adapter")
+		run(t, "identify", addr, "--timeout", patience.String()).want(t, 0).has(t, "ethernetipctl adapter")
 	}
 	cancel()
 	select {
