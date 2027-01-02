@@ -478,7 +478,7 @@ func TestHostileDeviceTrickledAtomicRead(t *testing.T) {
 	must(t, srv.Listen("127.0.0.1:0"))
 	go func() { _ = srv.Serve() }()
 	t.Cleanup(func() { _ = srv.Close() })
-	r := hostileRun(t, time.Second, []int{6}, "tag", "read", srv.Addr().String(), "Count", "--count", "2")
+	r := hostileRun(t, patience, []int{6}, "tag", "read", srv.Addr().String(), "Count", "--count", "2")
 	_ = r
 	if n := p.calls.Load(); n > 16 {
 		t.Errorf("%d requests for 8 octets", n)

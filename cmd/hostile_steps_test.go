@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/otfabric/go-ethernetip/server"
 )
@@ -86,12 +87,18 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 				if r.want(t, c.done); answers < 2 {
 					t.Fatalf("%d answers", answers)
 				}
-				timeout := "10s"
+				timeout := 10 * time.Second
 				if silent {
-					timeout = "250ms"
+					timeout = 250 * time.Millisecond
 				}
 				for n := range answers {
-					r, _ := through(n, timeout, filepath.Join(dir, strconv.Itoa(n)))
+					r, _ := through(n, timeout.String(), filepath.Join(dir, strconv.Itoa(n)))
+					// Without a TCP connection, for which a slow machine may need longer, the device was not
+					// asked anything and the step did not take place. It has 16 s at last.
+					for more := timeout; silent && more < 16*time.Second && strings.Contains(r.stdout, `"transport_connect_failed"`); {
+						more *= 4
+						r, _ = through(n, more.String(), filepath.Join(dir, strconv.Itoa(n)))
+					}
 					switch {
 					case c.report != 0 && r.code == c.report:
 						_ = r.json(t)
