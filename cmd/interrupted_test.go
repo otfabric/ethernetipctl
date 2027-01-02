@@ -10,10 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/otfabric/go-ethernetip/cip"
 	"github.com/otfabric/go-ethernetip/logix"
@@ -345,5 +347,108 @@ func TestSnapshotAboveALimitWritesNothing(t *testing.T) {
 	}
 	if left, err := os.ReadDir(dir); err != nil || len(left) > 0 {
 		t.Errorf("%v, %v", left, err)
+	}
+}
+
+// returned is a context that is interrupted once the function call of the command has returned: at
+// the first look after it. Only the command's own goroutine is heard.
+type returned struct {
+	context.Context
+	call string
+	mu   sync.Mutex
+	seen bool
+	done chan struct{}
+	stop func()
+}
+
+func afterCall(t *testing.T, call string) *returned {
+	r := &returned{Context: t.Context(), call: "internal/eip.Env." + call + "(", done: make(chan struct{})}
+	r.stop = sync.OnceFunc(func() { close(r.done) })
+	return r
+}
+
+func (r *returned) Done() <-chan struct{} {
+	r.look()
+	return r.done
+}
+
+func (r *returned) Deadline() (time.Time, bool) {
+	r.look()
+	return r.Context.Deadline()
+}
+
+func (r *returned) Err() error {
+	r.look()
+	select {
+	case <-r.done:
+		return context.Canceled
+	default:
+		return nil
+	}
+}
+
+func (r *returned) look() {
+	stack := string(debug.Stack())
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case !strings.Contains(stack, "ethernetipctl/cmd.Run("):
+	case strings.Contains(stack, r.call):
+		r.seen = true
+	case r.seen:
+		r.stop()
+	}
+}
+
+// An interrupt that comes when the work is done does not hide what stays of it, or what was read
+// of a device: the result is written, all of it, with the exit code that it has.
+func TestInterruptedWhenItIsDone(t *testing.T) {
+	m := newClosings()
+	f := startFixture(t, server.WithMetrics(m))
+	must(t, f.tags.AddTag("Large", cip.TypeDINT, 20_000))
+	out := filepath.Join(t.TempDir(), "snapshot.json")
+	values := strings.TrimSuffix(strings.Repeat("7,", 20_000), ",")
+	for _, c := range []struct {
+		call string
+		args []string
+		has  []string
+	}{
+		{"ForwardOpen", append([]string{"forward-open", f.addr, "--keep", "--connection-serial", "77", "--originator-serial", "1234"}, connArgs("152")...), []string{`"connection_serial": 77`, `"originator_serial": 1234`}},
+		{"SnapshotTakeFile", []string{"snapshot", "take", f.addr, "Count", "--output", out}, []string{out, `"sha256"`}},
+		{"Session", []string{"session", f.addr}, []string{`"session"`}},
+		{"TagReadMany", []string{"tag", "read-many", f.addr, "Count", "Flags"}, []string{`"Count"`, `"Flags"`}},
+		{"TagWrite", []string{"tag", "write", f.addr, "Large", "--type", "DINT", "--value", values, "--yes"}, []string{`"count": 20000`}},
+	} {
+		ctx := afterCall(t, c.call)
+		var stdout, stderr syncBuffer
+		code := Run(ctx, append(c.args, "--format", "json"), &stdout, &stderr)
+		r := result{stdout: stdout.String(), stderr: stderr.String(), code: code}
+		if ctx.Err() == nil {
+			t.Errorf("%s: there was no interrupt", c.call)
+		}
+		if r.code != 0 || r.stderr != "" || !json.Valid([]byte(r.stdout)) {
+			t.Errorf("%s: exit %d, %d octets, stderr %q", c.call, r.code, len(r.stdout), r.stderr)
+			continue
+		}
+		for _, s := range c.has {
+			if !strings.Contains(r.stdout, s) {
+				t.Errorf("%s: no %s in %.600s", c.call, s, r.stdout)
+			}
+		}
+		if c.call == "TagWrite" && len(r.stdout) < 2*64<<10 {
+			t.Errorf("%d octets are no result of several parts", len(r.stdout))
+		}
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Error(err)
+	}
+
+	// Before the file is there, an interrupt leaves none.
+	must(t, os.Remove(out))
+	ctx := afterCall(t, "takeSnapshot")
+	var stdout, stderr syncBuffer
+	code := Run(ctx, []string{"snapshot", "take", f.addr, "Count", "--output", out}, &stdout, &stderr)
+	if _, err := os.Stat(out); code != 130 || stdout.String() != "" || stderr.String() != "error: interrupted\n" || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("exit %d, %v\n%s%s", code, err, stdout.String(), stderr.String())
 	}
 }

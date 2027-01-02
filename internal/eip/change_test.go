@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	ethernetip "github.com/otfabric/go-ethernetip"
@@ -13,6 +14,7 @@ import (
 	"github.com/otfabric/go-ethernetip/encap"
 	"github.com/otfabric/go-ethernetip/logix"
 
+	"github.com/otfabric/ethernetipctl/internal/config"
 	"github.com/otfabric/ethernetipctl/internal/errs"
 )
 
@@ -123,6 +125,27 @@ func TestOutcomeLooksAtTheClass(t *testing.T) {
 		err := &ethernetip.CIPError{Service: c.service, Path: c.path, Status: cip.StatusConnectionFailure, Extended: c.extended}
 		if got := outcomeOf(err); got != c.want {
 			t.Errorf("service 0x%02X of %v with %04X: %s, want %s", uint8(c.service), c.path, c.extended, got, c.want)
+		}
+	}
+}
+
+// Of a port that a variable gives a change is told of, but not of the one that is the default, nor
+// where the host names its own.
+func TestThePortOfAVariableIsToldOf(t *testing.T) {
+	for _, c := range []struct {
+		host, variable string
+		port           uint16
+		want           string
+	}{
+		{"192.0.2.1", "ETHERNETIPCTL_PORT", 44818, ""},
+		{"192.0.2.1", "ETHERNETIPCTL_PORT", 44819, "the port 44819 is that of ETHERNETIPCTL_PORT\n"},
+		{"192.0.2.1:44820", "ETHERNETIPCTL_PORT", 44819, ""},
+		{"192.0.2.1", "", 44819, ""},
+	} {
+		var stderr strings.Builder
+		e := Env{Global: &config.Global{Port: c.port}, Stderr: &stderr, PortVariable: c.variable}
+		if ch := e.watch(c.host); ch == nil || e.change != ch || stderr.String() != c.want {
+			t.Errorf("%+v: %q", c, stderr.String())
 		}
 	}
 }

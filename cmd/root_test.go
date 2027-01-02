@@ -3,6 +3,8 @@
 package cmd
 
 import (
+	"bytes"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -200,4 +202,16 @@ func TestCommandsAreDocumented(t *testing.T) {
 	t.Setenv("ETHERNETIPCTL_PORT", "")
 	t.Setenv("ETHERNETIPCTL_TIMEOUT", "soon")
 	run(t, "version", "--format", "json").want(t, 3)
+}
+
+// Run takes the arguments that it is given, and nil is none: never those of the process.
+func TestRunWithoutArguments(t *testing.T) {
+	args := os.Args
+	defer func() { os.Args = args }()
+	os.Args = []string{"ethernetipctl", "version"}
+	var none, empty, stderr bytes.Buffer
+	a, b := Run(t.Context(), nil, &none, &stderr), Run(t.Context(), []string{}, &empty, &stderr)
+	if a != 0 || b != 0 || none.String() != empty.String() || !strings.Contains(none.String(), "Available Commands") || stderr.Len() > 0 {
+		t.Errorf("exit %d and %d, %.200q and %.200q, stderr %q", a, b, none.String(), empty.String(), stderr.String())
+	}
 }

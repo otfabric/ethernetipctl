@@ -189,3 +189,18 @@ func TestJSONEscapesControls(t *testing.T) {
 		}
 	}
 }
+
+// A part is as long as it can be: it is shorter only for a character that stands across its end.
+func TestAPartOfAString(t *testing.T) {
+	for s, want := range map[string]int{
+		"": 0, "abcdef": 6, "abcdefgh": 8, "abcdefghi": 8,
+		"abcdef\u00e9i": 8, "abcdefg\u00e9": 7, // two octets
+		"abcde\u20aci": 8, "abcdef\u20ac": 6, "abcdefg\u20ac": 7, // three
+		"abcd\U0001f600i": 8, "abcde\U0001f600": 5, "abcdefg\U0001f600": 7, // four
+		"abcdefg\xf0\x9f": 8, "abcde\x80\x80\x80\x80": 8, // no characters
+	} {
+		if got := partOf(s, 8); got != want {
+			t.Errorf("%q: %d, want %d", s, got, want)
+		}
+	}
+}

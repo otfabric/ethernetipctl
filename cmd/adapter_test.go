@@ -325,3 +325,33 @@ func TestAdapterIOLimits(t *testing.T) {
 		})
 	}
 }
+
+// The trace of an adapter that nobody reads is counted where it is left out: in an event, for 256
+// entries wait for stderr and no more.
+func TestAdapterTraceThatNobodyReads(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stdout, stderr, done := &syncBuffer{}, newUnread(t), make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"adapter", "--listen", "127.0.0.1:0", "--io-address", "127.0.0.1:0", "--format", "json", "--debug"}, stdout, stderr)
+	}()
+	addr := ""
+	eventually(t, "the listening event", func() bool {
+		if line, _, ok := strings.Cut(stdout.String(), "\n"); ok {
+			addr, _ = jsonLines(t, line)[0]["address"].(string)
+		}
+		return addr != ""
+	})
+	for range 300 { // each is a session, which has an entry at least
+		run(t, "session", addr).want(t, 0)
+	}
+	cancel()
+	// It ends, although its stderr takes nothing.
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d", code)
+	}
+	events := jsonLines(t, stdout.String())
+	if last := events[len(events)-1]; last["event"] != "log-dropped" || !slices.ContainsFunc(events, func(e map[string]any) bool { return e["event"] == "stopping" }) {
+		t.Errorf("the last event is %v", last)
+	}
+}

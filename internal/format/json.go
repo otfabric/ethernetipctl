@@ -280,18 +280,7 @@ const stringPart = 4 << 10
 func (j *jsonWriter) string(s string) {
 	_ = j.w.WriteByte('"')
 	for len(s) > 0 {
-		n := min(len(s), stringPart)
-		// A part ends before the character that stands across its end, when there is one. Octets
-		// that are of no character may be parted: each is encoded by itself.
-		for back := 1; n < len(s) && back < utf8.UTFMax; back++ {
-			if !utf8.RuneStart(s[n-back]) {
-				continue
-			}
-			if _, size := utf8.DecodeRuneInString(s[n-back:]); size > back {
-				n -= back
-			}
-			break
-		}
+		n := partOf(s, stringPart)
 		if part := s[:n]; plainJSON(part) {
 			_, _ = j.w.WriteString(part)
 		} else {
@@ -411,4 +400,22 @@ func addFields(all []jsonField, t reflect.Type, index []int, in []reflect.Type) 
 		all = append(all, f)
 	}
 	return all, true
+}
+
+// partOf is how many octets of s the next part has: n, or less where a character stands across
+// that end. Octets that are of no character may be parted: each is encoded by itself.
+func partOf(s string, n int) int {
+	if len(s) <= n {
+		return len(s)
+	}
+	for back := 1; back < utf8.UTFMax; back++ {
+		if !utf8.RuneStart(s[n-back]) {
+			continue
+		}
+		if _, size := utf8.DecodeRuneInString(s[n-back:]); size > back {
+			return n - back
+		}
+		break
+	}
+	return n
 }
