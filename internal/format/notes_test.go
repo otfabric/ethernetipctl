@@ -154,3 +154,35 @@ func TestNotesEnd(t *testing.T) {
 		}
 	})
 }
+
+// Written returns once the notes so far are written, when the context ends, or after a while, and then
+// does not wait for that stderr again.
+func TestWritten(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		Written(t.Context(), &bytes.Buffer{}) // nothing to wait for
+		g := &gate{open: make(chan struct{})}
+		n := NewNotes(g)
+		Written(t.Context(), n)
+		_, _ = n.Write([]byte("one"))
+		_, _ = n.Write([]byte("two"))
+		time.AfterFunc(NotesGrace/2, func() { g.open <- struct{}{}; g.open <- struct{}{} })
+		if Written(t.Context(), n); g.got.String() != "onetwo" {
+			t.Errorf("written: %q", g.got.String())
+		}
+		_, _ = n.Write([]byte("three"))
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		start := time.Now()
+		if Written(ctx, n); time.Since(start) != 0 {
+			t.Errorf("after the end of the context it waited %v", time.Since(start))
+		}
+		for _, want := range []time.Duration{NotesGrace, 0} {
+			start = time.Now()
+			if Written(t.Context(), n); time.Since(start) != want {
+				t.Errorf("for a stderr that takes nothing it waited %v, want %v", time.Since(start), want)
+			}
+		}
+		close(g.open)
+		n.End(t.Context())
+	})
+}

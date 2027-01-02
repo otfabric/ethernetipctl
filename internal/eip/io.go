@@ -183,16 +183,17 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	if err != nil {
 		return 0, errs.New(errs.KindTransport, errs.CodeListenFailed, fmt.Sprintf("cannot open the I/O endpoint %s: %v", ioAddr, err), err)
 	}
-	closeIO := sync.OnceValue(func() error {
-		cctx, cancel := context.WithTimeout(context.Background(), e.Timeout())
-		defer cancel()
-		return sc.Shutdown(cctx)
-	})
+	// Close is Shutdown within the timeout above, without what that says of goroutines of the command.
+	closeIO := sync.OnceValue(sc.Close)
 	defer func() { _ = closeIO() }()
 	smp := &sampler{changes: cfg.Changes, notify: make(chan struct{}, 1)}
 	sCfg := scannerConfig(cfg, out, configData, smp.input)
 	sCfg.MulticastInterface, _ = multicastInterface(cfg)
 	tr := nextTriad(c)
+	// The numbers that close the connection are said before it is asked for: whoever ends this process
+	// from here on may leave it at the target.
+	_, _ = fmt.Fprintf(stderr, "opening an I/O connection to %s: triad %s\n", t, named(tr).Triad())
+	format.Written(ctx, stderr)
 	var ioc *scanner.IO
 	if err := ch.send(func() (err error) { ioc, err = sc.Open(ctx, sCfg); return err }); err != nil {
 		return 0, mayExist(err, tr)
@@ -219,7 +220,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 			stop(errIOEnded)
 		case <-end.Done():
 		}
-		last = ioEnd{stats: ioc.Stats(), state: ioc.State(), err: ioc.Err()}
+		last = ioEnd{stats: ioc.Stats(), state: ioc.State(), err: ioc.Err(), timeout: e.Timeout()}
 		if last.close = closeIO(); isGone(last.close) {
 			last.close = nil
 		}
@@ -227,7 +228,6 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 	defer func() { stop(nil); <-closed }()
 	info := ioc.Info()
 	conn := ConnectionOf(info)
-	// The triad is said before anything else: whoever ends this process leaves the connection.
 	_, _ = fmt.Fprintf(stderr, "I/O connection to %s open: O->T 0x%08X, T->O 0x%08X, API %v/%v, triad %s, path %s\n",
 		t, info.OTConnID, info.TOConnID, info.OTRPI, info.TORPI, conn.Triad(), info.Path)
 	var (
@@ -294,6 +294,8 @@ type ioEnd struct {
 	state ethernetip.State
 	err   error // why it ended by itself
 	close error // why it may still be open at the target
+	// timeout is how long its close waited at most.
+	timeout time.Duration
 }
 
 // summary is the text about the connection at the end of the stream.
@@ -309,7 +311,18 @@ func (x *ioEnd) summary(smp *sampler, written uint64, conn types.Connection) str
 	return s + "\n"
 }
 
-func (x *ioEnd) closeError() string { return format.OneLine(trimPrefix(x.close.Error())) }
+// closeError says for the user why the close had no success, in one line.
+func (x *ioEnd) closeError() string {
+	s := trimPrefix(x.close.Error())
+	if refused, ok := errors.AsType[*ethernetip.CIPError](x.close); ok {
+		s = trimPrefix(refused.Error())
+	} else if op, ok := errors.AsType[*net.OpError](x.close); ok && dialFailed(x.close) {
+		s = "the target cannot be reached: " + op.Error()
+	} else if errors.Is(x.close, ethernetip.ErrTimeout) || errors.Is(x.close, context.DeadlineExceeded) {
+		s = fmt.Sprintf("the target did not answer Forward_Close within %v", x.timeout)
+	}
+	return format.OneLine(s)
+}
 
 // nextTriad is the triad of the next connection that c opens: the scanner does not tell it when
 // that fails, and then the target may have the connection. The serial numbers of a client follow

@@ -50,7 +50,7 @@ func (n *Notes) Write(p []byte) (int, error) {
 			n.lost++
 			return len(p), nil
 		}
-		n.held = !n.wait(time.After(NotesGrace))
+		n.held = !wait(n, time.After(NotesGrace))
 	}
 	if !n.closed {
 		n.add(bytes.Clone(p))
@@ -60,7 +60,7 @@ func (n *Notes) Write(p []byte) (int, error) {
 
 // wait waits for the end of a write, and returns false when late comes first. n.mu is held, but
 // not while it waits.
-func (n *Notes) wait(late <-chan time.Time) bool {
+func wait[T any](n *Notes, late <-chan T) bool {
 	moved := n.moved
 	n.mu.Unlock()
 	defer n.mu.Lock()
@@ -104,6 +104,25 @@ func (n *Notes) write() {
 		n.moved = make(chan struct{})
 	}
 	n.writing = false
+}
+
+// Written waits until the notes to w so far are written, when w is one, for NotesGrace or until ctx
+// is done at most: what is said before something is done is not to be lost with the process.
+func Written(ctx context.Context, w io.Writer) {
+	n, ok := w.(*Notes)
+	if !ok {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	late, cancel := context.WithTimeout(ctx, NotesGrace)
+	defer cancel()
+	for n.size > 0 && !n.held {
+		if !wait(n, late.Done()) {
+			n.held = ctx.Err() == nil
+			return
+		}
+	}
 }
 
 // End waits until every note is written. Once ctx is done that is for NotesGrace at most: what is

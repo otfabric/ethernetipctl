@@ -148,10 +148,13 @@ table row. It runs until interrupted (Ctrl-C), --duration, --count samples, or t
 the connection (a timeout of the target exits 5). A sample is input data with a new
 sequence count: a device that sends the same data again with the old one adds none, so that
 --count may never be reached while an input does not change. Connection state and a summary go to
-stderr. The first line there has the triad of the connection, which "forward-close" needs
-when this process is killed and the target keeps the connection (0x0106 ownership conflict). Up to 1024 samples, with at most 4 MiB of data as hex, wait for stdout: when stdout
-is slower than the target, the oldest are dropped, the summary counts them and "seq" shows
-the gap. After Ctrl-C only the samples already waiting are written.
+stderr. The first line there has the triad of the connection, before the target is asked for
+it: "forward-close" needs it when this process is killed and the target keeps the connection
+(0x0106 ownership conflict). Ctrl-C, SIGTERM and a terminal that closes end it in order, with
+the connection closed; "nohup" keeps it going without its terminal. Up to 1024 samples, with
+at most 4 MiB of data as hex, wait for stdout: when stdout is slower than the target, the
+oldest are dropped, the summary counts them and "seq" shows the gap. After Ctrl-C only the
+samples already waiting are written.
 
 ` + ioPathHelp + `
 

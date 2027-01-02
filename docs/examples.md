@@ -215,6 +215,7 @@ $ echo $?
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
+opening an I/O connection to 127.0.0.1:44818: triad serial 42186 vendor 65535 originator 780293585
 I/O connection to 127.0.0.1:44818 open: O->T 0x64E96A8E, T->O 0x92182DB5, API 100ms/100ms, triad serial 42186 vendor 65535 originator 780293585, path [class 0x04] [instance 151] [point 152] [point 100]
 2027-01-02T01:44:08.376Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
@@ -224,6 +225,7 @@ I/O connection to 127.0.0.1:44818 open: O->T 0x64E96A8E, T->O 0x92182DB5, API 10
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 150 --input 100 --output-size 32 --input-size 32 --rpi 100ms --duration 250ms --output-data aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899 --yes --format json
+opening an I/O connection to 127.0.0.1:44818: triad serial 56092 vendor 65535 originator 1998327819
 I/O connection to 127.0.0.1:44818 open: O->T 0xD06FD03B, T->O 0x706DD339, API 100ms/100ms, triad serial 56092 vendor 65535 originator 1998327819, path [class 0x04] [instance 151] [point 150] [point 100]
 {"received_at":"2027-01-02T01:44:09.112Z","seq":1,"run":true,"size":32,"data":"0102030405060708091011121314151617181920212223242526272829303132","connection":{"class":1,"ot_connection_id":3496988731,"to_connection_id":1886245689,"connection_serial":56092,"originator_vendor":65535,"originator_serial":1998327819,"ot_rpi_ms":100,"to_rpi_ms":100,"path":"[class 0x04] [instance 151] [point 150] [point 100]"}}
 {"received_at":"2027-01-02T01:44:09.214Z","seq":2,"run":true,"size":32,"data":"aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"}

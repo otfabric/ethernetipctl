@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -80,6 +81,7 @@ func connArgs(output string) []string {
 // What a command says on stderr holds nothing at the target: an I/O connection with outputs is
 // closed at its end, also when nobody has read a line since it was opened, and with --debug.
 func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
+	t.Parallel()
 	for name, more := range map[string][]string{
 		"duration": {"--duration", "200ms"},
 		"count":    {"--count", "1"},
@@ -112,6 +114,7 @@ func TestOutputsEndBeforeAnyoneReadsStderr(t *testing.T) {
 
 // The same for the other commands that say something while they have a session or a connection.
 func TestConnectionsEndBeforeAnyoneReadsStderr(t *testing.T) {
+	t.Parallel()
 	for name, args := range map[string][]string{
 		"tag watch":               {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected"},
 		"tag watch --debug":       {"tag", "watch", "ADDR", "Count", "--count", "2", "--interval", "100ms", "--connected", "--debug"},
@@ -266,8 +269,9 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 		return b, true
 	})
 	r := run(t, append([]string{"io", p.addr, "--timeout", "1s", "--count", "1"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
-	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open at the target, which can keep it until it is closed: ")
-	if n := strings.Count(r.stderr, "\n"); n != 3 {
+	r.errHas(t, "1 sample(s) written", "\nthe connection may still be open at the target, which can keep it until it is closed: the target did not answer Forward_Close within 1s (forward-close ")
+	// The numbers that close it, then those of the open connection, the summary, and this.
+	if n := strings.Count(r.stderr, "\n"); n != 4 {
 		t.Errorf("%d lines:\n%s", n, r.stderr)
 	}
 	// JSON has a last record of it, with the connection that the first one names.
@@ -279,9 +283,53 @@ func TestIOTellsOfACloseWithoutAnAnswer(t *testing.T) {
 	first, last := lines[0], lines[1]
 	serial := first["connection"].(map[string]any)["connection_serial"]
 	r.errHas(t, fmt.Sprintf(", triad serial %v vendor 65535 originator ", serial))
-	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] == "" || last["seq"] != nil ||
+	if !reflect.DeepEqual(first["connection"], last["connection"]) || last["close_error"] != "the target did not answer Forward_Close within 1s" || last["seq"] != nil ||
 		!strings.HasPrefix(fmt.Sprint(last["closes_it"]), fmt.Sprintf("forward-close --yes --connection-serial %v ", serial)) {
 		t.Errorf("records\n%s", r.stdout)
+	}
+}
+
+// Why the close had no success is said of the target: that it is gone, and not what the command had
+// running at that moment.
+func TestIOTellsThatTheTargetIsGone(t *testing.T) {
+	t.Parallel()
+	f := startFixture(t)
+	listener := make(chan net.Listener, 1)
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
+			_ = (<-listener).Close() // nor does it take another session
+			return nil, false
+		}
+		return b, true
+	})
+	listener <- p.l
+	r := run(t, append([]string{"io", p.addr, "--timeout", "2s", "--count", "1", "--format", "json"}, ioArgs("152", "0")[2:]...)...).want(t, 0)
+	lines := r.lines(t)
+	if got := fmt.Sprint(lines[len(lines)-1]["close_error"]); !strings.HasPrefix(got, "the target cannot be reached: dial tcp "+p.addr) {
+		t.Errorf("close_error %q", got)
+	}
+}
+
+// The numbers that close the connection are on stderr before it is asked for, in every format: the
+// process may end at any moment from there on.
+func TestIOTellsItsTriadBeforeItOpens(t *testing.T) {
+	t.Parallel()
+	for _, format := range []string{"text", "table", "json"} {
+		var stderr syncBuffer
+		said := make(chan string, 1)
+		d := startFakeDevice(t, func(_ net.Conn, _ encapHeader, data []byte) bool {
+			if service := routedService(data); service == 0x54 {
+				body := data[16+2+2*int(data[17]):]
+				said <- fmt.Sprintf("triad serial %d vendor %d originator %d\n%s", binary.LittleEndian.Uint16(body[10:]),
+					binary.LittleEndian.Uint16(body[12:]), binary.LittleEndian.Uint32(body[14:]), stderr.String())
+			}
+			return false
+		})
+		code := Run(t.Context(), append([]string{"io", d.addr, "--timeout", "5s", "--format", format}, ioArgs("152", "0")[2:]...), io.Discard, &stderr)
+		triad, before, _ := strings.Cut(<-said, "\n")
+		if want := "opening an I/O connection to " + d.addr + ": " + triad + "\n"; before != want || code != 4 {
+			t.Errorf("%s: exit %d, stderr before the connection %q, want %q", format, code, before, want)
+		}
 	}
 }
 
@@ -306,6 +354,7 @@ func TestIOWaitsForTheAnswerToItsClose(t *testing.T) {
 // A target that answers to the close that it has no such connection, because it timed out there,
 // keeps none: nothing is said of one.
 func TestAConnectionThatTheTargetEndedIsNotOpen(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
 		if dir == "up" && len(b) > 40 && b[0] == 0x6F && b[40] == 0x4E {
@@ -391,6 +440,7 @@ func moveMember(service byte, b []byte) {
 // The name of a type stands at every tag of it: one that is too long for that is its number there,
 // and whole in `tag types`.
 func TestTagListWithALongTypeName(t *testing.T) {
+	t.Parallel()
 	f := startFixture(t)
 	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
 	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}
@@ -412,7 +462,7 @@ func TestTagListWithALongTypeName(t *testing.T) {
 // The name of a member stands at each structure of its type, and in a table at each field in it: a
 // long one is shortened in `tag decode`, in every format, and whole in `tag types`.
 func TestTagDecodeWithLongMemberNames(t *testing.T) {
-	t.Parallel()
+	busy(t)
 	f := startFixture(t)
 	long, edge := strings.Repeat("N", 60_000), strings.Repeat("E", 256)
 	short := strings.Repeat("N", 256) + "... (60000 octets)"
@@ -459,6 +509,7 @@ func TestTagDecodeWithLongMemberNames(t *testing.T) {
 // Members of a template that stand over the same octets have these each, as far as they are not
 // many times the value: then the structure is not decoded, and there is no part of a result.
 func TestTagDecodeOfMembersOverTheSameOctets(t *testing.T) {
+	busy(t)
 	f := startFixture(t)
 	arrays := func(id uint16, n int) {
 		ms := make([]logix.Member, n)
@@ -491,6 +542,7 @@ func TestTagDecodeOfMembersOverTheSameOctets(t *testing.T) {
 
 // The same for the type that a controller has, at each tag of it, in `project compare`.
 func TestProjectCompareWithALongTypeName(t *testing.T) {
+	busy(t)
 	f := startFixture(t)
 	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}
 	must(t, f.tags.AddTemplate(logix.Template{ID: 0x200, Name: strings.Repeat("N", 20_000), Handle: 0xB000, Size: 4, Members: dint}))

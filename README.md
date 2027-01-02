@@ -311,6 +311,7 @@ Watching the inputs of the simulated adapter for 350 ms:
 
 ```console
 $ ethernetipctl io 127.0.0.1 --config 151 --output 152 --input 100 --input-size 32 --rpi 100ms --duration 350ms
+opening an I/O connection to 127.0.0.1:44818: triad serial 40384 vendor 65535 originator 3572635941
 I/O connection to 127.0.0.1:44818 open: O->T 0x1C711872, T->O 0xB46BD021, API 100ms/100ms, triad serial 40384 vendor 65535 originator 3572635941, path [class 0x04] [instance 151] [point 152] [point 100]
 2027-01-02T01:44:08.746Z  #1      run   01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32
 1 sample(s) written; sent 4, received 4, dropped 0, duplicates 3; state connected
@@ -320,9 +321,9 @@ The I/O endpoint listens on UDP 2222 (`--io-address`); a different port is annou
 
 #### A device that keeps a connection: 0x0106 after a timeout
 
-Some devices keep a connection that timed out for the originator that opened it, until that closes it or the device restarts. Every run of `io` and `forward-open` is another originator, so that the next one is refused: exit `6`, connection failure (0x01), extended 0x0106 (ownership conflict). `io` and `forward-open` close what they opened at every end that they live to see, and say so when that failed. A process that was killed, or a network that was down, leaves the connection. To close it:
+Some devices keep a connection that timed out for the originator that opened it, until that closes it or the device restarts. Every run of `io` and `forward-open` is another originator, so that the next one is refused: exit `6`, connection failure (0x01), extended 0x0106 (ownership conflict). `io` and `forward-open` close what they opened at every end that they live to see, and say so when that failed. A process that was killed (SIGKILL, a power cut), or a network that was down, leaves the connection. Ctrl-C, SIGTERM and the end of the terminal or ssh session (SIGHUP) do not: the connection is closed first. Start with `nohup` what is to go on without its terminal. On Windows the end of a console does the same, but Windows gives a process about five seconds for it, whatever `--timeout` says, and none when it is ended in the Task Manager. To close it:
 
-1. Look up its triad: the connection serial number, the originator vendor and the originator serial number. `io` prints them on stderr as soon as the connection is open, before the first sample (`triad serial 40384 vendor 65535 originator 3572635941`), with `--format json` also in `connection` of the first record; `forward-open --keep` has them in its result, and an error that may leave a connection has the whole command line. Keep the stderr of an `io` that runs unattended: nobody can ask the device for the numbers.
+1. Look up its triad: the connection serial number, the originator vendor and the originator serial number. `io` prints them on stderr before it asks the device for the connection (`triad serial 40384 vendor 65535 originator 3572635941`), with `--format json` also in `connection` of the first record; `forward-open --keep` has them in its result (or give it your own, with `--connection-serial` and `--originator-serial`), and an error that may leave a connection has the whole command line. Keep the stderr of an `io` that runs unattended: nobody can ask the device for the numbers.
 2. Close it, from the same computer, with the same `--route`, `--config`, `--output` and `--input`:
 
    ```console
@@ -581,7 +582,7 @@ testdata/              EDS and L5X files, snapshots and the example adapter mode
 ## Development
 
 ```console
-make check      # format, lint, vet, 32-bit typecheck, vulnerability scan, race tests, coverage gate
+make check      # format, lint, vet, 32-bit typecheck, vulnerability scan, tests with and without the race detector, coverage gate
 make test       # tests with the race detector
 make coverage   # whole-module coverage; fails below 90%
 make build      # bin/ethernetipctl (runs make check first)

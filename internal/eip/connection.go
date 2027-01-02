@@ -323,8 +323,11 @@ func isGone(err error) bool {
 }
 
 // closesIt is how to close the connection of a triad.
-func closesIt(t cip.Triad) string {
-	return types.Connection{ConnectionSerial: t.Serial, OriginatorVendor: t.VendorID, OriginatorSerial: t.OriginatorSerial}.ClosesIt()
+func closesIt(t cip.Triad) string { return named(t).ClosesIt() }
+
+// named is what is known of a connection before it is open: its triad.
+func named(t cip.Triad) types.Connection {
+	return types.Connection{ConnectionSerial: t.Serial, OriginatorVendor: t.VendorID, OriginatorSerial: t.OriginatorSerial}
 }
 
 // mayKeep is what is said of a connection that was not closed: a target may time it out, and one

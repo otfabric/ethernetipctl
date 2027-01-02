@@ -20,7 +20,10 @@ import (
 // to forward and whether to keep the connection.
 type proxyFilter func(dir string, b []byte, sent int) ([]byte, bool)
 
-type proxy struct{ addr string }
+type proxy struct {
+	addr string
+	l    net.Listener
+}
 
 // startProxy forwards TCP connections to target through filter.
 func startProxy(t *testing.T, target string, filter proxyFilter) *proxy {
@@ -84,7 +87,7 @@ func startProxy(t *testing.T, target string, filter proxyFilter) *proxy {
 		mu.Unlock()
 		wg.Wait()
 	})
-	return &proxy{addr: l.Addr().String()}
+	return &proxy{l.Addr().String(), l}
 }
 
 // A delay below the timeout changes nothing; a delay above it is a timeout (5).
