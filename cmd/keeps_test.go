@@ -25,6 +25,10 @@ type keeper struct {
 	silent, deaf bool
 	// hears is the number of the Forward_Close from which on it is not deaf any more, 0 for never.
 	hears, closes int
+	// late is set for a Forward_Open that comes after the Forward_Close that was sent after it: that
+	// finds nothing, and the connection is opened then, without an answer. coming is its triad.
+	late   bool
+	coming []byte
 }
 
 func startKeeper(t *testing.T, silent, deaf bool) *keeper {
@@ -50,12 +54,20 @@ func (k *keeper) answer(data []byte) []byte {
 		if k.held != nil && !bytes.Equal(k.held, body[10:18]) {
 			return extendedReply(service, 1, 0x0106) // ownership conflict
 		}
+		if k.late {
+			k.coming = slices.Clone(body[10:18])
+			return nil
+		}
 		k.held = slices.Clone(body[10:18])
 		if k.silent {
 			return nil
 		}
 		return forwardOpenReply(data)
 	case 0x4E:
+		if k.coming != nil {
+			k.held, k.coming, k.late = k.coming, nil, false
+			return extendedReply(service, 1, 0x0107)
+		}
 		if k.closes++; k.deaf && (k.hears == 0 || k.closes < k.hears) {
 			return nil
 		}
@@ -100,20 +112,22 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 	waits(t)
 	open := append([]string{"forward-open", "ADDR", "--timeout", "1s"}, connArgs("152")...)
 	for name, c := range map[string]struct {
-		silent, deaf bool
-		args         []string
-		code         int
+		silent, deaf, late bool
+		args               []string
+		code               int
 	}{
-		"io, no answer to its open and close":       {true, true, keptArgs("ADDR"), 5},
-		"io, no close":                              {false, true, keptArgs("ADDR"), 5},
-		"forward-open, no answer to its open":       {true, false, open, 5},
-		"forward-open, no answer to its close":      {false, true, open, 5},
-		"forward-open --keep, no room for a result": {false, false, append(slices.Clone(open), "--keep"), 10},
+		"io, no answer to its open and close":       {true, true, false, keptArgs("ADDR"), 5},
+		"io, its open comes after its close":        {false, false, true, keptArgs("ADDR"), 5},
+		"io, no close":                              {false, true, false, keptArgs("ADDR"), 5},
+		"forward-open, no answer to its open":       {true, false, false, open, 5},
+		"forward-open, no answer to its close":      {false, true, false, open, 5},
+		"forward-open --keep, no room for a result": {false, false, false, append(slices.Clone(open), "--keep"), 10},
 	} {
 		for _, format := range []string{"text", "table", "json"} {
 			t.Run(name+" "+format, func(t *testing.T) {
 				t.Parallel()
 				k := startKeeper(t, c.silent, c.deaf)
+				k.late = c.late
 				args := append(slices.Clone(c.args), "--format", format)
 				args[1] = k.addr
 				var out, stderr bytes.Buffer
@@ -146,7 +160,8 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 }
 
 // The scanner closes what a Forward_Open without an answer may have opened. When that is answered, at
-// once or later, the target holds nothing: nothing is said of numbers, and the next run gets in.
+// once or later, the next run gets in. That is not sure, as the close can come before the open: the
+// numbers are told of with that reservation.
 func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
 	waits(t)
 	for _, hears := range []int{1, 2} {
@@ -159,8 +174,8 @@ func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
 				if k.isHeld() || k.closes != hears {
 					t.Errorf("held %t after %d closes", k.isHeld(), k.closes)
 				}
-				if said := r.stdout + r.stderr; !strings.Contains(said, "; the Forward_Close after it was answered: the connection is not open at the target") ||
-					strings.Contains(said, "may be open") || strings.Contains(said, "may hold") || closesItText.MatchString(said) {
+				if said := r.stdout + r.stderr; !strings.Contains(said, "; the Forward_Close after it was answered, so that the target should not hold the connection; if it refuses others with 0x0106, forward-close --yes ") ||
+					strings.Contains(said, "may be open") || strings.Contains(said, "may hold") || !closesItText.MatchString(said) {
 					t.Errorf("%s", said)
 				}
 				k.hear()

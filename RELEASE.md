@@ -114,7 +114,7 @@ Nothing here was used with a physical controller.
 - **`tag write-many` sends nothing more once an answer leaves a write open**: the tags of the same message have what was answered to them, those after it are `not_sent`, and `exchange_error` is that of the open write. Before: the next messages were sent.
 - **`discover` lists each IP address once.** Before: once for each address and port.
 - `snapshot take` and `project compare --controller` end with their session: when it is lost between two requests the rest is not asked in another one.
-- **`io` closes the connection when its Forward_Open had no usable answer**: the device may have opened it, and could keep it and refuse the next run with 0x0106. The error ends with `the Forward_Close after it was answered: the connection is not open at the target`, or, when that had no success, with the `forward-close` command line as before. `outcome` and the exit code are the same. The command ends later for it, by a second and `--timeout` at most; before, it ended at once. `forward-open` closes nothing then, as before.
+- **`io` closes the connection when its Forward_Open had no usable answer**: the device may have opened it, and could keep it and refuse the next run with 0x0106. The error says `the Forward_Close after it was answered, so that the target should not hold the connection; if it refuses others with 0x0106, ...`, or, when the close had no success, that the connection may be open as before. Both have the `forward-close` command line: over a new session or a route the close can arrive before the open. `outcome` and the exit code are the same. The command ends later for it, by a second and `--timeout` at most; before, it ended at once. `forward-open` closes nothing then, as before.
 
 ---
 

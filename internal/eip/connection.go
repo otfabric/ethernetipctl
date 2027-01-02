@@ -346,11 +346,13 @@ func mayExist(err error, t cip.Triad) error {
 	return m
 }
 
-// notOpen is the error of a Forward_Open after which a Forward_Close had success, or found nothing.
-func notOpen(err error) error {
+// closedAfter is the error of a Forward_Open after which a Forward_Close had success, or found nothing.
+// Over a new session, or behind a device on the route, that can come before the Forward_Open, so that
+// the target may have the connection all the same: how to close it is said here too.
+func closedAfter(err error, t cip.Triad) error {
 	e, _ := errs.As(WrapError(err))
 	m := e.WithOutcome(e.Outcome)
-	m.Message += "; the Forward_Close after it was answered: the connection is not open at the target"
+	m.Message += "; the Forward_Close after it was answered, so that the target should not hold the connection; if it refuses others with 0x0106, " + closesIt(t)
 	return m
 }
 

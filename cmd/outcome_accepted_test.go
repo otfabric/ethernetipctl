@@ -141,9 +141,9 @@ func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
 								t.Errorf("%s: no outcome\n%s", what, said)
 							}
 							// io closes what an open without a usable answer opened, and each close is answered here.
-							mayBe, notOpen := strings.Contains(said, "may be open") || strings.Contains(said, "may still be open"), strings.Contains(said, "the connection is not open at the target")
-							if isOpen && unknown && code != 10 && (mayBe == isIO || notOpen != isIO) {
-								t.Errorf("%s: may be open %t, not open %t\n%s", what, mayBe, notOpen, said)
+							mayBe, closed := strings.Contains(said, "may be open") || strings.Contains(said, "may still be open"), strings.Contains(said, "the target should not hold the connection; ")
+							if isOpen && unknown && code != 10 && (mayBe == isIO || closed != isIO || !closesItText.MatchString(said)) {
+								t.Errorf("%s: may be open %t, closed again %t\n%s", what, mayBe, closed, said)
 							}
 						})
 					}

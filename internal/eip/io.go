@@ -201,7 +201,7 @@ func (e Env) IO(ctx context.Context, host string, cfg config.IOConfig, write fun
 		// The scanner closes what a Forward_Open without an answer may have opened, and once more now.
 		// Without an error, and with a request after the Forward_Open, that was answered.
 		if closeIO() == nil && ch.packets.Load() > before+1 {
-			return 0, notOpen(err)
+			return 0, closedAfter(err, tr)
 		}
 		return 0, mayExist(err, tr)
 	}
