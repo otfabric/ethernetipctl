@@ -26,11 +26,12 @@ Thank you for your interest in contributing to `ethernetipctl`! This document co
 ### Build & Test
 
 ```sh
-# Run all checks (format, lint, vet, 32-bit typecheck, vulnerability scan, race tests, coverage gate)
+# Run all checks (format, lint, vet, 32-bit typecheck, vulnerability scan, tests with and without the race detector, coverage gate)
 make check
 
-# Run tests with the race detector
+# Run tests with the race detector, and without it (some repeat more then)
 make test
+make test-whole
 
 # Run tests with whole-module coverage (fails below 90%)
 make coverage
@@ -168,5 +169,5 @@ Every run of `release.yml` makes a new version, of the present head of `main`: a
 
 - **There is no tag yet**: start a new run. "Re-run failed jobs" is right only while `main` is still at the commit of the run: it keeps that commit, and does not repeat the job that compares it.
 - **There is a tag, and the release or files of it are missing**: the archives are in the run, one artifact for each platform. Get them with `gh run download <run>`, create the release if there is none (`gh release create <tag> --verify-tag`, with the notes of `RELEASE.md`), and add the files that are missing with `gh release upload <tag> <file>`, never with `--clobber`. The checksums file is the output of `sha256sum` over the same archives. Do not build them again: an archive of another build has another checksum.
-- **The container image is missing**: "Re-run failed jobs" builds it from the tag, and refuses when the version is there.
+- **The container image is missing**: "Re-run failed jobs" builds it from the tag, and refuses when the version is there, or when the registry does not say that it is not.
 - **None of it is possible, or a published file is wrong**: release the next patch version.

@@ -100,10 +100,19 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Only the registry's own "not found" says that the tag is free: a registry or a token service
+      # that does not answer, or refuses, says nothing of it.
       - name: The tag is not published yet
         run: |
-          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+          errors=$(mktemp)
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>"$errors"; then
             echo "::error::$IMAGE:$VERSION exists; a published tag is never replaced"
+            exit 1
+          fi
+          cat "$errors"
+          last=$(grep '^ERROR: ' "$errors" | tail -n 1) || true
+          if [ "$last" != "ERROR: $IMAGE:$VERSION: not found" ]; then
+            echo "::error::whether $IMAGE:$VERSION exists is not known; run the failed job again"
             exit 1
           fi
       # latest is the newest version, also when the job of an older one runs again.
@@ -132,6 +141,16 @@ jobs:
           provenance: false
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+      # A registry cannot refuse a second writer: one that came since the look above is noticed here.
+      - name: The tag has this image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          published=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$VERSION")
+          if [ "$published" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION is $published, and this run pushed $DIGEST"
+            exit 1
+          fi
       - name: Run it
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
