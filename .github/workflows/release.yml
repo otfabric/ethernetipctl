@@ -57,7 +57,10 @@ jobs:
     needs: ref
     permissions:
       contents: write
-    uses: otfabric/.github/.github/workflows/go-binary-release.yml@v3.10.0
+      # go-binary-release attests the build provenance of the archives.
+      id-token: write
+      attestations: write
+    uses: otfabric/.github/.github/workflows/go-binary-release.yml@v4.0.0
     with:
       bump: ${{ inputs.bump }}
       binary-name: ethernetipctl

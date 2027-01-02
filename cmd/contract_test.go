@@ -268,13 +268,8 @@ func TestDiagnoseErrors(t *testing.T) {
 // forward-open that cannot close its connection says that it is there and how to close it.
 func TestForwardOpenLeftOpen(t *testing.T) {
 	f := startFixture(t)
-	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
-		// The reply to Forward_Close (0x4E) becomes a refusal.
-		if len(b) >= 44 && string(b[40:44]) == "\xCE\x00\x00\x00" {
-			b = append([]byte{}, b...)
-			b[42] = 0x01
-		}
-		return b, true
+	p := startProxy(t, f.addr, func(_ string, b []byte, _ int) ([]byte, bool) {
+		return refuseForwardClose(b), true
 	})
 	args := []string{"forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms", "--timeout-multiplier", "7",
 		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json"}
@@ -302,6 +297,45 @@ func TestForwardOpenKeepSaysHowToClose(t *testing.T) {
 		t.Fatal(r.stdout)
 	}
 	run(t, append(strings.Fields(line[1]), path...)...).want(t, 0).has(t, "accepted")
+}
+
+// refuseForwardClose turns a successful reply to Forward_Close (0x4E) into a refusal with
+// general status 0x01, and returns any other packet as it is. The reply of an unconnected
+// SendRRData starts at offset 40: the encapsulation header (24 bytes), the interface handle
+// and timeout (6) and the common packet format with a null address item and a data item (10).
+// It reads that offset only: a search of the whole packet can match the header first.
+func refuseForwardClose(b []byte) []byte {
+	const reply = 40
+	if len(b) >= reply+4 && string(b[reply:reply+4]) == "\xCE\x00\x00\x00" {
+		b = append([]byte{}, b...)
+		b[reply+2] = 0x01
+	}
+	return b
+}
+
+// The refusal does not depend on the session handle, which the fixture picks at random: a
+// handle whose last byte is 0xCE, followed by the zero status, holds the same bytes as the
+// reply's header.
+func TestRefuseForwardClose(t *testing.T) {
+	for _, handle := range []uint32{0x12345678, 0xCE000000, 0xCECECECE} {
+		pkt := make([]byte, 44)
+		binary.LittleEndian.PutUint16(pkt[0:], 0x6F)                // SendRRData
+		binary.LittleEndian.PutUint16(pkt[2:], uint16(len(pkt)-24)) // length
+		binary.LittleEndian.PutUint32(pkt[4:], handle)
+		pkt[40] = 0xCE // reply to Forward_Close, reserved, general status 0, no additional status
+		got := refuseForwardClose(pkt)
+		if got[42] != 0x01 || !bytes.Equal(got[:42], pkt[:42]) || got[43] != 0 {
+			t.Errorf("handle %#x: % x", handle, got)
+		}
+		if pkt[42] != 0 {
+			t.Errorf("handle %#x: the packet read was changed", handle)
+		}
+	}
+	other := make([]byte, 44)
+	other[40] = 0xCC // reply to Get_Attribute_Single... any other service
+	if got := refuseForwardClose(other); !bytes.Equal(got, other) {
+		t.Errorf("% x", got)
+	}
 }
 
 // changing are the commands that change a device or end somebody's connection, with arguments

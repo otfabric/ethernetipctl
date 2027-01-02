@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # for the upload of the coverage
-    uses: otfabric/.github/.github/workflows/go-ci.yml@v3.10.0
+    uses: otfabric/.github/.github/workflows/go-ci.yml@v4.0.0
     with:
       # otfabric-policy runs in docs.yml, on every pull request and push to main.
       run-policy: false

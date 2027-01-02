@@ -60,7 +60,7 @@ What ethernetipctl does not do, or does only in part, and the bounds it applies.
 
 ## Releases
 
-- **The binary archives have no build provenance.** Their SHA-256 checksums are published in the same release, so they show a damaged download and not who built it. A binary names its commit (`ethernetipctl version`). The container image has a provenance attestation: `gh attestation verify oci://ghcr.io/otfabric/ethernetipctl:<version> --repo otfabric/ethernetipctl`. Attestations for the archives are planned for a later release, in the release workflow that the organisation's tools share; archives already published stay as they are.
+- **The binary archives up to v0.19.0 have no build provenance.** Their SHA-256 checksums are published in the same release, so they show a damaged download and not who built it. They stay as they are. From v0.20.0 each archive and the file of checksums have an attestation, made by the release workflow that the organisation's tools share: `gh attestation verify <archive> --repo otfabric/ethernetipctl --signer-repo otfabric/.github`. The installer compares the checksum and does not look at the attestation. A binary names its commit (`ethernetipctl version`). The container image has an attestation too, in every version: `gh attestation verify oci://ghcr.io/otfabric/ethernetipctl:<version> --repo otfabric/ethernetipctl`.
 
 ## Bounds
 
