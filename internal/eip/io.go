@@ -317,7 +317,7 @@ func (x *ioEnd) closeError() string { return format.OneLine(trimPrefix(x.close.E
 func nextTriad(c *client.Client) cip.Triad {
 	t := c.NewTriad()
 	if t.Serial == math.MaxUint16 {
-		t = c.NewTriad() // 0, which forward-close takes for none
+		t = c.NewTriad() // no connection has the number 0, which forward-close takes for none
 	}
 	t.Serial++
 	return t

@@ -28,20 +28,30 @@ concurrency:
   group: release
 
 jobs:
-  # A release is made from main, and always has a version of its own: what is published under a
+  # A release is made from the head of main, and always has a version of its own: what is published under a
   # version stays as it is, so there is no rebuild of an existing one (bump=none of the called
-  # workflow). CONTRIBUTING.md tells what to do when a release failed half way.
+  # workflow). A run that is started again keeps its commit, so the head is asked for each time.
+  # CONTRIBUTING.md tells what to do when a release failed half way.
   ref:
     name: From main
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
     steps:
-      - name: The ref is main
-        if: github.ref != 'refs/heads/main'
+      - name: The commit is the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::error::a release is made from main, not from $GITHUB_REF"
-          exit 1
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::a release is made from main, not from $GITHUB_REF"
+            exit 1
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$GITHUB_SHA" != "$head" ]; then
+            echo "::error::this run is of $GITHUB_SHA, and main is at $head now; start a new run"
+            exit 1
+          fi
 
   release-ethernetipctl-binary:
     needs: ref

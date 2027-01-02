@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	ethernetip "github.com/otfabric/go-ethernetip"
 	"github.com/otfabric/go-ethernetip/cip"
+	"github.com/otfabric/go-ethernetip/client"
 	"github.com/otfabric/go-ethernetip/server"
 
 	"github.com/otfabric/ethernetipctl/internal/config"
@@ -289,5 +291,26 @@ func TestIOClosesBeforeItsLastRecords(t *testing.T) {
 	}, &stderr)
 	if code != 0 || err != nil || wrote == 0 || !strings.Contains(stderr.String(), fmt.Sprintf("%d sample(s) written; ", wrote)) || !strings.Contains(stderr.String(), "; state connected\n") {
 		t.Errorf("exit %d, %v, %d records\n%s", code, err, wrote, stderr.String())
+	}
+}
+
+// nextTriad says what the next connection gets, at the end of the count too: 1 comes after 65535,
+// for 0 is no number of a connection.
+func TestNextTriad(t *testing.T) {
+	c, err := client.New("127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// nextTriad takes a number itself, and another when that is the last of the count.
+	for last, want := range map[uint16]uint16{1: 3, math.MaxUint16 - 3: math.MaxUint16 - 1, math.MaxUint16 - 2: math.MaxUint16, math.MaxUint16 - 1: 2, math.MaxUint16: 2} {
+		for range math.MaxUint16 + 1 {
+			if c.NewTriad().Serial == last {
+				break
+			}
+		}
+		said := nextTriad(c)
+		if got := c.NewTriad(); said.Serial != want || got != said {
+			t.Errorf("after %d: said %v, the connection has %v, want the number %d", last, said, got, want)
+		}
 	}
 }

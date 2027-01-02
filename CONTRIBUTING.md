@@ -164,9 +164,9 @@ Documentation means an added or modified `*.md` file outside `.github/`, `testda
 
 ## When a release failed half way
 
-Every run of `release.yml` makes a new version, of `main`. A version tag and what was published under it stay as they are, so the workflow does not build an existing version again and does not replace a file of a release. A release that is not complete gets what it lacks, and nothing else:
+Every run of `release.yml` makes a new version, of the present head of `main`: a run whose commit is not the head any more fails before it makes anything. A version tag and what was published under it stay as they are, so the workflow does not build an existing version again and does not replace a file of a release. A release that is not complete gets what it lacks, and nothing else:
 
-- **There is no tag yet**: choose "Re-run failed jobs" in the run, which keeps the commit, or start a new run.
+- **There is no tag yet**: start a new run. "Re-run failed jobs" is right only while `main` is still at the commit of the run: it keeps that commit, and does not repeat the job that compares it.
 - **There is a tag, and the release or files of it are missing**: the archives are in the run, one artifact for each platform. Get them with `gh run download <run>`, create the release if there is none (`gh release create <tag> --verify-tag`, with the notes of `RELEASE.md`), and add the files that are missing with `gh release upload <tag> <file>`, never with `--clobber`. The checksums file is the output of `sha256sum` over the same archives. Do not build them again: an archive of another build has another checksum.
 - **The container image is missing**: "Re-run failed jobs" builds it from the tag, and refuses when the version is there.
 - **None of it is possible, or a published file is wrong**: release the next patch version.
