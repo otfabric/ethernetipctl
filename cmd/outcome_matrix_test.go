@@ -239,10 +239,11 @@ func TestOutcomeOfEachTag(t *testing.T) {
 type cut int
 
 const (
-	cutNothing cut = iota
-	cutRequest     // the device does not get it
-	cutReply       // the device gets it, and its answer does not come back
-	cutInReply     // a part of the answer does
+	cutNothing    cut = iota
+	cutRequest        // the device does not get it
+	cutReply          // the device gets it, and its answer does not come back
+	cutInReply        // a part of the answer does
+	cutAfterReply     // the session ends with it
 )
 
 // isChange tells whether the packet from the CLI has one of the requests of throughProxy.
@@ -281,7 +282,7 @@ func TestOutcomeThroughAProxy(t *testing.T) {
 		name    string
 		changed bool
 		outcome string
-	}{{cutNothing, "nothing", true, "written"}, {cutRequest, "the request", false, "unknown"}, {cutReply, "the answer", true, "unknown"}, {cutInReply, "a part of the answer", true, "unknown"}} {
+	}{{cutNothing, "nothing", true, "written"}, {cutRequest, "the request", false, "unknown"}, {cutReply, "the answer", true, "unknown"}, {cutInReply, "a part of the answer", true, "unknown"}, {cutAfterReply, "what follows the answer", true, "written"}} {
 		for _, more := range [][]string{nil, {"--route", "1/0"}, {"--connected"}, {"--connected", "--route", "1/0"}} {
 			for name, check := range throughProxy {
 				f := startFixture(t)
@@ -300,6 +301,8 @@ func TestOutcomeThroughAProxy(t *testing.T) {
 						return nil, false
 					case dir == "down" && sent && c.cut == cutInReply:
 						return b[:len(b)-3], false
+					case dir == "down" && sent && c.cut == cutAfterReply:
+						return b, false
 					}
 					return b, true
 				})
@@ -310,7 +313,7 @@ func TestOutcomeThroughAProxy(t *testing.T) {
 				} else if m["tags"] != nil {
 					got, want, exit = outcomes(t, m), want+" "+want, 7
 				}
-				if c.cut == cutNothing {
+				if c.outcome == "written" {
 					exit = 0
 				}
 				if got != want || r.code != exit {

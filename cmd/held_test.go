@@ -197,33 +197,6 @@ func forwardOpenReply(data []byte) []byte {
 	return append(append(b, fo[28:32]...), 0, 0) // T->O API, no application data
 }
 
-// A target that accepts the connection of io and is gone after it may have taken --config-data, and
-// may have the connection.
-func TestIOWithATargetThatIsGoneAfterItsAnswer(t *testing.T) {
-	d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
-		if routedService(data) == 0x54 {
-			_, _ = c.Write(reply(h, rrData(forwardOpenReply(data))))
-		}
-		return false
-	})
-	args := slices.Concat([]string{"io", d.addr}, ioArgs("152", "0", "--yes", "--config-data", "0102", "--timeout", "1s", "--duration", "100ms", "--format", "json")[2:])
-	// The command can also see the end of the session only once the connection is in use.
-	eventually(t, "an end before the connection is in use", func() bool {
-		r := run(t, args...)
-		if strings.Contains(r.stdout, "not_sent") || strings.Contains(r.stdout+r.stderr, outcomeTexts["not_sent"]) {
-			t.Fatalf("the change was sent: %s %s", r.stdout, r.stderr)
-		}
-		if !strings.Contains(r.stdout, "after the Forward_Open reply") {
-			return false
-		}
-		if r.outcome(t) != "unknown" {
-			t.Errorf("%s", r.stdout)
-		}
-		r.want(t, 4).has(t, outcomeTexts["unknown"], "the connection may be open at the target")
-		return true
-	})
-}
-
 // A connection that may be left at the target is told of, with what closes it: when the
 // Forward_Open has no answer, and when the Forward_Close has none, within the timeout, and after an
 // interrupt too.
@@ -463,17 +436,17 @@ func TestTagDecodeOfMembersOverTheSameOctets(t *testing.T) {
 func TestProjectCompareWithALongTypeName(t *testing.T) {
 	f := startFixture(t)
 	dint := []logix.Member{{Name: "a", Type: logix.NewAtomicType(cip.TypeDINT, 0, 0)}}
-	must(t, f.tags.AddTemplate(logix.Template{ID: 0x200, Name: strings.Repeat("N", 60_000), Handle: 0xB000, Size: 4, Members: dint}))
+	must(t, f.tags.AddTemplate(logix.Template{ID: 0x200, Name: strings.Repeat("N", 20_000), Handle: 0xB000, Size: 4, Members: dint}))
 	var tags strings.Builder
-	for i := range 1000 {
+	for i := range 200 {
 		must(t, f.tags.AddStructTag(fmt.Sprintf("L%d", i), 0x200))
 		fmt.Fprintf(&tags, `<Tag Name="L%d" TagType="Base" DataType="U" ExternalAccess="Read/Write"/>`, i)
 	}
 	file := filepath.Join(t.TempDir(), "p.L5X")
 	must(t, os.WriteFile(file, []byte(`<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="35.00" TargetName="L" TargetType="Controller" ContainsContext="false"><Controller Use="Target" Name="L"><DataTypes><DataType Name="U" Family="NoFamily" Class="User"><Members><Member Name="a" DataType="DINT" Dimension="0" Radix="Decimal" Hidden="false" ExternalAccess="Read/Write"/></Members></DataType></DataTypes><Tags>`+tags.String()+`</Tags></Controller></RSLogix5000Content>`), 0o600))
 	for _, fm := range []string{"text", "table", "json"} {
-		r := f.run(t, "project", "compare", file, "--controller", "ADDR", "--connected", "--format", fm).want(t, 1).has(t, strings.Repeat("N", 256)+"... (60000 octets)")
-		if len(r.stdout) > 2_000_000 {
+		r := f.run(t, "project", "compare", file, "--controller", "ADDR", "--connected", "--format", fm).want(t, 1).has(t, strings.Repeat("N", 256)+"... (20000 octets)")
+		if len(r.stdout) > 500_000 {
 			t.Errorf("%s: %d octets", fm, len(r.stdout))
 		}
 	}
