@@ -93,7 +93,7 @@ func run(address string) error {
 	return nil
 }
 GO
-go get github.com/otfabric/go-ethernetip@v0.27.0
+go get github.com/otfabric/go-ethernetip@v0.28.0
 go vet ./...
 ```
 
