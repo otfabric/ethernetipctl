@@ -35,7 +35,7 @@ func (a *adapterRun) detail(t *testing.T, event string) []string {
 // The project as a controller, by the commands of the tool: its tags, their access, what a
 // scenario sets, and a write whose answer is lost and which was done all the same.
 func TestAdapterProject(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	a := startAdapter(t, "--project", lineL5X, "--allow-client", "127.0.0.1", "--scenario", scenarioFile(t, `
 steps:
   - {at: 0s, set: [{tag: LineSpeed, type: DINT, value: "600"}, {tag: Pump1.Speed, type: DINT, value: "1450"}]}
@@ -210,7 +210,7 @@ func TestAdapterProjectInvalid(t *testing.T) {
 // The values go on changing while the adapter runs, and repeat; a stop in the middle, also
 // of a fault that waits, ends it cleanly.
 func TestAdapterScenarioRepeats(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	a := startAdapter(t, "--project", adapterL5X, "--allow-any-client", "--scenario", scenarioFile(t, `
 repeat: 40ms
 steps:

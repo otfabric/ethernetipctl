@@ -20,7 +20,7 @@ import (
 // (5) before run gives up on it, with one JSON error object or its report, and without a
 // file.
 func TestADeviceThatStopsAtEachStep(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	// The adapter may not see the end of a session before the next ones begin.
 	f := startFixture(t, server.WithMaxSessions(512), server.WithMaxSessionsPerSource(256))
 	file := filepath.Join(t.TempDir(), "a.json")
@@ -113,8 +113,7 @@ func TestADeviceThatStopsAtEachStep(t *testing.T) {
 }
 
 // A tag list that never ends stops at the bound of the library, with exit code 6.
-func TestEndlessTagListIsBounded(t *testing.T) {
-	busy(t)
+func testEndlessTagListIsBounded(t *testing.T) {
 	d := startFakeDevice(t, func(c net.Conn, h encapHeader, req []byte) bool {
 		if len(req) < 20 || req[16] != 0x55 { // Get_Instance_Attribute_List
 			_, _ = c.Write(reply(h, rrData(cipReplyTo(req, 0x08, nil))))

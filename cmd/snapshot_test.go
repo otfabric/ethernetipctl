@@ -243,7 +243,7 @@ func TestSnapshotInvalidFile(t *testing.T) {
 }
 
 func TestTagWatch(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t)
 	r := f.run(t, "tag", "watch", "ADDR", "Count", " Name ", "--interval", "100ms", "--count", "3", "--format", "json", "--route", "1/0").want(t, 0)
 	ls := r.lines(t)
@@ -305,7 +305,7 @@ func runBackground(ctx context.Context, args ...string) (stdout *syncBuffer, don
 // --changes writes what changed only; a change of the controller's tags is noted, and an
 // interrupt ends the stream as a success.
 func TestTagWatchChanges(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -370,7 +370,7 @@ func faulty(t *testing.T, faults string) string {
 // A controller that stops to answer is an error with --duration too, and never the end of
 // the time: a script would take it for a watch in which all was well.
 func TestTagWatchNoAnswer(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		skip    string
 		records int
@@ -395,7 +395,7 @@ func TestTagWatchNoAnswer(t *testing.T) {
 // A round that takes longer than the interval leaves out others, which are counted, and
 // --duration does not cut it short.
 func TestTagWatchSlowController(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	addr := faulty(t, "{kind: late-answer, tag: LineSpeed, reads: true, delay: 350ms}")
 	r := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--count", "2", "--format", "json").want(t, 0)
 	ls := r.lines(t)
@@ -413,7 +413,7 @@ func TestTagWatchSlowController(t *testing.T) {
 
 // --changes writes another reason for no value as a change, and the same one once.
 func TestTagWatchChangedReason(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	addr := faulty(t, "{kind: refuse, tag: LineSpeed, reads: true, status: 0x02, times: 3}, {kind: refuse, tag: LineSpeed, reads: true, status: 0x10, times: 3}")
 	ls := run(t, "tag", "watch", addr, "LineSpeed", "--interval", "100ms", "--count", "6", "--changes", "--format", "json").want(t, 7).lines(t)
 	if len(ls) != 2 || ls[0]["round"] != 1.0 || ls[1]["round"] != 4.0 {
@@ -442,7 +442,7 @@ func (s *stuck) Write(p []byte) (int, error) {
 // An output that nobody reads does not keep a watch from its end: neither a signal nor
 // --duration waits for it, and that a record is missing is told.
 func TestTagWatchStuckOutput(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t)
 	for name, args := range map[string][]string{"signal": nil, "duration": {"--duration", "3s"}} {
 		t.Run(name, func(t *testing.T) {

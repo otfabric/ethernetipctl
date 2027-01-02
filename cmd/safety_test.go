@@ -116,7 +116,7 @@ func TestWhichFlagsTakeTheEnvironment(t *testing.T) {
 // connection, and ends with a code that leaves its outcome open: 4 when the connection is
 // lost, 5 when nothing comes. io closes what it may have opened, and sends nothing else. tag write-many has the outcome "unknown" in its result.
 func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	for _, silent := range []bool{false, true} {
 		for name := range unconfirmed("") {
 			t.Run(fmt.Sprintf("%s, silent %v", name, silent), func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestAnUnansweredChangeIsSentOnce(t *testing.T) {
 // them, send services that read and nothing else, over a connection too. The authorizer
 // sees each service, also those in a Multiple_Service_Packet.
 func TestReadingCommandsSendOnlyReads(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	// From 0x4B on, what a code means depends on the class: 0x4E closes a connection, or writes
 	// bits of a tag. A name of a tag is of the class Symbol.
 	const template = cip.Class(0x6C)

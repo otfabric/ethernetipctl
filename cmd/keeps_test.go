@@ -109,7 +109,7 @@ var (
 // What a command says of a connection that it may leave is enough to close it, when the target keeps
 // it: another run is refused before that, and not after.
 func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	open := append([]string{"forward-open", "ADDR", "--timeout", "1s"}, connArgs("152")...)
 	for name, c := range map[string]struct {
 		silent, deaf, late bool
@@ -163,7 +163,7 @@ func TestAConnectionThatIsKeptCanBeClosed(t *testing.T) {
 // once or later, the next run gets in. That is not sure, as the close can come before the open: the
 // numbers are told of with that reservation.
 func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	for _, hears := range []int{1, 2} {
 		for _, format := range []string{"text", "json"} {
 			t.Run(fmt.Sprintf("close %d %s", hears, format), func(t *testing.T) {
@@ -174,9 +174,20 @@ func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
 				if k.isHeld() || k.closes != hears {
 					t.Errorf("held %t after %d closes", k.isHeld(), k.closes)
 				}
-				if said := r.stdout + r.stderr; !strings.Contains(said, "; the Forward_Close after it was answered, so that the target should not hold the connection; if it refuses others with 0x0106, forward-close --yes ") ||
-					strings.Contains(said, "may be open") || strings.Contains(said, "may hold") || !closesItText.MatchString(said) {
-					t.Errorf("%s", said)
+				// The whole of it: what the library says of its first close is not for the user any more.
+				numbers := regexp.MustCompile(`^opening .*: triad serial (\d+) vendor (\d+) originator (\d+)\n`).FindStringSubmatch(r.stderr)
+				if numbers == nil {
+					t.Fatalf("no numbers\n%s", r.stderr)
+				}
+				want := fmt.Sprintf("timeout: no answer from the target: timeout: context deadline exceeded; "+
+					"the Forward_Close after it was answered, so that the target should not hold the connection; if it refuses others with 0x0106, "+
+					"forward-close --yes --connection-serial %s --originator-vendor %s --originator-serial %s, with the same --route and path flags, closes it", numbers[1], numbers[2], numbers[3])
+				got := strings.TrimPrefix(r.stderr, numbers[0])
+				if format == "json" {
+					got = fmt.Sprintf("error: %v (", r.lines(t)[0]["error"].(map[string]any)["message"])
+				}
+				if got = strings.TrimSuffix(strings.TrimPrefix(got, "error: "), "\n"); strings.TrimSuffix(got, " (") != want {
+					t.Errorf("got  %s\nwant %s", got, want)
 				}
 				k.hear()
 				run(t, keptArgs(k.addr)...).want(t, 5) // and not 6
@@ -188,7 +199,7 @@ func TestIOClosesWhatAnOpenWithoutAnAnswerOpened(t *testing.T) {
 // With an answer after which the scanner sends no Forward_Close, and that settles nothing, the
 // numbers are told of.
 func TestIOTellsWhatAnOpenThatTimedOutMayLeave(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
 		_, err := c.Write(reply(h, rrData(extendedReply(routedService(data), 1, 0x0203)))) // connection timed out
 		return err == nil

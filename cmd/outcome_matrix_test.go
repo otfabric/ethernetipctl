@@ -149,7 +149,7 @@ func answerCases() []answerCase {
 // What becomes of each change with each answer, to the device itself and through a route. The
 // two are the same, but for one answer.
 func TestOutcomeMatrix(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	cases := answerCases()
 	runs := 0
 	for _, c := range cases {
@@ -278,7 +278,7 @@ var throughProxy = map[string]struct {
 // A change of which the answer was lost on the way may have been carried out, whether the device
 // has the new value or not; one that was confirmed has been.
 func TestOutcomeThroughAProxy(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	for _, c := range []struct {
 		cut     cut
 		name    string

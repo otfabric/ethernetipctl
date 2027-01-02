@@ -73,7 +73,7 @@ func toConnectionManager(data []byte) bool {
 // Every command that changes a device says of an error whether the change was sent, was
 // refused, or may have been carried out.
 func TestOutcomeOfAChange(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	// extended is the extended status of an answer to Forward_Open and Forward_Close.
 	answer := func(t *testing.T, status byte, extended ...byte) string {
 		return startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {

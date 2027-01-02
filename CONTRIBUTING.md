@@ -89,7 +89,7 @@ Where the tests run (pull request, `main`, nightly) and what a failure on `main`
 - Tests must not write files into the repository: use `t.TempDir()`
 - No goroutine of go-ethernetip or of the tool may outlive a test: [`internal/leakcheck`](internal/leakcheck) checks every test package that starts one (`TestMain` in `cmd`, `internal/adapter`, `internal/eip`), and `leakcheck.Check(t)` names the test that leaked. A test that blocks a callback on purpose releases it before it ends
 - Do not assume timing a device does not promise: wait for a condition with a deadline (`eventually`) instead of sleeping
-- A parallel test of `cmd` begins with `waits(t)` when it waits for an answer, a timeout or a duration, and with `busy(t)` when it works on much data all the time; the two kinds never run at the same time. One with a bound on its own time is not parallel
+- A test of `cmd` that waits for an answer, a timeout or a duration is parallel; one that works on much data all the time is in `TestBusy`, which ends before the parallel ones go on. One with a bound on its own time is not parallel
 - Keep tests fast and race-clean; CI runs them with `-race`
 - Whole-module statement coverage must stay at or above 90% (`make coverage`)
 - If your change affects what goes on the wire, verify against a real device or another stack when possible (OpENer, or the containers of [ethernetip-interop](https://github.com/otfabric/ethernetip-interop)), and say in the pull request what you tested against

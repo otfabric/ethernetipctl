@@ -184,7 +184,7 @@ func TestEDSCodegenFileName(t *testing.T) {
 // The name of a section stands at each of its issues: one that is too long for that is cut there,
 // which shows, and is whole in `eds inspect`.
 func TestEDSValidateWithALongSection(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	name := strings.Repeat("N", 100_000)
 	var b strings.Builder
 	b.WriteString("[File]\n Revision=1.0;\n[Device]\n VendCode=1;\n ProdType=12;\n ProdCode=1;\n MajRev=1;\n MinRev=1;\n[" + name + "]\n")

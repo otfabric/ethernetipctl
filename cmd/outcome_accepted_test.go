@@ -49,7 +49,7 @@ type aftermath struct {
 // after it: the session is lost, the answer is one that the command does not take, or something
 // fails on this side. Of a connection it is told that it may be open, or that it is closed again.
 func TestOutcomeOfAChangeThatWasCarriedOut(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	// The answer to Forward_Open: 4 octets, the connection IDs, the triad, the intervals.
 	set := func(at int, b ...byte) func([]byte) []byte {
 		return func(answer []byte) []byte {

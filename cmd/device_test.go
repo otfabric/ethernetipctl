@@ -320,7 +320,7 @@ func TestAssembly(t *testing.T) {
 }
 
 func TestDiagnose(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t, server.WithInterface(server.Interface{HostName: "plc-1", MAC: [6]byte{0, 1, 2, 3, 4, 5}, SpeedMbps: 1000}))
 	f.run(t, "diagnose", "ADDR").want(t, 0).has(t, "8 passed, 0 failed, 0 skipped", "host_name=plc-1", "mac=00:01:02:03:04:05", "speed_mbps=1000")
 	f.run(t, "diagnose", "ADDR", "--format", "table").want(t, 0).has(t, "CHECK", "connection-manager")
@@ -372,7 +372,7 @@ func TestDiscover(t *testing.T) {
 }
 
 func TestErrorKinds(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	// Connection refused: transport, 4.
 	r := run(t, "identify", refusedAddr(t), "--format", "json").want(t, 4)
 	if kind, code := r.errorCode(t); kind != "transport" || code != "transport_connect_failed" {

@@ -90,8 +90,7 @@ var times = regexp.MustCompile(`_ms": [0-9.]+|[0-9TZ:.-]{26,}`)
 
 // An output that ends before its end is an error of the process, in every format, and what was
 // written of it stays the beginning of the document: no error object follows it.
-func TestOutputEndsInTheMiddle(t *testing.T) {
-	busy(t)
+func testOutputEndsInTheMiddle(t *testing.T) {
 	last := 3
 	if raceDetector {
 		last = 2
@@ -154,7 +153,7 @@ func TestOutputEndsInTheMiddle(t *testing.T) {
 
 // An input that cannot be read to its end gives an error and no part of a result.
 func TestInputEndsInTheMiddle(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	good := manyValues(t, 20_000, 1)
 	b, err := os.ReadFile(good)
 	must(t, err)
@@ -210,8 +209,7 @@ func (a *asked) count() int {
 
 // An interrupt is obeyed by commands that need no network too: before the work, while a file is
 // read, and between the work and the output. There is no result then and no file, and exit 130.
-func TestCommandsWithoutANetworkAreInterrupted(t *testing.T) {
-	busy(t)
+func testCommandsWithoutANetworkAreInterrupted(t *testing.T) {
 	n := 20_000
 	if raceDetector {
 		n = 5_000
@@ -337,8 +335,7 @@ func TestHelpThatCannotBeWritten(t *testing.T) {
 
 // A snapshot above a limit is refused before the first octet of it is written, and before its file
 // is begun: that no file can be made in this directory is never found out.
-func TestSnapshotAboveALimitWritesNothing(t *testing.T) {
-	busy(t)
+func testSnapshotAboveALimitWritesNothing(t *testing.T) {
 	f := startFixture(t)
 	v, err := logix.Strings(slices.Repeat([]string{strings.Repeat("\x01", 82)}, 17_000)...)
 	must(t, err)
@@ -417,7 +414,7 @@ func (r *returned) look() {
 // An interrupt that comes when the work is done does not hide what stays of it, or what was read
 // of a device: the result is written, all of it, with the exit code that it has.
 func TestInterruptedWhenItIsDone(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	m := newClosings()
 	f := startFixture(t, server.WithMetrics(m))
 	must(t, f.tags.AddTag("Large", cip.TypeDINT, 20_000))

@@ -13,7 +13,7 @@ import (
 // connection: v0.17.0 read 0100 as the octal 64, another reader sees one hundred, and a
 // command must do neither in silence.
 func TestAmbiguousNumbersAreRefused(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t)
 	f.run(t, "tag", "write", "ADDR", "Count", "--type", "DINT", "--value", "0x0100", "--yes").want(t, 0)
 	before := f.metrics.connects.Load()
@@ -113,7 +113,7 @@ func TestEnvironmentNumbers(t *testing.T) {
 // A REAL or LREAL is written in one notation, the one of README.md, by every command and file
 // that takes one, and all of them round the text in the same way.
 func TestFloatingPointNotation(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	f := startFixture(t)
 	model := func(typ, v string) []string {
 		p := filepath.Join(t.TempDir(), "m.yaml")

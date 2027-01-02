@@ -108,13 +108,16 @@ type behaviour func(c net.Conn, h encapHeader, data []byte) bool
 type fakeDevice struct {
 	addr     string
 	requests atomic.Int64
+	l        net.Listener
+	// noSession keeps the device from answering another RegisterSession.
+	noSession atomic.Bool
 }
 
 func startFakeDevice(t *testing.T, b behaviour) *fakeDevice {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	must(t, err)
-	d := &fakeDevice{addr: l.Addr().String()}
+	d := &fakeDevice{addr: l.Addr().String(), l: l}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var conns []net.Conn
@@ -138,6 +141,9 @@ func startFakeDevice(t *testing.T, b behaviour) *fakeDevice {
 					data := make([]byte, h.length)
 					if _, err := io.ReadFull(c, data); err != nil {
 						return
+					}
+					if h.command == cmdRegisterSession && d.noSession.Load() {
+						continue
 					}
 					if h.command == cmdRegisterSession {
 						if _, err := c.Write(reply(h, []byte{1, 0, 0, 0})); err != nil {
@@ -204,7 +210,7 @@ func hostileRun(t *testing.T, timeout time.Duration, codes []int, args ...string
 }
 
 func TestHostileDeviceReplies(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	const timeout = 300 * time.Millisecond
 	rnd := rand.New(rand.NewPCG(1, 2))
 	garbage := make([]byte, 512)
@@ -347,7 +353,7 @@ func TestHostileDeviceLargeValidReply(t *testing.T) {
 
 // Every command that talks to one device survives garbage and a dropped connection.
 func TestHostileDeviceEveryCommand(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	rnd := rand.New(rand.NewPCG(3, 4))
 	garbage := make([]byte, 300)
 	for i := range garbage {
@@ -429,8 +435,7 @@ func (p *partialSymbols) ServeSymbol(_ context.Context, r *server.Request) cip.R
 	return cip.Response{Service: r.Service, Status: cip.StatusPartialTransfer, Data: data}
 }
 
-func TestHostileDeviceEndlessFragmentedRead(t *testing.T) {
-	busy(t)
+func testHostileDeviceEndlessFragmentedRead(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the client reads up to its fragment limit")
 	}

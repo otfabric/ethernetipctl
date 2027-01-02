@@ -53,8 +53,7 @@ func junk(seed uint64, n int) []byte {
 	return b
 }
 
-func TestHostileEDSFiles(t *testing.T) {
-	busy(t)
+func testHostileEDSFiles(t *testing.T) {
 	dir := t.TempDir()
 	valid, err := os.ReadFile(adapterEDS)
 	must(t, err)
@@ -300,8 +299,7 @@ func TestEDSGenerateTextWithNewlineGivesAValidFile(t *testing.T) {
 
 // Project files that are broken, huge, binary or no file at all give one JSON error object
 // and exit 3, whatever the command.
-func TestHostileProjectFiles(t *testing.T) {
-	busy(t)
+func testHostileProjectFiles(t *testing.T) {
 	dir := t.TempDir()
 	valid, err := os.ReadFile(lineL5X)
 	must(t, err)

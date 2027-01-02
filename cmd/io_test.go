@@ -274,7 +274,7 @@ func TestIOMulticastInterfaceRefused(t *testing.T) {
 // TestIOMulticastInterface: inputs by multicast arrive on the interface the flag names,
 // the loopback one here, by name and by address, where the system's choice is another.
 func TestIOMulticastInterface(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	lo := loopbackMulticast(t)
 	f := startFixture(t)
 	must(t, f.in.SetData(bytes.Repeat([]byte{0x5C}, 32)))

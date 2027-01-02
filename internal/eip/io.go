@@ -318,38 +318,67 @@ func (x *ioEnd) summary(smp *sampler, written uint64, conn types.Connection) str
 	return s + "\n"
 }
 
+// afterLoss returns the error of the attempt to open another session, when the one of the Forward_Close
+// was lost and there was such an attempt: err wraps the two then, in this order. The loss itself wraps
+// ErrConnectionLost and its cause.
+func afterLoss(err error) error {
+	// Not by errors.Unwrap: the library has an error that is looked into with errors.As alone.
+	several, ok := errors.AsType[interface {
+		error
+		Unwrap() []error
+	}](err)
+	if !ok {
+		return nil
+	}
+	of := several.Unwrap()
+	if len(of) > 1 && of[0] != ethernetip.ErrConnectionLost && errors.Is(of[0], ethernetip.ErrConnectionLost) {
+		return of[len(of)-1]
+	}
+	for _, e := range of {
+		if again := afterLoss(e); again != nil {
+			return again
+		}
+	}
+	return nil
+}
+
+// isLate reports whether err is that of a time that was over.
+func isLate(err error) bool {
+	return errors.Is(err, ethernetip.ErrTimeout) || errors.Is(err, context.DeadlineExceeded)
+}
+
 // closeError says for the user why the close had no success, in one line: that the target refused it,
 // that it was not sent, or that it was and what came of it is not known.
 func (x *ioEnd) closeError() string {
-	err, late := x.close, errors.Is(x.close, ethernetip.ErrTimeout) || errors.Is(x.close, context.DeadlineExceeded)
+	err := x.close
 	s := trimPrefix(err.Error())
 	if refused, ok := errors.AsType[*ethernetip.CIPError](err); ok {
 		s = trimPrefix(refused.Error())
 	} else if errors.Is(err, ethernetip.ErrConnectionLost) {
 		s = "the connection to the target was lost before it answered Forward_Close"
-		if _, dialed := dialError(err); dialed || late {
-			s += ", and " + x.noSession(late)
+		if again := afterLoss(err); again != nil {
+			s += ", and " + x.noSession(again)
 		}
 	} else if errors.Is(err, ethernetip.ErrConnectFailed) || errors.Is(err, ethernetip.ErrNotConnected) {
-		s = "Forward_Close was not sent: " + x.noSession(late)
-	} else if late {
+		s = "Forward_Close was not sent: " + x.noSession(err)
+	} else if isLate(err) {
 		s = fmt.Sprintf("the target did not answer Forward_Close within %v", x.timeout)
 	}
 	return format.OneLine(s)
 }
 
-// noSession says why there is no session for the close.
-func (x *ioEnd) noSession(late bool) string {
+// noSession says why there is no session for the close: err is that of the attempt to open it.
+func (x *ioEnd) noSession(err error) string {
 	s, why := "there is no session with the target", ""
-	op, dialed := dialError(x.close)
+	op, dialed := dialError(err)
 	if dialed {
 		s = "the target cannot be reached"
 	}
-	if errno, ok := errors.AsType[syscall.Errno](x.close); ok {
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		why = errno.Error()
-	} else if refused, ok := errors.AsType[*ethernetip.EncapError](x.close); ok {
+	} else if refused, ok := errors.AsType[*ethernetip.EncapError](err); ok {
 		why = trimPrefix(refused.Error())
-	} else if late {
+	} else if isLate(err) {
 		why = fmt.Sprintf("no answer within %v", x.timeout)
 	} else if dialed && op.Err != nil {
 		why = op.Err.Error()

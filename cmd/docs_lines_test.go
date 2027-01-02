@@ -76,8 +76,7 @@ var notHere = regexp.MustCompile(`^(<command|\d+\.\d+\.\d+ )| --project line1\.L
 // takes: the command, its arguments, flags and values, and --yes where it changes a device.
 // Those with a device run against an address that nothing listens on, so that all that is
 // checked before a connection is checked.
-func TestDocumentedCommandLines(t *testing.T) {
-	busy(t)
+func testDocumentedCommandLines(t *testing.T) {
 	lines := map[string][][]string{}
 	files := []string{"README.md", "SECURITY.md", "LIMITATIONS.md", "TESTING.md"}
 	for _, dir := range []string{"docs", "docs/guides"} {

@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"net"
 	"strings"
 	"testing"
 )
@@ -10,7 +11,7 @@ import (
 // An I/O connection that timed out is closed at the target, which may keep it: the next run is
 // another originator, and gets in.
 func TestIOClosesAConnectionThatTimedOut(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	k := startKeeper(t, false, false)
 	for range 3 {
 		r := run(t, keptArgs(k.addr)...).want(t, 5).errHas(t, "error: timeout")
@@ -23,7 +24,7 @@ func TestIOClosesAConnectionThatTimedOut(t *testing.T) {
 // When the close of a connection that timed out has no answer, that is told of in every format, and
 // the exit code is that of the timeout.
 func TestIOTellsOfATimedOutConnectionThatIsNotClosed(t *testing.T) {
-	waits(t)
+	t.Parallel()
 	for _, format := range []string{"text", "table", "json"} {
 		k := startKeeper(t, false, true)
 		r := run(t, keptArgs(k.addr, "--format", format)...).want(t, 5)
@@ -37,6 +38,33 @@ func TestIOTellsOfATimedOutConnectionThatIsNotClosed(t *testing.T) {
 		lines := r.lines(t)
 		if len(lines) != 2 || lines[0]["close_error"] == nil || lines[0]["connection"] == nil || lines[1]["error"] == nil {
 			t.Errorf("records\n%s", r.stdout)
+		}
+	}
+}
+
+// Of a session that the target resets before it answers the close, and that cannot be opened again, the
+// reason is said why it cannot.
+func TestIOTellsWhyThereIsNoOtherSession(t *testing.T) {
+	t.Parallel()
+	const lost = "the connection to the target was lost before it answered Forward_Close, and "
+	for want, then := range map[string]func(*fakeDevice){
+		"the target cannot be reached (connection refused)":         func(d *fakeDevice) { _ = d.l.Close() },
+		"there is no session with the target (no answer within 1s)": func(d *fakeDevice) { d.noSession.Store(true) },
+	} {
+		device := make(chan *fakeDevice, 1)
+		d := startFakeDevice(t, func(c net.Conn, h encapHeader, data []byte) bool {
+			if routedService(data) == 0x54 {
+				_, err := c.Write(reply(h, rrData(forwardOpenReply(data))))
+				return err == nil
+			}
+			then(<-device)
+			_ = c.(*net.TCPConn).SetLinger(0) // its close is a reset
+			return false
+		})
+		device <- d
+		r := run(t, keptArgs(d.addr, "--format", "json")...).want(t, 5)
+		if got := r.lines(t)[0]["close_error"]; got != lost+want {
+			t.Errorf("close_error %q\nwant %q", got, lost+want)
 		}
 	}
 }
