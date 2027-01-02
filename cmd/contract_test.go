@@ -263,8 +263,8 @@ func TestDiagnoseErrors(t *testing.T) {
 // forward-open that cannot close its connection says that it is there and how to close it.
 func TestForwardOpenLeftOpen(t *testing.T) {
 	f := startFixture(t)
-	p := startProxy(t, f.addr, func(_ string, b []byte, _ int) ([]byte, bool) {
-		return refuseForwardClose(b), true
+	p := startProxy(t, f.addr, func(dir string, b []byte, _ int) ([]byte, bool) {
+		return refuseForwardClose(dir, b), true
 	})
 	r := run(t, "forward-open", p.addr, "--config", "151", "--output", "152", "--input", "100", "--input-size", "32", "--rpi", "100ms",
 		"--connection-serial", "77", "--originator-serial", "1234", "--timeout", "5s", "--format", "json").want(t, 6)
@@ -274,42 +274,77 @@ func TestForwardOpenLeftOpen(t *testing.T) {
 	}
 }
 
-// refuseForwardClose turns a successful reply to Forward_Close (0x4E) into a refusal with
-// general status 0x01, and returns any other packet as it is. The reply of an unconnected
-// SendRRData starts at offset 40: the encapsulation header (24 bytes), the interface handle
-// and timeout (6) and the common packet format with a null address item and a data item (10).
-// It reads that offset only: a search of the whole packet can match the header first.
-func refuseForwardClose(b []byte) []byte {
+// refuseForwardClose turns a successful reply to Forward_Close (0x4E) from the device into
+// a refusal with general status 0x01, and returns any other packet as it is. It matches the
+// unconnected SendRRData reply field by field: the encapsulation header (24 bytes), the
+// interface handle and timeout (6), the common packet format with a null address item and
+// an unconnected data item (10), then the CIP reply at offset 40. It never searches the
+// packet: the session handle, which the fixture picks at random, can hold the same bytes.
+func refuseForwardClose(dir string, b []byte) []byte {
 	const reply = 40
-	if len(b) >= reply+4 && string(b[reply:reply+4]) == "\xCE\x00\x00\x00" {
-		b = append([]byte{}, b...)
-		b[reply+2] = 0x01
+	le := binary.LittleEndian
+	if dir != "down" || len(b) < reply+4 ||
+		le.Uint16(b[0:]) != 0x6F || // SendRRData
+		le.Uint16(b[30:]) != 2 || // item count
+		le.Uint16(b[32:]) != 0x0000 || le.Uint16(b[34:]) != 0 || // null address item
+		le.Uint16(b[36:]) != 0x00B2 || // unconnected data item
+		string(b[reply:reply+4]) != "\xCE\x00\x00\x00" { // Forward_Close reply, success, no additional status
+		return b
 	}
+	b = bytes.Clone(b)
+	b[reply+2] = 0x01
 	return b
+}
+
+// sendRRDataReply is a well-formed SendRRData reply that carries the CIP reply cip.
+func sendRRDataReply(handle uint32, cip []byte) []byte {
+	le := binary.LittleEndian
+	pkt := make([]byte, 40, 40+len(cip))
+	le.PutUint16(pkt[0:], 0x6F)                // SendRRData
+	le.PutUint16(pkt[2:], uint16(16+len(cip))) // length after the header
+	le.PutUint32(pkt[4:], handle)              // session handle
+	le.PutUint16(pkt[30:], 2)                  // item count; null address item at 32 is zero
+	le.PutUint16(pkt[36:], 0x00B2)             // unconnected data item
+	le.PutUint16(pkt[38:], uint16(len(cip)))   // its length
+	return append(pkt, cip...)
 }
 
 // The refusal does not depend on the session handle, which the fixture picks at random: a
 // handle whose last byte is 0xCE, followed by the zero status, holds the same bytes as the
-// reply's header.
+// reply's header. Only a Forward_Close reply from the device is changed, and never in place.
 func TestRefuseForwardClose(t *testing.T) {
+	ok := []byte{0xCE, 0, 0, 0, 1, 2, 3, 4}
 	for _, handle := range []uint32{0x12345678, 0xCE000000, 0xCECECECE} {
-		pkt := make([]byte, 44)
-		binary.LittleEndian.PutUint16(pkt[0:], 0x6F)                // SendRRData
-		binary.LittleEndian.PutUint16(pkt[2:], uint16(len(pkt)-24)) // length
-		binary.LittleEndian.PutUint32(pkt[4:], handle)
-		pkt[40] = 0xCE // reply to Forward_Close, reserved, general status 0, no additional status
-		got := refuseForwardClose(pkt)
-		if got[42] != 0x01 || !bytes.Equal(got[:42], pkt[:42]) || got[43] != 0 {
+		pkt := sendRRDataReply(handle, ok)
+		got := refuseForwardClose("down", pkt)
+		want := bytes.Clone(pkt)
+		want[42] = 0x01
+		if !bytes.Equal(got, want) {
 			t.Errorf("handle %#x: % x", handle, got)
 		}
 		if pkt[42] != 0 {
 			t.Errorf("handle %#x: the packet read was changed", handle)
 		}
 	}
-	other := make([]byte, 44)
-	other[40] = 0xCC // reply to Get_Attribute_Single... any other service
-	if got := refuseForwardClose(other); !bytes.Equal(got, other) {
-		t.Errorf("% x", got)
+
+	unitData := sendRRDataReply(0xCE000000, ok)
+	binary.LittleEndian.PutUint16(unitData[0:], 0x70) // SendUnitData
+	connected := sendRRDataReply(1, ok)
+	binary.LittleEndian.PutUint16(connected[36:], 0x00B1) // connected data item
+	for name, tc := range map[string]struct {
+		dir string
+		pkt []byte
+	}{
+		"request":       {"up", sendRRDataReply(1, ok)},
+		"other service": {"down", sendRRDataReply(1, []byte{0xCC, 0, 0, 0})},
+		"refused":       {"down", sendRRDataReply(1, []byte{0xCE, 0, 0x01, 0})},
+		"SendUnitData":  {"down", unitData},
+		"connected":     {"down", connected},
+		"short":         {"down", sendRRDataReply(1, ok)[:43]},
+	} {
+		if got := refuseForwardClose(tc.dir, tc.pkt); !bytes.Equal(got, tc.pkt) {
+			t.Errorf("%s: % x", name, got)
+		}
 	}
 }
 
